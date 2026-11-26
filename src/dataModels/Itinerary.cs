@@ -17,7 +17,7 @@ namespace GYI.src.dataModels
                             bool is_customizable, List<Stop> orderedStopsList) : IDataModel
     {
         // fields belonging to the DB schema
-        public int Id
+        public int ID
         { get; set; } = id;
         public string Title
         { get; set; } = title;
@@ -42,34 +42,41 @@ namespace GYI.src.dataModels
         ///     while their order is an information related to the intermediate table "itinerary_stops"
         ///     (which is not represented in the code as a class, but rather as an ordered list)
         /// </summary>
-        public List<Stop> OrderedStopsList
+        private List<Stop> OrderedStopsList
         { get; set; } = orderedStopsList;
 
 
         /// <summary>
         /// Adds a stop to the orderedStopsList of this itinerary at the specified index.
         ///     The index is 0-based, and if it is negative, the stop will be added at the end of the list.
+        ///     When inserting a stop at a specific index, the item previously at that index will become the next item of the inserted stop, 
+        ///         so to insert a stop as the last item, the index must exceed the last index of the list by one or be negative (or not provided).
         /// The method ensures that the same stop is not added in two consecutive positions, which would be an invalid itinerary.
         /// </summary>
         /// <returns>The operation outcome.</returns>
-        public bool AddStop(Stop stop, int index = -1)
+        public bool AddFacultativeStop(Stop stop, int index = -1)
         {
-            if(index < 0)
+            if (!Is_customizable || stop.Type != StopTypeEnum.Facultative)
             {
-                index = OrderedStopsList.Count; // negative indexing is not always supported
+                return false;
             }
 
+            if(index < 0 || index > OrderedStopsList.Count-1)
+            {
+                index = OrderedStopsList.Count; // To insert item as last the index must exceed the last index
+            }
+            bool hasNext = index < OrderedStopsList.Count - 1; // check to avoid out of bound exception
+
             // Ensuring to not have the same stop in two consecutive positions, which would be an invalid itinerary.
-            if(OrderedStopsList[index] == stop || // check the previous element
-                index != -1 && index-1 < OrderedStopsList.Count // check it's not the last element
-                && OrderedStopsList[index+1] == stop) // check the next element (if the new stop is not being added at the end of the list)
+            if(OrderedStopsList[index-1].Equals(stop) || // check the previous element
+                hasNext && OrderedStopsList[index].Equals(stop)) // check the next element (if there is one)
             {
                 // TODO: consider adding a log
                 return false; // insertion refused
             }
 
             OrderedStopsList.Insert(index, stop);
-            return OrderedStopsList[index] == stop;
+            return OrderedStopsList[index].Equals(stop);
         }
 
         /// <summary>
@@ -77,26 +84,51 @@ namespace GYI.src.dataModels
         ///     The method ensures that fixed stops can't be removed, 
         ///     as they are set by the editor who has published the itinerary.
         /// </summary>
-        public bool RemoveStop(int index)
+        public bool RemoveFacultativeStop(int index)
         {
+            if (!Is_customizable)
+            {
+                return false;
+            }
+            
             if(index < 0 || index >= OrderedStopsList.Count)
             {
                 return false; // invalid index
             }
 
             Stop stop = OrderedStopsList[index];
-            if(stop.Type == StopTypeEnum.Fixed)
+            if(stop.Type != StopTypeEnum.Facultative)
             {
-                return false; // fixed stops can't be removed
+                return false; // only facultative stops can be removed
             }
 
             OrderedStopsList.RemoveAt(index);
             return stop != OrderedStopsList[index]; // check if the stop was actually removed
         }
 
+        public List<Stop> GetAllStops()
+        {
+            return OrderedStopsList;
+        }
+
+        public List<Stop> GetApprovedStops()
+        {
+            List<Stop> listToReturn = [];
+            for (int i = 0; i < OrderedStopsList.Count; i++)
+            {
+                Stop selectedStop = OrderedStopsList[i];
+
+                if (selectedStop.Status == PublicationStatusEnum.Accepted)
+                {
+                    listToReturn.Add(selectedStop);
+                }
+            }
+            return listToReturn;
+        }
+
         /// <summary>
-        /// Returns a list of segments that connect the stops in the orderedStopsList of this itinerary.
-        ///     Each segment connects two consecutive stops in the orderedStopsList.
+        /// Returns a list of segments that connect the approved stops in the orderedStopsList of this itinerary.
+        ///     Each segment connects two consecutive stops in the Stops list.
         /// The returned list contains on-demand generated Segment objects, which are not stored in the database,
         ///     however segments can provide the information related to the database table "itinerary_segments"
         ///     for eventual future implementations that may require it.
@@ -104,21 +136,24 @@ namespace GYI.src.dataModels
         /// <returns></returns>
         public List<Segment> GetSegments()
         {
-            if(OrderedStopsList.Count < 2)
+            List<Stop> approvedOrderedStopsList = GetApprovedStops();
+
+            if(approvedOrderedStopsList.Count < 2)
             {
                 return [];
             }
 
-            List<Segment> listOfSegments = [];
-            for(short i = 0; i < OrderedStopsList.Count - 1; i++)
+            List<Segment> listOfSegmentsToReturn = [];
+            for(short i = 0; i < approvedOrderedStopsList.Count - 1; i++)
             {
-                var departureStop = OrderedStopsList[i];
-                var arrivalStop = OrderedStopsList[i + 1];
-                var segment = new Segment(Id, departureStop, arrivalStop, i);
-                listOfSegments.Add(segment);
+                Stop departureStop = approvedOrderedStopsList[i];
+                Stop arrivalStop = approvedOrderedStopsList[i + 1];
+                Segment segment = new(ID, departureStop, arrivalStop, i);
+
+                listOfSegmentsToReturn.Add(segment);
             }
 
-            return listOfSegments;
+            return listOfSegmentsToReturn;
         }
 
         
@@ -127,7 +162,7 @@ namespace GYI.src.dataModels
         {
             return new JsonObject
             {
-                ["id"] = Id,
+                ["id"] = ID,
                 ["title"] = Title,
                 ["description"] = Description,
                 ["status"] = Status.ToString(),
@@ -137,6 +172,49 @@ namespace GYI.src.dataModels
                 ["updated_at"] = Updated_at.ToString("o"),  // ISO 8601 format
                 ["is_customizable"] = Is_customizable
             };
+        }
+
+
+        // override object.Equals
+        public override bool Equals(object? obj)
+        {
+            //
+            // See the full list of guidelines at
+            //   http://go.microsoft.com/fwlink/?LinkID=85237
+            // and also the guidance for operator== at
+            //   http://go.microsoft.com/fwlink/?LinkId=85238
+            //
+            
+            if (obj == null || GetType() != obj.GetType())
+            {
+                return false;
+            }
+            
+            Itinerary other = (Itinerary)obj;
+            List<Stop> otherOrderedStopsList = other.GetAllStops();
+            if(OrderedStopsList.Count != otherOrderedStopsList.Count)
+            {
+                return false;
+            }
+            for(int i = 0; i < OrderedStopsList.Count; i++)
+            {
+                if(!OrderedStopsList[i].Equals(otherOrderedStopsList[i]))
+                {
+                    return false;
+                }
+            }
+            return true; // the two itineraries are equal if they have the same orderedStopsList
+        }
+        
+        // override object.GetHashCode
+        public override int GetHashCode()
+        {
+            int hash = 0; 
+            for(int i = 0; i < OrderedStopsList.Count; i++)
+            {
+                hash ^= OrderedStopsList[i].GetHashCode();
+            }
+            return hash;
         }
     }
 }

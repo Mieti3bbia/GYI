@@ -7,9 +7,9 @@ using System.Text.Json.Nodes;
 
 namespace GYI.src.dataModels
 {
-    public class Stop(int id, StopTypeEnum type, PublicationStatusEnum status, short cap, string name, string description, 
+    public class Stop(int id, StopTypeEnum type, PublicationStatusEnum status, int cap, string name, string description, 
                         float price, double coordinate_x, double coordinate_y, 
-                        string proposed_by, DateTime creation_date, DateTime approval_date) : IDataModel
+                        string proposed_by, DateTime creation_date, DateTime? approval_date) : IDataModel
     {
         // fields belonging to the DB schema
         public int ID
@@ -18,7 +18,7 @@ namespace GYI.src.dataModels
         { get; set; } = type;
         public PublicationStatusEnum Status
         { get; set; } = status;
-        public short CAP
+        public int CAP
         { get; set; } = cap;
         public string Name
         { get; set; } = name;
@@ -34,7 +34,7 @@ namespace GYI.src.dataModels
         { get; set; } = proposed_by;
         public DateTime Creation_date
         { get; set; } = creation_date;
-        public DateTime Approval_date 
+        public DateTime? Approval_date 
         { get; set; } = approval_date;
 
         
@@ -54,8 +54,34 @@ namespace GYI.src.dataModels
                 ["coordinate_y"] = Coordinate_y,
                 ["proposed_by"] = Proposed_by,
                 ["creation_date"] = Creation_date.ToString("o"),  // ISO 8601 format
-                ["approval_date"] = Approval_date.ToString("o")   // ISO 8601 format
+                ["approval_date"] = Approval_date?.ToString("o") ?? String.Empty   // ISO 8601 format
             };
+        }
+
+
+        // override object.Equals
+        public override bool Equals(object? obj)
+        {
+            //
+            // See the full list of guidelines at
+            //   http://go.microsoft.com/fwlink/?LinkID=85237
+            // and also the guidance for operator== at
+            //   http://go.microsoft.com/fwlink/?LinkId=85238
+            //
+            
+            if (obj == null || GetType() != obj.GetType())
+            {
+                return false;
+            }
+
+            Stop other = (Stop)obj;
+            return (ID == other.ID || Name == other.Name);
+        }
+        
+        // override object.GetHashCode
+        public override int GetHashCode()
+        {
+            return HashCode.Combine(ID, Name);
         }
     }
 }
