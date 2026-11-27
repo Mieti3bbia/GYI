@@ -1,7 +1,5 @@
-/obj/
-/Backend/bin/
-/Backend/obj/
 .env
+.env.*
 !.env.example
 bin/
 obj/
