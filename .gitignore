@@ -2,3 +2,7 @@
 /Backend/bin/
 /Backend/obj/
 .env
+!.env.example
+bin/
+obj/
+creds.md
