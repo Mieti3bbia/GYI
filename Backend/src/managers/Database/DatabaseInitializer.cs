@@ -18,6 +18,7 @@ public sealed class DatabaseInitializer(
 
             await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
             await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            
             // Serialize schema initialization and demo provisioning across application instances.
             await using var migrationLock = new NpgsqlCommand(
                 "SELECT pg_advisory_xact_lock(1330661705, 1)", connection, transaction);

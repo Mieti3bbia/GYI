@@ -21,7 +21,7 @@ public static class DatabaseConfiguration
         }
     }
 
-    public static string CreateConnectionString(string? url)
+    private static string CreateConnectionString(string? url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var databaseUri)
             || (databaseUri.Scheme != "postgresql" && databaseUri.Scheme != "postgres")

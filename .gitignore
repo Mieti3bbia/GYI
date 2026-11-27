@@ -1,6 +1,6 @@
 .env
 .env.*
 !.env.example
+appsettings.Development.json
 bin/
 obj/
-creds.md
