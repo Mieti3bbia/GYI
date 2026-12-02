@@ -8,11 +8,19 @@ using System.ComponentModel.DataAnnotations;
 
 namespace FYI.Controllers;
 
+/// <summary>
+/// Manages draft and confirmed itineraries for the acting editor, and exposes confirmed ones publicly.
+/// </summary>
 [ApiController]
 [Authorize(Roles = SecurityManager.EditorRole)]
 [Route("api/itineraries")]
 public sealed class ItinerariesController(Coordinator coordinator) : ControllerBase
 {
+    /// <summary>
+    /// Creates a pending draft itinerary for the acting editor.
+    /// </summary>
+    /// <param name="input">The itinerary details and stop selection.</param>
+    /// <returns>201 with the new summary, 409 when the title is taken, or 400 when the input is invalid.</returns>
     [HttpPost]
     public async Task<ActionResult<ItinerarySummary>> Create(CreateDraft input, CancellationToken ct)
     {
@@ -43,6 +51,9 @@ public sealed class ItinerariesController(Coordinator coordinator) : ControllerB
         }
     }
 
+    /// <summary>
+    /// Returns the acting editor's pending and confirmed itineraries.
+    /// </summary>
     [HttpGet("mine")]
     public async Task<ActionResult<IReadOnlyList<ItinerarySummary>>> Mine(CancellationToken ct)
     {
@@ -50,10 +61,18 @@ public sealed class ItinerariesController(Coordinator coordinator) : ControllerB
         return Ok(itineraries.Select(item => new ItinerarySummary(item.Id, item.Title, item.Status)));
     }
 
+    /// <summary>
+    /// Returns one itinerary visible to the acting editor.
+    /// </summary>
+    /// <param name="id">The itinerary identifier.</param>
+    /// <returns>The itinerary detail, or 404 when it is missing or not owned by the editor.</returns>
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<ItineraryDetail>> Detail(Guid id, CancellationToken ct) =>
         ItineraryResponse(await coordinator.RetrieveItineraryAsync(id, ct));
 
+    /// <summary>
+    /// Returns every confirmed itinerary for anonymous access.
+    /// </summary>
     [AllowAnonymous]
     [HttpGet("public")]
     public async Task<ActionResult<IReadOnlyList<ItinerarySummary>>> Public(CancellationToken ct)
@@ -62,11 +81,20 @@ public sealed class ItinerariesController(Coordinator coordinator) : ControllerB
         return Ok(itineraries.Select(item => new ItinerarySummary(item.Id, item.Title, item.Status)));
     }
 
+    /// <summary>
+    /// Returns one confirmed itinerary for anonymous access.
+    /// </summary>
+    /// <param name="id">The itinerary identifier.</param>
+    /// <returns>The itinerary detail, or 404 when it is missing or not confirmed.</returns>
     [AllowAnonymous]
     [HttpGet("public/{id:guid}")]
     public async Task<ActionResult<ItineraryDetail>> PublicDetail(Guid id, CancellationToken ct) =>
         ItineraryResponse(await coordinator.RetrievePublicItineraryAsync(id, ct));
 
+    /// <summary>
+    /// Updates the details and stop selection of a draft itinerary owned by the acting editor.
+    /// </summary>
+    /// <returns>204 on success, 409 when the title is taken, or 404 when it is missing or not owned.</returns>
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, UpdateDraft input, CancellationToken ct)
     {
@@ -93,6 +121,12 @@ public sealed class ItinerariesController(Coordinator coordinator) : ControllerB
         }
     }
 
+    /// <summary>
+    /// Publishes a draft itinerary owned by the acting editor.
+    /// </summary>
+    /// <param name="id">The itinerary identifier.</param>
+    /// <returns>204 on success, 409 when the itinerary is incomplete or has unavailable stops,
+    /// or 404 when it is missing or not owned.</returns>
     [HttpPut("{id:guid}/confirm")]
     public async Task<IActionResult> Confirm(Guid id, CancellationToken ct) =>
         await coordinator.ConfirmItineraryAsync(id, ct) switch
@@ -104,6 +138,12 @@ public sealed class ItinerariesController(Coordinator coordinator) : ControllerB
             _ => NotFound()
         };
 
+    /// <summary>
+    /// Sets whether a confirmed itinerary accepts economic stops, and its average trip price.
+    /// </summary>
+    /// <param name="id">The itinerary identifier.</param>
+    /// <param name="input">The participation values.</param>
+    /// <returns>204 on success, 400 when the price is invalid, or 404 when it is missing or not owned.</returns>
     [HttpPut("{id:guid}/participation")]
     public async Task<IActionResult> UpdateParticipation(Guid id, ParticipationInput input, CancellationToken ct)
     {
@@ -118,6 +158,12 @@ public sealed class ItinerariesController(Coordinator coordinator) : ControllerB
         return await coordinator.UpdateParticipationAsync(id, accepts, price, ct) ? NoContent() : NotFound();
     }
 
+    /// <summary>
+    /// Replaces the stop selection of a draft itinerary owned by the acting editor.
+    /// </summary>
+    /// <param name="id">The itinerary identifier.</param>
+    /// <param name="input">The catalog stop identifiers in visit order.</param>
+    /// <returns>204 on success, 400 when the selection is invalid, or 404 when it is missing or not owned.</returns>
     [HttpPut("{id:guid}/stops")]
     public async Task<IActionResult> UpdateStops(Guid id, UpdateDraftStops input, CancellationToken ct)
     {
@@ -176,13 +222,63 @@ public sealed class ItinerariesController(Coordinator coordinator) : ControllerB
         DraftStopChange?[] stops) => new(title!, theme!, description!, area!, stops.Select(stop => stop!).ToArray());
 }
 
+/// <summary>
+/// The input for creating a draft itinerary.
+/// </summary>
+/// <param name="Title">The itinerary title.</param>
+/// <param name="Theme">The itinerary theme.</param>
+/// <param name="Description">The itinerary description.</param>
+/// <param name="GeographicArea">The geographic area the itinerary covers.</param>
+/// <param name="StopIds">Existing catalog stop identifiers in visit order, mutually exclusive with <paramref name="Stops"/>.</param>
+/// <param name="Stops">Stop selections that may include new stops, mutually exclusive with <paramref name="StopIds"/>.</param>
 public sealed record CreateDraft(string? Title, string? Theme, string? Description, string? GeographicArea,
     Guid[]? StopIds, DraftStopChange?[]? Stops);
+
+/// <summary>
+/// The input for updating a draft itinerary's details and stop selection.
+/// </summary>
+/// <param name="Title">The itinerary title.</param>
+/// <param name="Theme">The itinerary theme.</param>
+/// <param name="Description">The itinerary description.</param>
+/// <param name="GeographicArea">The geographic area the itinerary covers.</param>
+/// <param name="Stops">The stop selections in visit order.</param>
 public sealed record UpdateDraft(string? Title, string? Theme, string? Description, string? GeographicArea,
     [Required] DraftStopChange?[] Stops);
+
+/// <summary>
+/// The input for replacing a draft itinerary's stop selection.
+/// </summary>
+/// <param name="StopIds">The catalog stop identifiers to use, in visit order.</param>
 public sealed record UpdateDraftStops([Required] Guid[] StopIds);
+
+/// <summary>
+/// The input for an itinerary's economic-stop participation.
+/// </summary>
+/// <param name="AcceptsEconomicStops">Whether the itinerary accepts stops that charge a fee.</param>
+/// <param name="AverageTripPrice">The average trip price in euro, required when economic stops are accepted.</param>
 public sealed record ParticipationInput([Required] bool? AcceptsEconomicStops, decimal? AverageTripPrice);
+
+/// <summary>
+/// A summary of an itinerary for list views.
+/// </summary>
+/// <param name="Id">The itinerary identifier.</param>
+/// <param name="Title">The itinerary title.</param>
+/// <param name="Status">The itinerary status.</param>
 public sealed record ItinerarySummary(Guid Id, string Title, ItineraryStatus Status);
+
+/// <summary>
+/// An itinerary with its stops and the segments between them.
+/// </summary>
+/// <param name="Id">The itinerary identifier.</param>
+/// <param name="Title">The itinerary title.</param>
+/// <param name="Theme">The itinerary theme, or <see langword="null"/> when unset.</param>
+/// <param name="Description">The itinerary description.</param>
+/// <param name="GeographicArea">The geographic area the itinerary covers, or <see langword="null"/> when unset.</param>
+/// <param name="Status">The itinerary status.</param>
+/// <param name="Stops">The itinerary's stops in visit order.</param>
+/// <param name="Segments">The segments between consecutive stops.</param>
+/// <param name="AcceptsEconomicStops">Whether the itinerary accepts stops that charge a fee.</param>
+/// <param name="AverageTripPrice">The average trip price in euro, or <see langword="null"/> when unset.</param>
 public sealed record ItineraryDetail(
     Guid Id, string Title, string? Theme, string Description, string? GeographicArea,
     ItineraryStatus Status, IReadOnlyList<Stop> Stops, IReadOnlyList<Segment> Segments,

@@ -1,15 +1,17 @@
 namespace GYI.src.enumerations
 {
     /// <summary>
-    /// Enumeration to indicate the publication status of a data model:
-    ///    - Unknown: The publication status couldn't be read from the database; probably missing or invalid data.
-    ///    - Proposed: The data model has been proposed by an operator and is waiting for approval by the editor.
-    ///    - Accepted: The data model has been approved by the editor and is now available.
+    /// The publication status of a data model.
     /// </summary>
     public enum PublicationStatusEnum
     {
+        /// <summary>The status could not be read from the database.</summary>
         Unknown,
+
+        /// <summary>An operator proposed the model and it awaits editor approval.</summary>
         Proposed,
+
+        /// <summary>An editor approved the model and it is available.</summary>
         Accepted
     }
 }

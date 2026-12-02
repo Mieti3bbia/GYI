@@ -1,13 +1,14 @@
 namespace GYI.src.enumerations
 {
     /// <summary>
-    /// Enumeration to indicate the type of stop:
-    ///     - Fixed: The stop has been set by the editor who has published the itinerary; can't be removed by the tourist.
-    ///     - Facultative: The stop is optional and can be added or removed by the tourist.
+    /// The kind of a stop within an itinerary.
     /// </summary>
     public enum StopTypeEnum
     {
+        /// <summary>The stop is fixed by the editor and cannot be removed by a tourist.</summary>
         Fixed,
+
+        /// <summary>The stop is optional and can be added or removed by a tourist.</summary>
         Facultative
     }
 }

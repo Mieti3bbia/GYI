@@ -3,12 +3,19 @@ using FYI.Demo;
 
 namespace FYI.Managers.Database;
 
+/// <summary>
+/// Applies the <c>init.sql</c> schema and, in development, provisions the demo editor and seed data.
+/// </summary>
 public sealed class DatabaseInitializer(
     NpgsqlDataSource dataSource,
     IWebHostEnvironment environment,
     IConfiguration configuration,
     ILogger<DatabaseInitializer> logger)
 {
+    /// <summary>
+    /// Runs the schema script and development provisioning inside a single transaction.
+    /// </summary>
+    /// <returns><see langword="true"/> when initialization succeeded; otherwise <see langword="false"/>.</returns>
     public async Task<bool> InitializeAsync(CancellationToken cancellationToken = default)
     {
         try

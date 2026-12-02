@@ -9,6 +9,13 @@ using DraftStopDetails = GYI.src.dataModels.DraftStopDetails;
 
 namespace FYI.Managers.Database;
 
+/// <summary>
+/// Npgsql implementation of <see cref="IDBService"/> over the <c>fyi</c> schema.
+/// </summary>
+/// <remarks>
+/// Queries map snake_case columns to entity properties explicitly and treat fixed stops as
+/// selectable only while they remain accepted, well formed, and within valid coordinate bounds.
+/// </remarks>
 public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IDBService
 {
     private const string Accepted = nameof(PublicationStatusEnum.Accepted);
@@ -24,6 +31,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IDBService
         AND s.coordinatex BETWEEN -180 AND 180 AND btrim(s.name) <> '' AND btrim(s.description) <> ''
         """;
 
+    /// <inheritdoc/>
     public async Task<Stop?> CreateCatalogStopAsync(Guid editor, DraftStopDetails details, CancellationToken ct)
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
@@ -37,9 +45,11 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IDBService
         }
     }
 
+    /// <inheritdoc/>
     public Task<IReadOnlyList<Stop>> GetStopsAsync(CancellationToken ct) =>
         ReadStopsAsync(fixedOnly: false, ids: null, ct);
 
+    /// <inheritdoc/>
     public Task<IReadOnlyList<Stop>> GetFixedStopsAsync(Guid[]? ids, CancellationToken ct) =>
         ReadStopsAsync(fixedOnly: true, ids, ct);
 
@@ -65,6 +75,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IDBService
         return stops;
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<(Guid Id, string Title, ItineraryStatus Status)>> GetItinerariesAsync(
         Guid? editor, CancellationToken ct)
     {
@@ -85,6 +96,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IDBService
         return itineraries;
     }
 
+    /// <inheritdoc/>
     public async Task<StoredItinerary?> GetItineraryAsync(Guid? editor, Guid id, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand($"""
@@ -135,6 +147,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IDBService
         return new StoredItinerary(metadata, stops);
     }
 
+    /// <inheritdoc/>
     public async Task<ItineraryWriteResult> SaveItineraryAsync(
         Itinerary itinerary, DraftStopChange[] stops, CancellationToken ct)
     {
@@ -167,10 +180,12 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IDBService
         return ItineraryWriteResult.Saved;
     }
 
+    /// <inheritdoc/>
     public Task<ItineraryWriteResult> UpdateItineraryStopsAsync(
         Guid editor, Guid id, Guid[] stopIds, CancellationToken ct) =>
         UpdateDraftAsync(editor, id, stopIds.Select(stopId => new DraftStopChange(stopId, null)).ToArray(), null, ct);
 
+    /// <inheritdoc/>
     public Task<ItineraryWriteResult> UpdateItineraryAsync(
         Guid editor, Guid id, DraftChanges changes, CancellationToken ct) =>
         UpdateDraftAsync(editor, id, changes.Stops, changes, ct);
@@ -285,6 +300,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IDBService
         return ItineraryWriteResult.Saved;
     }
 
+    /// <inheritdoc/>
     public async Task<ItineraryWriteResult> ConfirmItineraryAsync(Guid editor, Guid id, CancellationToken ct)
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
@@ -330,6 +346,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IDBService
         return ItineraryWriteResult.Saved;
     }
 
+    /// <inheritdoc/>
     public async Task<bool> UpdateParticipationAsync(
         Guid editor, Guid id, bool accepts, decimal? price, CancellationToken ct)
     {

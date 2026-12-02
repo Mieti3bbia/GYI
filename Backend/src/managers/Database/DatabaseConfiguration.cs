@@ -2,8 +2,19 @@ using Npgsql;
 
 namespace FYI.Managers.Database;
 
+/// <summary>
+/// Builds an Npgsql connection string from application configuration.
+/// </summary>
 public static class DatabaseConfiguration
 {
+    /// <summary>
+    /// Resolves the database connection string, preferring <paramref name="connectionString"/> and
+    /// falling back to a PostgreSQL URL in <paramref name="url"/>.
+    /// </summary>
+    /// <param name="connectionString">A complete Npgsql connection string, or <see langword="null"/>.</param>
+    /// <param name="url">A PostgreSQL URL used when <paramref name="connectionString"/> is empty.</param>
+    /// <returns>The resolved Npgsql connection string.</returns>
+    /// <exception cref="FormatException">Neither value is a valid PostgreSQL connection string or URL.</exception>
     public static string CreateConnectionString(string? connectionString, string? url)
     {
         if (string.IsNullOrWhiteSpace(connectionString))
