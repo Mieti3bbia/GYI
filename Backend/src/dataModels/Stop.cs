@@ -83,4 +83,23 @@ public class Stop(FYI.DataModels.Entities.Stop data) : IDataModel
 
     /// <inheritdoc/>
     public JsonObject GetJSONData() => IDataModel.Serialize(this);
+
+
+    // override object.Equals
+        public override bool Equals(object? obj)
+        {            
+            if (obj == null || GetType() != obj.GetType())
+            {
+                return false;
+            }
+
+            Stop other = (Stop)obj;
+            return (Id == other.Id || Name == other.Name);
+        }
+        
+        // override object.GetHashCode
+        public override int GetHashCode()
+        {
+            return HashCode.Combine(Id, Name);
+        }
 }

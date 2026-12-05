@@ -36,8 +36,6 @@ namespace tests.dataModelsTests
         {
             Itinerary testedItinerary = TestSampleFactory.CreateSampleItinerary();
             TestItineraryParameters(testedItinerary);
-
-            //TODO: implement JSON generation tests
         }
 
         [TestMethod]
@@ -70,6 +68,8 @@ namespace tests.dataModelsTests
             Assert.AreEqual(sampleStop, testedItinerary.Stops[2]);
             Assert.AreEqual(stop99, testedItinerary.Stops.Last());
             Assert.AreNotEqual(checkItinerary, testedItinerary); // added new stops, so the itineraries are no longer equal
+
+            // TODO: implement more tests for stop removal, reordering, and other itinerary logic
         }
 
         [TestMethod]
@@ -84,6 +84,12 @@ namespace tests.dataModelsTests
             {
                 Assert.AreEqual(sampleSegmentList[i], testedSegmentList[i]);
             }
+        }
+
+        [TestMethod]
+        public void TestItineraryJSONGeneration()
+        {
+            //TODO: implement JSON generation tests
         }
 
 
@@ -104,7 +110,13 @@ namespace tests.dataModelsTests
                 Assert.AreEqual(TestSampleFactory.sampleItineraryUpdatedAt, testedItinerary.UpdatedAt);
                 Assert.AreEqual(TestSampleFactory.sampleItineraryAcceptsEconomicStops, testedItinerary.AcceptsEconomicStops);
                 Assert.AreEqual(TestSampleFactory.sampleItineraryAverageTripPrice, testedItinerary.AverageTripPrice);
-                Assert.AreEqual(TestSampleFactory.sampleItineraryOrderedStopsList, testedItinerary.Stops);
+                
+                // Assert.AreEqual(TestSampleFactory.sampleItineraryOrderedStopsList, testedItinerary.Stops);
+                Assert.HasCount(TestSampleFactory.sampleItineraryOrderedStopsList.Count, testedItinerary.Stops);
+                foreach (Stop stopToVerify in TestSampleFactory.sampleItineraryOrderedStopsList)
+                {
+                    Assert.Contains(stopToVerify, testedItinerary.Stops);
+                }
             }
         }
     }

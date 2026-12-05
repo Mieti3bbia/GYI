@@ -60,10 +60,32 @@ public class Itinerary : IDataModel
     /// Returns the consecutive segments between the itinerary's stops.
     /// </summary>
     /// <returns>One segment per adjacent pair of stops, ordered by visit order.</returns>
-    public IReadOnlyList<Segment> GetSegments() =>
-        Stops.Zip(Stops.Skip(1), (departure, arrival) => (departure, arrival))
-             .Select((pair, index) => new Segment(Id, pair.departure.Id, pair.arrival.Id, index + 1))
-             .ToArray();
+    public IReadOnlyList<Segment> GetSegments()
+        {
+            List<Stop> approvedOrderedStopsList = GetApprovedStops();
+
+            if(approvedOrderedStopsList.Count < 2)
+            {
+                return [];
+            }
+
+            List<Segment> listOfSegmentsToReturn = [];
+            for(short i = 0; i < approvedOrderedStopsList.Count - 1; i++)
+            {
+                Stop departureStop = approvedOrderedStopsList[i];
+                Stop arrivalStop = approvedOrderedStopsList[i + 1];
+                Segment segment = new(Id, departureStop.Id, arrivalStop.Id, i);
+
+                listOfSegmentsToReturn.Add(segment);
+            }
+
+            return listOfSegmentsToReturn;
+        }
+    // public IReadOnlyList<Segment> GetSegments() =>
+    //     Stops.Zip(Stops.Skip(1), (departure, arrival) => (departure, arrival))
+    //          .Select((pair, index) => new Segment(Id, pair.departure.Id, pair.arrival.Id, index + 1))
+    //          .ToArray();
+
 
     /// <summary>
     /// Adds a stop to the orderedStopsList of this itinerary at the specified index.
@@ -116,6 +138,50 @@ public class Itinerary : IDataModel
             return listToReturn;
         }
 
+
     /// <inheritdoc/>
     public JsonObject GetJSONData() => IDataModel.Serialize(this);
+
+
+    // override object.Equals
+    public override bool Equals(object? obj)
+    {
+        //
+        // See the full list of guidelines at
+        //   http://go.microsoft.com/fwlink/?LinkID=85237
+        // and also the guidance for operator== at
+        //   http://go.microsoft.com/fwlink/?LinkId=85238
+        //
+        
+        if (obj == null || GetType() != obj.GetType())
+        {
+            return false;
+        }
+        
+        Itinerary other = (Itinerary)obj;
+        List<Stop> otherStops = other.Stops;
+        if(Stops.Count != otherStops.Count)
+        {
+            return false;
+        }
+        for(int i = 0; i < Stops.Count; i++)
+        {
+            if(!Stops[i].Equals(otherStops[i]))
+            {
+                return false;
+            }
+        }
+        return true; // the two itineraries are equal if they have the same orderedStopsList
+    }
+    
+    // override object.GetHashCode
+    public override int GetHashCode()
+    {
+        int hash = 0; 
+        for(int i = 0; i < Stops.Count; i++)
+        {
+            hash ^= Stops[i].GetHashCode();
+        }
+        return hash;
+    }
 }
