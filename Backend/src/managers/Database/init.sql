@@ -40,6 +40,17 @@ ALTER TABLE fyi.stop
     DROP CONSTRAINT IF EXISTS stop_name_key,
     DROP CONSTRAINT IF EXISTS stop_coordinates_unique;
 
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'fyi.stop'::regclass AND conname = 'stop_coordinates_valid'
+    ) THEN
+        ALTER TABLE fyi.stop ADD CONSTRAINT stop_coordinates_valid
+            CHECK (coordinatey BETWEEN -90 AND 90 AND coordinatex BETWEEN -180 AND 180) NOT VALID;
+    END IF;
+END $$;
+
 -- Distinct catalog sites may share a name or a building. Keep both legacy constraints for manual stops.
 CREATE TABLE IF NOT EXISTS fyi.itinerary (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

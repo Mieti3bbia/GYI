@@ -49,6 +49,11 @@ public interface IDBService
     Task<StoredItinerary?> GetItineraryAsync(Guid? editor, Guid id, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Deletes an itinerary owned by the editor and its private stops, preserving catalog stops.
+    /// </summary>
+    Task<ItineraryWriteResult> DeleteItineraryAsync(Guid editor, Guid id, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Publishes a pending itinerary owned by the editor.
     /// </summary>
     /// <returns><see cref="ItineraryWriteResult.Saved"/> on success; otherwise the reason the write failed.</returns>
@@ -77,6 +82,12 @@ public interface IDBService
     /// </summary>
     Task<ItineraryWriteResult> UpdateItineraryAsync(
         Guid editor, Guid id, DraftChanges changes, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Replaces the stop sequence of a published itinerary and returns it to draft for review.
+    /// </summary>
+    Task<ItineraryWriteResult> ProposeRevisionAsync(Guid editor, Guid id, DraftStopChange[] stops,
+        CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -106,6 +117,15 @@ public enum ItineraryWriteResult
     /// <summary>The selection contains duplicate stops.</summary>
     DuplicateStops,
 
-    /// <summary>The itinerary lacks the fields or minimum stops required to publish it.</summary>
-    IncompleteItinerary
+    /// <summary>The itinerary lacks the required fields or minimum number of stops.</summary>
+    IncompleteItinerary,
+
+    /// <summary>The itinerary is no longer published.</summary>
+    NotPublished,
+
+    /// <summary>The proposal has no changes or attempts to edit the details of an existing stop.</summary>
+    InvalidRevision,
+
+    /// <summary>Other records still reference the itinerary or its private stops.</summary>
+    HasDependencies
 }

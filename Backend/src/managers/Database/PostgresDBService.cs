@@ -148,6 +148,36 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IDBService
     }
 
     /// <inheritdoc/>
+    public async Task<ItineraryWriteResult> DeleteItineraryAsync(Guid editor, Guid id, CancellationToken ct)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        await using var itinerary = new NpgsqlCommand("""
+            SELECT 1 FROM fyi.itinerary WHERE id = @id AND created_by = @editor FOR UPDATE
+            """, connection, transaction);
+        itinerary.Parameters.AddWithValue("id", id);
+        itinerary.Parameters.AddWithValue("editor", editor);
+        if (await itinerary.ExecuteScalarAsync(ct) is null) return ItineraryWriteResult.NotFound;
+
+        await using var delete = new NpgsqlCommand("""
+            DELETE FROM fyi.itinerary_stops WHERE itinerary_id = @id;
+            DELETE FROM fyi.stop WHERE draft_itinerary_id = @id;
+            DELETE FROM fyi.itinerary WHERE id = @id;
+            """, connection, transaction);
+        delete.Parameters.AddWithValue("id", id);
+        try
+        {
+            await delete.ExecuteNonQueryAsync(ct);
+            await transaction.CommitAsync(ct);
+            return ItineraryWriteResult.Saved;
+        }
+        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+        {
+            return ItineraryWriteResult.HasDependencies;
+        }
+    }
+
+    /// <inheritdoc/>
     public async Task<ItineraryWriteResult> SaveItineraryAsync(
         Itinerary itinerary, DraftStopChange[] stops, CancellationToken ct)
     {
@@ -189,6 +219,46 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IDBService
     public Task<ItineraryWriteResult> UpdateItineraryAsync(
         Guid editor, Guid id, DraftChanges changes, CancellationToken ct) =>
         UpdateDraftAsync(editor, id, changes.Stops, changes, ct);
+
+    /// <inheritdoc/>
+    public async Task<ItineraryWriteResult> ProposeRevisionAsync(Guid editor, Guid id, DraftStopChange[] stops,
+        CancellationToken ct)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        await using var itinerary = new NpgsqlCommand("""
+            SELECT status FROM fyi.itinerary WHERE id = @id AND created_by = @editor FOR UPDATE
+            """, connection, transaction);
+        itinerary.Parameters.AddWithValue("id", id);
+        itinerary.Parameters.AddWithValue("editor", editor);
+        var status = (string?)await itinerary.ExecuteScalarAsync(ct);
+        if (status is null) return ItineraryWriteResult.NotFound;
+        if (status != Confirmed) return ItineraryWriteResult.NotPublished;
+
+        var originalOrder = await ReadStopOrderAsync(connection, transaction, id, ct);
+        if (!IsValidRevision(originalOrder, stops)) return ItineraryWriteResult.InvalidRevision;
+
+        var result = await WriteStopsAsync(connection, transaction, id, editor, stops, ct);
+        if (result != ItineraryWriteResult.Saved) return result;
+
+        await using var reopen = new NpgsqlCommand("""
+            UPDATE fyi.itinerary SET status = @pending, accepts_economic_stops = false, average_trip_price = NULL,
+                updated_by = @editor, updated_at = CURRENT_TIMESTAMP AT TIME ZONE 'UTC'
+            WHERE id = @id
+            """, connection, transaction);
+        AddEditorScope(reopen, editor);
+        reopen.Parameters.AddWithValue("id", id);
+        await reopen.ExecuteNonQueryAsync(ct);
+        await transaction.CommitAsync(ct);
+        return ItineraryWriteResult.Saved;
+    }
+
+    private static bool IsValidRevision(Guid[] originalOrder, DraftStopChange[] stops)
+    {
+        if (stops.Any(stop => stop.StopId.HasValue && stop.Details is not null)) return false;
+
+        return !stops.Select(stop => stop.StopId).SequenceEqual(originalOrder.Select(id => (Guid?)id));
+    }
 
     private static async Task<Stop> InsertStopAsync(
         NpgsqlConnection connection, NpgsqlTransaction? transaction, Guid? id, Guid editor,
@@ -268,11 +338,12 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IDBService
         NpgsqlConnection connection, NpgsqlTransaction transaction, Guid id, Guid editor,
         DraftStopChange[] stops, CancellationToken ct)
     {
+        if (stops.Length < 2) return ItineraryWriteResult.IncompleteItinerary;
+
         var existingIds = stops.Where(stop => stop.StopId.HasValue).Select(stop => stop.StopId!.Value).ToArray();
         if (!await LockFixedStopsAsync(connection, transaction, id, existingIds, ct))
-        {
             return ItineraryWriteResult.UnavailableStops;
-        }
+
         var stopIds = new Guid[stops.Length];
         for (var index = 0; index < stops.Length; index++)
         {
@@ -321,12 +392,8 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IDBService
             if (!reader.GetBoolean(1)) return ItineraryWriteResult.IncompleteItinerary;
         }
 
-        await using var selection = new NpgsqlCommand("""
-            SELECT array_agg(stop_id) FROM fyi.itinerary_stops WHERE itinerary_id = @id
-            """, connection, transaction);
-        selection.Parameters.AddWithValue("id", id);
-        var ids = await selection.ExecuteScalarAsync(ct) as Guid[];
-        if (ids is null || ids.Distinct().Count() < 2)
+        var ids = await ReadStopOrderAsync(connection, transaction, id, ct);
+        if (ids.Distinct().Count() < 2)
             return ItineraryWriteResult.IncompleteItinerary;
         if (!await LockFixedStopsAsync(connection, transaction, id, ids, ct))
             return ItineraryWriteResult.UnavailableStops;
@@ -393,6 +460,16 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IDBService
             """, connection, transaction);
         command.Parameters.AddWithValue("stops", stopIds);
         return (long)(await command.ExecuteScalarAsync(ct))! == stopIds.Length;
+    }
+
+    private static async Task<Guid[]> ReadStopOrderAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, Guid id, CancellationToken ct)
+    {
+        await using var command = new NpgsqlCommand("""
+            SELECT array_agg(stop_id ORDER BY "order", id) FROM fyi.itinerary_stops WHERE itinerary_id = @id
+            """, connection, transaction);
+        command.Parameters.AddWithValue("id", id);
+        return await command.ExecuteScalarAsync(ct) as Guid[] ?? [];
     }
 
     private static async Task InsertStopsAsync(

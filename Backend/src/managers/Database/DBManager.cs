@@ -44,6 +44,12 @@ public sealed class DBManager(IDBService service)
         service.GetItineraryAsync(editor, id, ct);
 
     /// <summary>
+    /// Deletes an itinerary owned by the editor and its private stops.
+    /// </summary>
+    public Task<ItineraryWriteResult> DeleteItineraryAsync(Guid editor, Guid id, CancellationToken ct) =>
+        service.DeleteItineraryAsync(editor, id, ct);
+
+    /// <summary>
     /// Publishes a pending itinerary owned by the editor.
     /// </summary>
     public Task<ItineraryWriteResult> ConfirmItineraryAsync(Guid editor, Guid id, CancellationToken ct) =>
@@ -75,4 +81,10 @@ public sealed class DBManager(IDBService service)
     public Task<ItineraryWriteResult> UpdateItineraryAsync(
         Guid editor, Guid id, DraftChanges changes, CancellationToken ct) =>
         service.UpdateItineraryAsync(editor, id, changes, ct);
+
+    /// <summary>
+    /// Applies a route revision to a published itinerary and returns it to draft.
+    /// </summary>
+    public Task<ItineraryWriteResult> ProposeRevisionAsync(Guid editor, Guid id, DraftStopChange[] stops,
+        CancellationToken ct) => service.ProposeRevisionAsync(editor, id, stops, ct);
 }

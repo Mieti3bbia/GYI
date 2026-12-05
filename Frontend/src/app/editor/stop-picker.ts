@@ -1,60 +1,133 @@
-import { Component, computed, input, model, signal } from '@angular/core';
-import { CatalogStop, DraftStopChange, FixedStop, StopDetails } from '../api/itineraries-api';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  input,
+  model,
+  OnInit,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { finalize } from 'rxjs';
+import {
+  CatalogStop,
+  DraftStopChange,
+  FixedStop,
+  ItinerariesApi,
+  StopDetails,
+} from '../api/itineraries-api';
 import { StopForm } from './stop-form';
 
 export interface EditorStop extends FixedStop {
   change?: DraftStopChange;
 }
 
+const pageSize = 8;
+const italian = new Intl.Collator('it', { sensitivity: 'base', numeric: true });
+
+function searchText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLocaleLowerCase('it')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+function nameMatch(name: string, query: string): number {
+  if (name === query) return 3;
+  if (name.startsWith(query)) return 2;
+  return name.includes(query) ? 1 : 0;
+}
+
 @Component({
   selector: 'app-stop-picker',
   imports: [StopForm],
   templateUrl: './stop-picker.html',
+  styleUrl: './stop-picker.css',
 })
-export class StopPicker {
-  readonly catalog = input.required<CatalogStop[]>();
+export class StopPicker implements OnInit {
   readonly selected = model.required<EditorStop[]>();
   readonly error = input<string | null>(null);
-  readonly loading = input(false);
   readonly editing = model(false);
+  readonly allowEditExisting = input(true);
 
+  private readonly api = inject(ItinerariesApi);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly catalog = signal<CatalogStop[]>([]);
+  private readonly visibleCount = signal(pageSize);
   private nextTemporaryId = 0;
   private readonly editingIndex = signal<number | null>(null);
+  protected readonly catalogError = signal(false);
+  protected readonly loading = signal(false);
   protected readonly editingStop = computed(() => {
     const index = this.editingIndex();
     return index === null ? null : this.selected()[index];
   });
 
   protected readonly query = signal('');
-  protected readonly choice = signal('');
-  protected readonly available = computed(() => {
-    const selectedIds = new Set(this.selected().map((stop) => stop.id));
-    const query = this.searchText(this.query().trim());
-    return this.catalog().filter(
-      (stop) =>
-        !selectedIds.has(stop.id) &&
-        this.searchText(`${stop.name} ${stop.municipality ?? ''} ${stop.province ?? ''}`).includes(
-          query,
-        ),
-    );
-  });
-  protected readonly candidate = computed(() =>
-    this.available().find(({ id }) => id === this.choice()),
+  private readonly indexedCatalog = computed(() =>
+    this.catalog()
+      .filter((stop) => stop.canAddToItinerary)
+      .map((stop) => ({
+        stop,
+        name: searchText(stop.name),
+        text: searchText([stop.name, stop.municipality, stop.province, stop.cap].join(' ')),
+      }))
+      .sort(
+        (a, b) =>
+          italian.compare(a.stop.name, b.stop.name) ||
+          italian.compare(a.stop.municipality ?? '', b.stop.municipality ?? ''),
+      ),
   );
+  protected readonly matches = computed(() => {
+    const selectedIds = new Set(this.selected().map((stop) => stop.id));
+    const query = searchText(this.query());
+    const terms = query ? query.split(' ') : [];
+    const matches = this.indexedCatalog().filter(
+      (row) => !selectedIds.has(row.stop.id) && terms.every((term) => row.text.includes(term)),
+    );
+    if (query) matches.sort((a, b) => nameMatch(b.name, query) - nameMatch(a.name, query));
+    return matches.map(({ stop }) => stop);
+  });
+  protected readonly shown = computed(() => this.matches().slice(0, this.visibleCount()));
+
+  ngOnInit(): void {
+    this.loadCatalog();
+  }
+
+  protected loadCatalog(): void {
+    this.loading.set(true);
+    this.catalogError.set(false);
+    this.api
+      .stops()
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.loading.set(false)),
+      )
+      .subscribe({
+        next: (stops) => this.catalog.set(stops),
+        error: () => this.catalogError.set(true),
+      });
+  }
 
   protected search(value: string): void {
     this.query.set(value);
-    this.choice.set('');
+    this.visibleCount.set(pageSize);
   }
 
-  protected add(): void {
-    const stop = this.candidate();
-    if (!stop?.canAddToItinerary) return;
+  protected showMore(): void {
+    this.visibleCount.update((count) => count + pageSize);
+  }
+
+  protected add(stop: CatalogStop): void {
+    if (this.selected().some(({ id }) => id === stop.id)) return;
     this.selected.update((stops) => [...stops, stop]);
-    this.choice.set('');
   }
 
   protected edit(index: number | null): void {
+    if (index !== null && !this.canEdit(this.selected()[index])) return;
     this.editingIndex.set(index);
     this.editing.set(true);
   }
@@ -100,10 +173,7 @@ export class StopPicker {
     this.selected.set(stops);
   }
 
-  private searchText(value: string): string {
-    return value
-      .normalize('NFD')
-      .replace(/\p{Diacritic}/gu, '')
-      .toLocaleLowerCase('it');
+  protected canEdit(stop: EditorStop): boolean {
+    return this.allowEditExisting() || !!stop.change?.details;
   }
 }

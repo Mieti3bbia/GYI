@@ -1,6 +1,9 @@
 import { Routes } from '@angular/router';
 import { editorGuard } from './auth/demo-session';
 
+const loadEditor = () =>
+  import('./editor/editor-dashboard').then(({ EditorDashboard }) => EditorDashboard);
+
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'home' },
   {
@@ -8,9 +11,14 @@ export const routes: Routes = [
     loadComponent: () => import('./home/home').then(({ Home }) => Home),
   },
   {
+    path: 'editor/:id/modifica',
+    loadComponent: loadEditor,
+    canActivate: [editorGuard],
+    data: { edit: true },
+  },
+  {
     path: 'editor/:id',
-    loadComponent: () =>
-      import('./editor/editor-dashboard').then(({ EditorDashboard }) => EditorDashboard),
+    loadComponent: loadEditor,
     canActivate: [editorGuard],
   },
 ];

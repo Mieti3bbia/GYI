@@ -47,7 +47,7 @@ public sealed class ItinerariesController(Coordinator coordinator) : ControllerB
         }
         catch (StopSelectionException exception)
         {
-            return InvalidStops(exception);
+            return InvalidStops(exception.Message);
         }
     }
 
@@ -69,6 +69,19 @@ public sealed class ItinerariesController(Coordinator coordinator) : ControllerB
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<ItineraryDetail>> Detail(Guid id, CancellationToken ct) =>
         ItineraryResponse(await coordinator.RetrieveItineraryAsync(id, ct));
+
+    /// <summary>
+    /// Permanently deletes a draft or published itinerary owned by the acting editor.
+    /// </summary>
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken ct) =>
+        await coordinator.DeleteItineraryAsync(id, ct) switch
+        {
+            ItineraryWriteResult.Saved => NoContent(),
+            ItineraryWriteResult.HasDependencies => Problem(statusCode: StatusCodes.Status409Conflict,
+                detail: "L’itinerario è collegato a dati ancora in uso e non può essere eliminato."),
+            _ => NotFound()
+        };
 
     /// <summary>
     /// Returns every confirmed itinerary for anonymous access.
@@ -117,7 +130,35 @@ public sealed class ItinerariesController(Coordinator coordinator) : ControllerB
         }
         catch (StopSelectionException exception)
         {
-            return InvalidStops(exception);
+            return InvalidStops(exception.Message);
+        }
+    }
+
+    /// <summary>
+    /// Updates the stop sequence of a published itinerary owned by the acting editor and returns it to draft.
+    /// </summary>
+    [HttpPut("{id:guid}/revision")]
+    public async Task<IActionResult> ProposeRevision(Guid id, RevisePublishedItinerary input, CancellationToken ct)
+    {
+        ValidateSelection(input.Stops);
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+
+        try
+        {
+            var stops = input.Stops.Select(stop => stop!).ToArray();
+            return await coordinator.ProposeRevisionAsync(id, stops, ct) switch
+            {
+                ItineraryWriteResult.Saved => NoContent(),
+                ItineraryWriteResult.NotPublished => Problem(statusCode: StatusCodes.Status409Conflict,
+                    detail: "L’itinerario non è più pubblicato. Aggiorna l’elenco degli itinerari."),
+                ItineraryWriteResult.InvalidRevision => InvalidStops(
+                    "Aggiungi, rimuovi o riordina le tappe del percorso."),
+                _ => NotFound()
+            };
+        }
+        catch (StopSelectionException exception)
+        {
+            return InvalidStops(exception.Message);
         }
     }
 
@@ -167,19 +208,22 @@ public sealed class ItinerariesController(Coordinator coordinator) : ControllerB
     [HttpPut("{id:guid}/stops")]
     public async Task<IActionResult> UpdateStops(Guid id, UpdateDraftStops input, CancellationToken ct)
     {
+        ValidateMinimumStops(input.StopIds.Length);
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+
         try
         {
             return await coordinator.UpdateItineraryStopsAsync(id, input.StopIds, ct) ? NoContent() : NotFound();
         }
         catch (StopSelectionException exception)
         {
-            return InvalidStops(exception);
+            return InvalidStops(exception.Message);
         }
     }
 
-    private ActionResult InvalidStops(StopSelectionException exception)
+    private ActionResult InvalidStops(string message)
     {
-        ModelState.AddModelError("stopIds", exception.Message);
+        ModelState.AddModelError("stopIds", message);
         return ValidationProblem(ModelState);
     }
 
@@ -207,6 +251,7 @@ public sealed class ItinerariesController(Coordinator coordinator) : ControllerB
 
     private void ValidateSelection(DraftStopChange?[] stops)
     {
+        ValidateMinimumStops(stops.Length);
         for (var index = 0; index < stops.Length; index++)
         {
             var stop = stops[index];
@@ -216,6 +261,11 @@ public sealed class ItinerariesController(Coordinator coordinator) : ControllerB
             else if (stop.Details is { } details)
                 StopInputValidation.Validate(ModelState, details, field + ".");
         }
+    }
+
+    private void ValidateMinimumStops(int count)
+    {
+        if (count < 2) ModelState.AddModelError("stopIds", "Aggiungi almeno due tappe fisse distinte.");
     }
 
     private static DraftChanges ToChanges(string? title, string? theme, string? description, string? area,
@@ -250,6 +300,11 @@ public sealed record UpdateDraft(string? Title, string? Theme, string? Descripti
 /// </summary>
 /// <param name="StopIds">The catalog stop identifiers to use, in visit order.</param>
 public sealed record UpdateDraftStops([Required] Guid[] StopIds);
+
+/// <summary>
+/// A proposed stop sequence for a published itinerary.
+/// </summary>
+public sealed record RevisePublishedItinerary([Required] DraftStopChange?[] Stops);
 
 /// <summary>
 /// The input for an itinerary's economic-stop participation.

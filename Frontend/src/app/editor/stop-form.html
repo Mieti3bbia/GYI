@@ -94,7 +94,9 @@
     </div>
   </div>
   <div class="actions">
-    <button type="button" (click)="submit()">{{ busy() ? 'Salvataggio…' : submitLabel() }}</button>
+    <button type="button" [disabled]="busy() || form.invalid" (click)="submit()">
+      {{ busy() ? 'Salvataggio…' : submitLabel() }}
+    </button>
     <button type="button" class="secondary" (click)="cancelled.emit()">Annulla tappa</button>
   </div>
 </fieldset>

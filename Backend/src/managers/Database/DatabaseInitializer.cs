@@ -4,7 +4,7 @@ using FYI.Demo;
 namespace FYI.Managers.Database;
 
 /// <summary>
-/// Applies the <c>init.sql</c> schema and, in development, provisions the demo editor and seed data.
+/// Applies the <c>init.sql</c> schema and, in development, provisions the demo editors and seed data.
 /// </summary>
 public sealed class DatabaseInitializer(
     NpgsqlDataSource dataSource,
@@ -38,7 +38,7 @@ public sealed class DatabaseInitializer(
             {
                 if (!await DemoEditor.EnsureExistsAsync(connection, transaction, cancellationToken))
                 {
-                    logger.LogError("The demo editor UUID is already assigned to a different user.");
+                    logger.LogError("A demo editor UUID is already assigned to a different user.");
                     return false;
                 }
 

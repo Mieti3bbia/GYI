@@ -80,6 +80,10 @@ export class ItinerariesApi {
     return this.http.get<ItineraryDetail>(`${this.path}/${id}`);
   }
 
+  deleteItinerary(id: string): Observable<void> {
+    return this.http.delete<void>(`${this.path}/${id}`);
+  }
+
   publicItineraries(): Observable<ItinerarySummary[]> {
     return this.http.get<ItinerarySummary[]>(`${this.path}/public`);
   }
@@ -102,6 +106,10 @@ export class ItinerariesApi {
 
   update(id: string, input: DraftInput & { stops: DraftStopChange[] }): Observable<void> {
     return this.http.put<void>(`${this.path}/${id}`, input);
+  }
+
+  proposeRevision(id: string, stops: DraftStopChange[]): Observable<void> {
+    return this.http.put<void>(`${this.path}/${id}/revision`, { stops });
   }
 
   confirm(id: string): Observable<void> {

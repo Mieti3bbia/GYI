@@ -114,22 +114,10 @@ button:disabled {
 .success {
   color: #19543c;
 }
-.drafts,
 dl {
   margin: 0;
   padding: 0;
 }
-.drafts {
-  list-style: none;
-}
-.drafts li {
-  border-top: 1px solid #cbdad2;
-  padding: 0.75rem 0;
-}
-.drafts li:last-child {
-  padding-bottom: 0;
-}
-.drafts strong,
 dd {
   overflow-wrap: anywhere;
 }
@@ -143,20 +131,6 @@ dd {
 .stop-picker legend {
   padding-inline: 0.35rem;
   font-weight: 650;
-}
-
-.stop-picker select {
-  width: 100%;
-  min-width: 0;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid #6e8478;
-  border-radius: 8px;
-  background: white;
-  font: inherit;
-}
-
-.stop-picker .field > button {
-  justify-self: start;
 }
 
 .ordered-stops {

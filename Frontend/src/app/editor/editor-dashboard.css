@@ -1,7 +1,10 @@
 :host {
   --editor-ink: #213b30;
   --editor-line: #d7dfd2;
-  --editor-paper: #f7f7ef;
+  --editor-paper: #f5f6ef;
+  --editor-surface: #fffef9;
+  --editor-green: #204b3a;
+  --editor-danger: #9c302a;
 }
 
 .workspace {
@@ -11,12 +14,13 @@
 }
 
 .editor-width {
-  width: min(100% - clamp(2rem, 7vw, 7rem), 78rem);
+  width: min(100% - clamp(2rem, 6vw, 6rem), 78rem);
   margin-inline: auto;
 }
 
 .workspace-header {
   border-bottom: 1px solid var(--editor-line);
+  background: var(--editor-surface);
 }
 
 .workspace-header .row {
@@ -38,7 +42,10 @@
 }
 
 .editor-brand span {
-  font-weight: 850;
+  border-inline-start: 1px solid var(--editor-line);
+  padding-inline-start: 0.6rem;
+  color: #4f675a;
+  font-size: 0.9rem;
 }
 
 .back-link {
@@ -51,37 +58,44 @@
   text-decoration: underline;
 }
 
-.editor-main {
+.workspace-body {
   display: grid;
-  gap: 1rem;
-  padding-block: clamp(1.6rem, 4vw, 3rem);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(1rem, 3vw, 2.5rem);
+  padding-block: clamp(1rem, 3.5vw, 3rem);
 }
 
-.page-heading h1,
-.panel h2,
-.map-card h2 {
-  font-family: Georgia, 'Times New Roman', serif;
+.editor-main {
+  display: grid;
+  gap: 1.2rem;
+}
+
+h1,
+h2 {
+  font-family: Georgia, serif;
   font-weight: 400;
   letter-spacing: -0.04em;
 }
 
-.page-heading h1 {
-  max-width: 100%;
+h1 {
   overflow-wrap: anywhere;
-  font-size: clamp(2.4rem, 5vw, 4.1rem);
+  font-size: clamp(2.25rem, 4.5vw, 3.6rem);
 }
 
 .panel,
-.map-card {
+.map-card,
+.itinerary-group,
+.delete-dialog {
   min-width: 0;
   border: 1px solid var(--editor-line);
   border-radius: 1.1rem;
-  background: #fffef9;
+  background: var(--editor-surface);
 }
 
 .editor-layout {
   display: grid;
-  grid-template-columns: minmax(20rem, 0.95fr) minmax(0, 1.05fr);
+  grid-template-columns: minmax(18rem, 0.95fr) minmax(0, 1.05fr);
   align-items: start;
   gap: 1rem;
 }
@@ -96,14 +110,7 @@
   padding: 0.85rem 1.15rem;
 }
 
-.map-card > header span {
-  color: #4f675a;
-  font-size: 0.82rem;
-}
-
 .status {
-  display: inline-block;
-  margin-top: 0.2rem;
   padding: 0.18rem 0.55rem;
   border-radius: 99px;
   color: #664719;
@@ -116,11 +123,123 @@
   background: #e8f0e2;
 }
 
+.editor-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.25rem;
+  padding: 0.45rem;
+  border: 1px solid var(--editor-line);
+  border-radius: 0.9rem;
+  background: var(--editor-surface);
+}
+
+.editor-tabs button {
+  border-color: transparent;
+  background: transparent;
+  color: var(--editor-green);
+  font-size: 0.91rem;
+  font-weight: 650;
+  text-align: start;
+}
+
+.editor-tabs button[aria-pressed='false']:hover:not(:disabled) {
+  background: #edf2e8;
+}
+
 .editor-tabs button[aria-pressed='true'] {
-  color: #fffef9;
-  background: #204b3a;
-  border-color: #204b3a;
+  color: #fff;
+  background: var(--editor-green);
   opacity: 1;
+}
+
+.itinerary-group h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 1rem 1.3rem;
+  font-size: 1.5rem;
+}
+
+.itinerary-group h2 span {
+  padding: 0.1rem 0.55rem;
+  border-radius: 1rem;
+  color: var(--editor-green);
+  background: #e8eee1;
+  font:
+    650 0.8rem system-ui,
+    sans-serif;
+}
+
+.itinerary-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.itinerary-row {
+  padding: 0.85rem 1.3rem;
+  border-top: 1px solid var(--editor-line);
+}
+
+.itinerary-title {
+  flex: 1 1 13rem;
+  overflow-wrap: anywhere;
+}
+
+.itinerary-row .actions {
+  font-size: 0.88rem;
+}
+
+.itinerary-info {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.itinerary-info dt {
+  color: #4f675a;
+  font-size: 0.82rem;
+}
+
+.description {
+  grid-column: 1 / -1;
+}
+
+.detail-footer {
+  padding-top: 1rem;
+  border-top: 1px solid var(--editor-line);
+}
+
+.danger {
+  border-color: var(--editor-danger);
+  background: var(--editor-danger);
+}
+
+.danger.secondary {
+  border-color: #e5c4bd;
+  color: var(--editor-danger);
+  background: transparent;
+}
+
+.delete-dialog {
+  width: min(100% - 2rem, 28rem);
+  max-height: calc(100dvh - 2rem);
+  padding: 1.35rem;
+  color: var(--editor-ink);
+  overflow-wrap: anywhere;
+}
+
+.delete-dialog[open] {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.delete-dialog::backdrop {
+  background: rgb(21 40 31 / 55%);
+}
+
+.delete-dialog .actions {
+  justify-content: flex-end;
 }
 
 .participation {
@@ -141,22 +260,38 @@
 
 .participation input[type='checkbox'] {
   width: auto;
-  accent-color: #204b3a;
+  accent-color: var(--editor-green);
 }
+
+@media (min-width: 1081px) {
+  .workspace-body.with-navigation {
+    grid-template-columns: 13.5rem minmax(0, 1fr);
+  }
+
+  .editor-tabs {
+    position: sticky;
+    top: 1rem;
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 820px) {
   .editor-layout {
     grid-template-columns: 1fr;
   }
 
   .map-card {
+    --route-map-min-height: 14rem;
     position: static;
   }
+}
 
-  .editing-layout .map-card {
-    --route-map-min-height: 14rem;
-    position: sticky;
-    z-index: 1;
-    top: 0.4rem;
-    grid-row: 1;
+@media (max-width: 560px) {
+  .editor-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .itinerary-title {
+    flex-basis: 100%;
   }
 }

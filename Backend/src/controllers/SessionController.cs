@@ -7,14 +7,14 @@ using Microsoft.AspNetCore.Mvc;
 namespace FYI.Controllers;
 
 /// <summary>
-/// Manages the demo editor's cookie session.
+/// Manages demo editor cookie sessions.
 /// </summary>
 [ApiController]
 [Route("api/session")]
 public sealed class SessionController(SecurityManager security) : ControllerBase
 {
     /// <summary>
-    /// Signs the demo editor in and starts a session cookie.
+    /// Signs a demo editor in and starts a session cookie.
     /// </summary>
     /// <param name="input">The submitted credentials.</param>
     /// <returns>The editor's identifier, or 401 when the credentials are invalid.</returns>

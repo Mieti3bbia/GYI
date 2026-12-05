@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 namespace FYI.Application;
 
 /// <summary>
-/// Authenticates the demo editor and resolves the acting editor's identity from the request.
+/// Authenticates demo editors and resolves the acting editor's identity from the request.
 /// </summary>
 /// <remarks>
 /// Authentication succeeds only in the Development environment; it exists to support local use.
@@ -17,23 +17,30 @@ public sealed class SecurityManager(
     public const string EditorRole = "Editor";
 
     /// <summary>
-    /// Authenticates the demo editor from a username and password.
+    /// Authenticates one of the development editors from a username and password.
     /// </summary>
-    /// <param name="username">The submitted username, which must be <c>editor</c>.</param>
-    /// <param name="password">The submitted password, which must match <c>Demo:EditorPassword</c>.</param>
+    /// <param name="username">The submitted username, <c>editor</c> or <c>editor2</c>.</param>
+    /// <param name="password">The submitted password for that editor.</param>
     /// <returns>The editor's claims principal, or <see langword="null"/> when the credentials are
     /// wrong or the environment is not Development.</returns>
     public ClaimsPrincipal? AuthenticateEditor(string? username, string? password)
     {
-        if (!environment.IsDevelopment() || username != "editor" ||
-            password != (configuration["Demo:EditorPassword"] ?? "editor"))
+        if (!environment.IsDevelopment()) return null;
+
+        var (id, passwordKey) = username switch
+        {
+            "editor" => (DemoEditor.Id, "Demo:EditorPassword"),
+            "editor2" => (DemoEditor.SecondId, "Demo:Editor2Password"),
+            _ => (Guid.Empty, string.Empty)
+        };
+        if (id == Guid.Empty || password != (configuration[passwordKey] ?? username))
         {
             return null;
         }
 
         return new ClaimsPrincipal(new ClaimsIdentity(
         [
-            new Claim(ClaimTypes.NameIdentifier, DemoEditor.Id.ToString()),
+            new Claim(ClaimTypes.NameIdentifier, id.ToString()),
             new Claim(ClaimTypes.Role, EditorRole)
         ], CookieAuthenticationDefaults.AuthenticationScheme));
     }

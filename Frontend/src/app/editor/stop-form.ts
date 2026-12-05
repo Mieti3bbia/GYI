@@ -5,6 +5,15 @@ import { FixedStop, StopDetails, StopPosition } from '../api/itineraries-api';
 
 const requiredText = [Validators.required, Validators.pattern(/\S/)];
 
+function coordinateWithin(limit: number) {
+  return (control: AbstractControl<number | null>) => {
+    const value = control.value;
+    return value !== null && Number.isFinite(value) && Math.abs(value) <= limit
+      ? null
+      : { coordinate: true };
+  };
+}
+
 function validPrice(control: AbstractControl<number | null>) {
   const price = control.value;
   return price === null ||
@@ -49,16 +58,8 @@ export class StopForm {
     ]),
     price: this.builder.control<number | null>(null, [Validators.required, validPrice]),
     sourceUrl: this.builder.nonNullable.control('', validSource),
-    latitude: this.builder.control<number | null>(null, [
-      Validators.required,
-      Validators.min(-90),
-      Validators.max(90),
-    ]),
-    longitude: this.builder.control<number | null>(null, [
-      Validators.required,
-      Validators.min(-180),
-      Validators.max(180),
-    ]),
+    latitude: this.builder.control<number | null>(null, coordinateWithin(90)),
+    longitude: this.builder.control<number | null>(null, coordinateWithin(180)),
   });
 
   constructor() {
@@ -83,11 +84,10 @@ export class StopForm {
   }
 
   protected submit(): void {
-    if (this.busy()) return;
-    this.form.markAllAsTouched();
+    if (this.busy() || this.form.invalid) return;
     const position = this.readPosition();
     const { municipality, province, cap, price, sourceUrl } = this.form.getRawValue();
-    if (position && this.form.valid && price !== null) {
+    if (position && price !== null) {
       this.submitted.emit({
         ...position,
         municipality: municipality.trim(),

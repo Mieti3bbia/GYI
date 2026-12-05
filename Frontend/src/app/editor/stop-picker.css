@@ -1,0 +1,26 @@
+.search-status,
+.locality,
+details {
+  color: #4f675a;
+  font-size: 0.88rem;
+}
+
+.search-results {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.search-results li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.75rem;
+  padding-block: 0.65rem;
+  border-top: 1px solid #d7dfd2;
+  overflow-wrap: anywhere;
+}
+
+summary {
+  cursor: pointer;
+}

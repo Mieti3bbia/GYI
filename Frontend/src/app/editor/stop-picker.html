@@ -2,12 +2,14 @@
   class="stop-picker"
   [attr.aria-describedby]="error() ? 'stop-selection-error' : 'stop-hint'"
 >
-  <legend>Catalogo tappe</legend>
-  <p id="stop-hint">Puoi aggiungere le tappe fisse approvate e ordinarle per la visita.</p>
-  <div class="field">
-    <label for="stop-search">Cerca per nome, comune o provincia</label>
-    <input id="stop-search" type="search" #searchInput (input)="search(searchInput.value)" />
-  </div>
+  <legend>Tappe del percorso</legend>
+  <p id="stop-hint" role="status">
+    {{
+      selected().length < 2
+        ? 'Servono almeno due tappe fisse distinte per salvare.'
+        : 'Puoi aggiungere, rimuovere o riordinare le tappe.'
+    }}
+  </p>
   @if (editing()) {
     <app-stop-form
       [initial]="editingStop()"
@@ -16,48 +18,74 @@
     />
   } @else {
     <div><button type="button" class="secondary" (click)="edit(null)">Nuova tappa</button></div>
-  }
-  <div class="field">
-    <label for="catalog-stop">Scegli una tappa</label>
-    <select
-      id="catalog-stop"
-      #stopSelect
-      [value]="choice()"
-      [disabled]="loading()"
-      (change)="choice.set(stopSelect.value)"
-    >
-      <option value="">
-        {{
-          loading()
-            ? 'Caricamento…'
-            : available().length
-              ? 'Seleziona una tappa'
-              : 'Nessuna tappa disponibile'
-        }}
-      </option>
-      @for (stop of available(); track stop.id) {
-        <option [value]="stop.id">
-          {{ stop.name }}{{ stop.municipality ? ' — ' + stop.municipality : ''
-          }}{{ stop.province ? ' · ' + stop.province : '' }}
-        </option>
-      }
-    </select>
-    @if (candidate(); as stop) {
-      <p>{{ stop.description }}</p>
-      <p>Latitudine {{ stop.latitude }}, longitudine {{ stop.longitude }}</p>
-      @if (!stop.canAddToItinerary) {
-        <p>Questa tappa non è aggiungibile all’itinerario.</p>
+    <div class="field">
+      <label for="stop-search">Cerca per nome, comune, provincia o CAP</label>
+      <input
+        id="stop-search"
+        type="search"
+        autocomplete="off"
+        #searchInput
+        [value]="query()"
+        (input)="search(searchInput.value)"
+        (keydown.enter)="$event.preventDefault()"
+      />
+    </div>
+    @if (loading()) {
+      <p role="status">Caricamento delle tappe…</p>
+    } @else if (catalogError()) {
+      <div class="actions">
+        <p class="error" role="alert">Impossibile caricare il catalogo.</p>
+        <button type="button" class="secondary" (click)="loadCatalog()">Riprova</button>
+      </div>
+    } @else {
+      <p class="search-status" role="status">
+        @if (!matches().length) {
+          {{
+            query().trim()
+              ? 'Nessuna tappa corrisponde alla ricerca.'
+              : 'Nessun’altra tappa disponibile.'
+          }}
+        } @else {
+          {{ matches().length === 1 ? '1 tappa trovata' : matches().length + ' tappe trovate' }}
+        }
+      </p>
+      @if (shown().length) {
+        <ul class="search-results" aria-label="Risultati della ricerca">
+          @for (stop of shown(); track stop.id) {
+            <li>
+              <div>
+                <strong>{{ stop.name }}</strong>
+                @if (stop.municipality || stop.province || stop.cap) {
+                  <p class="locality">
+                    {{ stop.municipality }}{{ stop.province ? ' (' + stop.province + ')' : '' }}
+                    {{ stop.cap }}
+                  </p>
+                }
+                <details>
+                  <summary>Dettagli della tappa</summary>
+                  <p>{{ stop.description }}</p>
+                  <p>Latitudine {{ stop.latitude }}, longitudine {{ stop.longitude }}</p>
+                </details>
+              </div>
+              <button
+                type="button"
+                class="secondary"
+                [attr.aria-label]="'Aggiungi tappa: ' + stop.name"
+                (click)="add(stop); searchInput.focus()"
+              >
+                Aggiungi
+              </button>
+            </li>
+          }
+        </ul>
+        @if (shown().length < matches().length) {
+          <div>
+            <button type="button" class="secondary" (click)="showMore()">Mostra altre tappe</button>
+          </div>
+        }
       }
     }
-    <button
-      type="button"
-      class="secondary"
-      [disabled]="editing() || !candidate()?.canAddToItinerary"
-      (click)="add()"
-    >
-      Aggiungi tappa
-    </button>
-  </div>
+  }
   @if (error(); as message) {
     <p class="error" id="stop-selection-error" role="alert">{{ message }}</p>
   }
@@ -73,7 +101,7 @@
             <button
               type="button"
               class="secondary"
-              [disabled]="first || editing()"
+              [disabled]="editing() || first"
               [attr.aria-label]="'Sposta prima: ' + stop.name"
               (click)="move(index, -1)"
             >
@@ -82,21 +110,23 @@
             <button
               type="button"
               class="secondary"
-              [disabled]="last || editing()"
+              [disabled]="editing() || last"
               [attr.aria-label]="'Sposta dopo: ' + stop.name"
               (click)="move(index, 1)"
             >
               Sposta dopo
             </button>
-            <button
-              type="button"
-              class="secondary"
-              [disabled]="editing()"
-              [attr.aria-label]="'Modifica tappa: ' + stop.name"
-              (click)="edit(index)"
-            >
-              Modifica
-            </button>
+            @if (canEdit(stop)) {
+              <button
+                type="button"
+                class="secondary"
+                [disabled]="editing()"
+                [attr.aria-label]="'Modifica tappa: ' + stop.name"
+                (click)="edit(index)"
+              >
+                Modifica
+              </button>
+            }
             <button
               type="button"
               class="secondary"

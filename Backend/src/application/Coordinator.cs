@@ -75,6 +75,12 @@ public sealed class Coordinator(SecurityManager security, ItineraryFactory facto
         RetrieveItineraryAsync(security.AuthorizeEditor(), id, ct);
 
     /// <summary>
+    /// Deletes an itinerary owned by the acting editor.
+    /// </summary>
+    public Task<ItineraryWriteResult> DeleteItineraryAsync(Guid id, CancellationToken ct) =>
+        database.DeleteItineraryAsync(security.AuthorizeEditor(), id, ct);
+
+    /// <summary>
     /// Loads one confirmed itinerary for anonymous access.
     /// </summary>
     /// <returns>The itinerary, or <see langword="null"/> when it is missing or not confirmed.</returns>
@@ -99,7 +105,7 @@ public sealed class Coordinator(SecurityManager security, ItineraryFactory facto
         var itinerary = factory.CreateNewItinerary(editor, changes.Title, changes.Theme,
             changes.Description, changes.GeographicArea, []);
         var result = await database.SaveItineraryAsync(itinerary, changes.Stops, ct);
-        EnsureStopsAvailable(result);
+        EnsureValidSelection(result);
         return result == ItineraryWriteResult.Saved ? itinerary : null;
     }
 
@@ -113,7 +119,7 @@ public sealed class Coordinator(SecurityManager security, ItineraryFactory facto
         var editor = security.AuthorizeEditor();
         ValidateDistinctStops(stopIds);
         var result = await database.UpdateItineraryStopsAsync(editor, id, stopIds, ct);
-        EnsureStopsAvailable(result);
+        EnsureValidSelection(result);
         return result == ItineraryWriteResult.Saved;
     }
 
@@ -126,7 +132,19 @@ public sealed class Coordinator(SecurityManager security, ItineraryFactory facto
         var editor = security.AuthorizeEditor();
         ValidateDistinctStops(ExistingIds(changes.Stops));
         var result = await database.UpdateItineraryAsync(editor, id, changes, ct);
-        EnsureStopsAvailable(result);
+        EnsureValidSelection(result);
+        return result;
+    }
+
+    /// <summary>
+    /// Proposes a revision to a published route owned by the acting editor.
+    /// </summary>
+    public async Task<ItineraryWriteResult> ProposeRevisionAsync(Guid id, DraftStopChange[] stops, CancellationToken ct)
+    {
+        var editor = security.AuthorizeEditor();
+        ValidateDistinctStops(ExistingIds(stops));
+        var result = await database.ProposeRevisionAsync(editor, id, stops, ct);
+        EnsureValidSelection(result);
         return result;
     }
 
@@ -141,7 +159,7 @@ public sealed class Coordinator(SecurityManager security, ItineraryFactory facto
         }
     }
 
-    private static void EnsureStopsAvailable(ItineraryWriteResult result)
+    private static void EnsureValidSelection(ItineraryWriteResult result)
     {
         if (result == ItineraryWriteResult.UnavailableStops)
         {
@@ -150,6 +168,10 @@ public sealed class Coordinator(SecurityManager security, ItineraryFactory facto
         if (result == ItineraryWriteResult.DuplicateStops)
         {
             throw new StopSelectionException("Scegli tappe fisse distinte.");
+        }
+        if (result == ItineraryWriteResult.IncompleteItinerary)
+        {
+            throw new StopSelectionException("Aggiungi almeno due tappe fisse distinte.");
         }
     }
 }

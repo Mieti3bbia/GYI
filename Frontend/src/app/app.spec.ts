@@ -34,6 +34,19 @@ function fillStopMetadata(fill: (id: string, value: string) => void): void {
   fill('stop-source-url', stopMetadata.sourceUrl);
 }
 
+function dialogIn(page: HTMLElement): HTMLDialogElement {
+  const dialog = page.querySelector('dialog')!;
+  // jsdom does not implement native modal dialogs.
+  dialog.showModal = () => {
+    dialog.open = true;
+  };
+  dialog.close = () => {
+    dialog.open = false;
+    dialog.dispatchEvent(new Event('close'));
+  };
+  return dialog;
+}
+
 describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -149,6 +162,88 @@ describe('App', () => {
     expect(findButton('Modifica itinerario')).toBeUndefined();
   });
 
+  it('confirms deletion from the itinerary list and allows retrying after an error', async () => {
+    const editor = await loginEditor();
+    const harness = await RouterTestingHarness.create('/editor/' + editor);
+    const http = TestBed.inject(HttpTestingController);
+    const draft = { id: 'draft', title: 'Tra i borghi', status: 'pending' };
+    const published = { id: 'published', title: 'Lungo la costa', status: 'confirmed' };
+    http.expectOne('/api/itineraries/mine').flush([draft, published]);
+    harness.detectChanges();
+
+    const page = harness.routeNativeElement!;
+    const dialog = dialogIn(page);
+    const remove = page.querySelector<HTMLButtonElement>(
+      '[aria-label="Elimina itinerario: Lungo la costa"]',
+    )!;
+    const cancel = dialog.querySelectorAll('button')[0];
+    const confirm = dialog.querySelectorAll('button')[1];
+    const request = { method: 'DELETE', url: '/api/itineraries/published' };
+    expect(page.querySelector('[aria-labelledby="drafts"]')?.textContent).toContain(draft.title);
+    expect(page.querySelector('[aria-labelledby="published"]')?.textContent).toContain(
+      published.title,
+    );
+
+    remove.click();
+    harness.detectChanges();
+    expect(dialog.open).toBe(true);
+    expect(dialog.textContent).toContain('Sarà rimosso anche dal catalogo pubblico.');
+    http.expectNone(request);
+    cancel.click();
+    harness.detectChanges();
+    expect(dialog.open).toBe(false);
+    http.expectNone(request);
+
+    remove.click();
+    harness.detectChanges();
+    confirm.click();
+    harness.detectChanges();
+    expect(confirm.disabled).toBe(true);
+    http
+      .expectOne(request)
+      .flush({ detail: 'Itinerario in uso.' }, { status: 409, statusText: 'Conflict' });
+    harness.detectChanges();
+    expect(dialog.open).toBe(true);
+    expect(dialog.querySelector('[role="alert"]')?.textContent).toContain('Itinerario in uso.');
+
+    confirm.click();
+    http.expectOne(request).flush(null, { status: 204, statusText: 'No Content' });
+    harness.detectChanges();
+    expect(dialog.open).toBe(false);
+    expect(page.querySelector('[aria-labelledby="published"]')).toBeNull();
+    expect(page.querySelector('[aria-labelledby="drafts"]')?.textContent).toContain(draft.title);
+    expect(page.querySelector('.deletion-notice')?.textContent).toContain(
+      '«Lungo la costa» eliminato.',
+    );
+  });
+
+  it('returns to the editor list after deleting a draft from its detail', async () => {
+    const editor = await loginEditor();
+    const draft = { id: 'draft', title: 'Tra i borghi', status: 'pending', stops: [] };
+    const harness = await RouterTestingHarness.create('/editor/' + draft.id);
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/itineraries/' + draft.id).flush(draft);
+    harness.detectChanges();
+
+    const page = harness.routeNativeElement!;
+    const dialog = dialogIn(page);
+    page.querySelector<HTMLButtonElement>('.detail-footer button')!.click();
+    harness.detectChanges();
+    expect(dialog.open).toBe(true);
+    dialog.querySelector<HTMLButtonElement>('button.danger')!.click();
+    http
+      .expectOne({ method: 'DELETE', url: '/api/itineraries/' + draft.id })
+      .flush(null, { status: 204, statusText: 'No Content' });
+    await harness.fixture.whenStable();
+    http.expectOne('/api/itineraries/mine').flush([]);
+    harness.detectChanges();
+    expect(TestBed.inject(Router).url).toBe('/editor/' + editor);
+    expect(page.querySelector('.deletion-notice')?.textContent).toContain(
+      '«Tra i borghi» eliminato.',
+    );
+    expect(page.textContent).toContain('Non hai ancora itinerari.');
+  });
+
   it('updates itinerary details and previews a manually geolocated stop before saving', async () => {
     await loginEditor();
     const id = '001dd95b-afde-41ec-b1db-701112bf34fa';
@@ -169,7 +264,7 @@ describe('App', () => {
     const page = harness.routeNativeElement!;
     const click = (label: string) => {
       const button = Array.from(page.querySelectorAll('button')).find(
-        (element) => element.textContent?.trim() === label,
+        (element) => (element.getAttribute('aria-label') ?? element.textContent?.trim()) === label,
       );
       expect(button).toBeDefined();
       button!.click();
@@ -179,10 +274,17 @@ describe('App', () => {
       const field = page.querySelector<HTMLInputElement>('#' + id)!;
       field.value = value;
       field.dispatchEvent(new Event('input', { bubbles: true }));
+      field.dispatchEvent(new Event('blur'));
       harness.detectChanges();
     };
     click('Modifica itinerario');
-    http.expectOne('/api/stops').flush([]);
+    const catalogStop = {
+      id: '1',
+      name: 'Rocca',
+      municipality: 'Gradara',
+      canAddToItinerary: true,
+    };
+    http.expectOne('/api/stops').flush([catalogStop]);
     harness.detectChanges();
     expect(page.querySelector<HTMLInputElement>('#title')?.value).toBe(draft.title);
     setField('title', 'Titolo aggiornato');
@@ -198,16 +300,23 @@ describe('App', () => {
     const map = harness.routeDebugElement!.query(By.directive(RouteMap))
       .componentInstance as RouteMap;
     expect(map.stops().length).toBe(0);
-    setField('stop-latitude', '43.5');
+    setField('stop-latitude', '-90');
+    setField('stop-longitude', '181');
+    click('Applica tappa');
+    expect(page.textContent).toContain('Inserisci un valore da −180 a 180.');
+    setField('stop-longitude', '180');
     click('Applica tappa');
     const details = {
       name: 'Belvedere',
       description: 'Vista panoramica',
-      latitude: 43.5,
-      longitude: 13.5,
+      latitude: -90,
+      longitude: 180,
       ...stopMetadata,
     };
     expect(map.stops()[0]).toMatchObject(details);
+    click('Salva modifiche');
+    http.expectNone({ method: 'PUT', url: endpoint });
+    click('Aggiungi tappa: Rocca');
     click('Salva modifiche');
     const update = http.expectOne({ method: 'PUT', url: endpoint });
     expect(update.request.body).toEqual({
@@ -215,14 +324,14 @@ describe('App', () => {
       theme: 'Storia',
       description: 'Descrizione aggiornata',
       geographicArea: 'Marche',
-      stops: [{ stopId: undefined, details }],
+      stops: [{ stopId: undefined, details }, { stopId: catalogStop.id }],
     });
     update.flush(null, { status: 204, statusText: 'No Content' });
     http.expectOne(endpoint).flush({
       ...draft,
       title: 'Titolo aggiornato',
       description: 'Descrizione aggiornata',
-      stops: [{ id: '2', ...details }],
+      stops: [{ id: '2', ...details }, catalogStop],
     });
     harness.detectChanges();
     expect(page.querySelector('h1')?.textContent).toContain('Titolo aggiornato');
@@ -231,7 +340,7 @@ describe('App', () => {
     click('Modifica itinerario');
     http.expectOne('/api/stops').flush([]);
     harness.detectChanges();
-    click('Modifica');
+    click('Modifica tappa: Belvedere');
     expect(page.querySelector<HTMLInputElement>('#stop-cap')?.value).toBe('00144');
     expect(page.querySelector<HTMLInputElement>('#stop-source-url')?.value).toBe(
       stopMetadata.sourceUrl,
@@ -242,9 +351,12 @@ describe('App', () => {
     const priceUpdate = http.expectOne({ method: 'PUT', url: endpoint });
     expect(priceUpdate.request.body.stops).toEqual([
       { stopId: '2', details: { ...details, price: 0 } },
+      { stopId: catalogStop.id },
     ]);
     priceUpdate.flush(null, { status: 204, statusText: 'No Content' });
-    http.expectOne(endpoint).flush({ ...draft, stops: [{ id: '3', ...details, price: 0 }] });
+    http
+      .expectOne(endpoint)
+      .flush({ ...draft, stops: [{ id: '3', ...details, price: 0 }, catalogStop] });
   });
 
   it('creates a catalog stop from its own tab and accepts a manual stop in a new itinerary', async () => {
@@ -254,18 +366,19 @@ describe('App', () => {
     http.expectOne('/api/itineraries/mine').flush([]);
     harness.detectChanges();
     const page = harness.routeNativeElement!;
-    const click = (label: string) => {
-      const button = Array.from(page.querySelectorAll('button')).find(
+    const button = (label: string) =>
+      Array.from(page.querySelectorAll('button')).find(
         (element) => element.textContent?.trim() === label,
       );
-      expect(button).toBeDefined();
-      button!.click();
+    const click = (label: string) => {
+      button(label)!.click();
       harness.detectChanges();
     };
     const fill = (id: string, value: string) => {
       const field = page.querySelector<HTMLInputElement>('#' + id)!;
       field.value = value;
       field.dispatchEvent(new Event('input', { bubbles: true }));
+      field.dispatchEvent(new Event('blur'));
       harness.detectChanges();
     };
     const fillStop = (name: string) => {
@@ -276,19 +389,32 @@ describe('App', () => {
       fillStopMetadata(fill);
     };
     click('Inserisci tappa');
-    click('Salva tappa');
+    expect(button('Salva tappa')?.disabled).toBe(true);
+    fill('stop-name', '');
     http.expectNone('/api/stops');
     expect(page.textContent).toContain('Inserisci il nome della tappa');
     fillStop('Tappa di catalogo');
     fill('stop-cap', '00000');
     fill('stop-price', '-1');
     fill('stop-source-url', 'ftp://example.com/tappa');
-    click('Salva tappa');
+    expect(button('Salva tappa')?.disabled).toBe(true);
     http.expectNone('/api/stops');
     expect(page.textContent).toContain('Inserisci un CAP di cinque cifre.');
     expect(page.textContent).toContain('Inserisci un prezzo non negativo');
     expect(page.textContent).toContain('Inserisci un URL completo');
     fillStopMetadata(fill);
+    for (const [field, invalid, valid] of [
+      ['stop-description', '', 'Panorama'],
+      ['stop-latitude', '-91', '43.5'],
+      ['stop-longitude', '181', '13.5'],
+    ]) {
+      fill(field, invalid);
+      expect(button('Salva tappa')?.disabled).toBe(true);
+      click('Salva tappa');
+      http.expectNone('/api/stops');
+      fill(field, valid);
+      expect(button('Salva tappa')?.disabled).toBe(false);
+    }
     const details = {
       name: 'Tappa di catalogo',
       description: 'Panorama',
@@ -312,9 +438,13 @@ describe('App', () => {
     fillStop('Tappa del percorso');
     click('Applica tappa');
     click('Proponi itinerario');
+    http.expectNone({ method: 'POST', url: '/api/itineraries' });
+    click('Aggiungi');
+    click('Proponi itinerario');
     const create = http.expectOne({ method: 'POST', url: '/api/itineraries' });
     expect(create.request.body.stops).toEqual([
       { stopId: undefined, details: { ...details, name: 'Tappa del percorso' } },
+      { stopId: catalogStop.id },
     ]);
     create.flush({ id: 'new', status: 'pending' }, { status: 201, statusText: 'Created' });
     await harness.fixture.whenStable();
@@ -322,14 +452,14 @@ describe('App', () => {
       id: 'new',
       title: 'Test',
       status: 'pending',
-      stops: [{ id: 'private', ...details }],
+      stops: [{ id: 'private', ...details }, catalogStop],
     });
     harness.detectChanges();
     expect(
       Array.from(page.querySelectorAll('button')).find(
         (button) => button.textContent?.trim() === 'Conferma itinerario',
       )?.disabled,
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it('requires a price when opening operator participation on a confirmed itinerary', async () => {
@@ -375,10 +505,112 @@ describe('App', () => {
   });
 
   it.each([
+    { change: 'reorder', expectedIds: ['b', 'a'] },
+    { change: 'extend', expectedIds: ['a', 'c', 'b'] },
+    { change: 'remove', expectedIds: ['a', 'b'] },
+  ])(
+    'proposes the updated stops of a published itinerary after $change',
+    async ({ change, expectedIds }) => {
+      const editorId = await loginEditor();
+      const harness = await RouterTestingHarness.create('/editor/' + editorId);
+      const http = TestBed.inject(HttpTestingController);
+      const summary = { id: 'published', title: 'Tra i borghi', status: 'confirmed' };
+      const drafts = [summary, { id: 'draft', title: 'Bozza precedente', status: 'pending' }];
+      http.expectOne('/api/itineraries/mine').flush(drafts);
+      harness.detectChanges();
+
+      const button = (label: string) =>
+        [...harness.routeNativeElement!.querySelectorAll('button')].find(
+          (element) =>
+            (element.getAttribute('aria-label') ?? element.textContent?.trim()) === label,
+        );
+      const click = (label: string) => {
+        button(label)!.click();
+        harness.detectChanges();
+      };
+      expect(
+        harness
+          .routeNativeElement!.querySelector('.itinerary-title[href="/editor/published"]')
+          ?.textContent?.trim(),
+      ).toBe(summary.title);
+      if (change !== 'remove') {
+        click('Modifica itinerario');
+        http.expectOne('/api/itineraries/mine').flush(drafts);
+        harness.detectChanges();
+        expect(button('Modifica itinerario: Bozza precedente')).toBeUndefined();
+      }
+      click('Modifica itinerario: Tra i borghi');
+      await harness.fixture.whenStable();
+      expect(TestBed.inject(Router).url).toBe('/editor/published/modifica');
+
+      const originalStops = [
+        { id: 'a', name: 'Rocca', municipality: 'Gradara', canAddToItinerary: true },
+        { id: 'b', name: 'Museo', municipality: 'Urbino', canAddToItinerary: true },
+      ];
+      const extraStop = { id: 'c', name: 'Belvedere', canAddToItinerary: true };
+      const endpoint = '/api/itineraries/' + summary.id;
+      const itinerary = {
+        ...summary,
+        stops: change === 'remove' ? [...originalStops, extraStop] : originalStops,
+        acceptsEconomicStops: true,
+      };
+      http.expectOne(endpoint).flush(itinerary);
+      harness.detectChanges();
+      http.expectOne('/api/stops').flush([...originalStops, extraStop]);
+      harness.detectChanges();
+      expect(button('Proponi modifica')?.disabled).toBe(true);
+      expect(button('Modifica tappa: Rocca')).toBeUndefined();
+      expect(harness.routeNativeElement!.textContent).toContain(
+        'La partecipazione degli operatori verrà chiusa.',
+      );
+
+      if (change === 'reorder') {
+        click('Sposta prima: Museo');
+      } else if (change === 'extend') {
+        expect(button('Aggiungi tappa: Rocca')).toBeUndefined();
+        click('Aggiungi tappa: Belvedere');
+        click('Sposta prima: Belvedere');
+      } else {
+        click('Rimuovi: Belvedere');
+        expect(button('Proponi modifica')?.disabled).toBe(false);
+        click('Rimuovi: Museo');
+        expect(button('Proponi modifica')?.disabled).toBe(true);
+        expect(harness.routeNativeElement!.textContent).toContain(
+          'Servono almeno due tappe fisse distinte per salvare.',
+        );
+        click('Proponi modifica');
+        http.expectNone({ method: 'PUT', url: endpoint + '/revision' });
+        click('Aggiungi tappa: Museo');
+      }
+      const map = harness.routeDebugElement!.query(By.directive(RouteMap))
+        .componentInstance as RouteMap;
+      expect(map.stops().map(({ id }) => id)).toEqual(expectedIds);
+      click('Proponi modifica');
+      const revision = http.expectOne({ method: 'PUT', url: endpoint + '/revision' });
+      expect(revision.request.body).toEqual({
+        stops: expectedIds.map((stopId) => ({ stopId })),
+      });
+      revision.flush(null, { status: 204, statusText: 'No Content' });
+      await harness.fixture.whenStable();
+      http.expectOne(endpoint).flush({
+        ...itinerary,
+        status: 'pending',
+        stops: expectedIds.map((id) =>
+          [...originalStops, extraStop].find((stop) => stop.id === id),
+        ),
+      });
+      harness.detectChanges();
+      expect(TestBed.inject(Router).url).toBe('/editor/published');
+      expect(harness.routeNativeElement!.textContent).toContain('In attesa di conferma');
+      expect(button('Conferma itinerario')?.disabled).toBe(false);
+    },
+  );
+
+  it.each([
     { scenario: 'without stops', expectedIds: [] },
     { scenario: 'with one stop', expectedIds: ['1'] },
     { scenario: 'with reordered stops', expectedIds: ['3', '1'] },
-  ])('saves a draft $scenario and loads its detail from the URL', async ({ expectedIds }) => {
+  ])('requires at least two stops before saving a draft $scenario', async ({ expectedIds }) => {
     const editorId = await loginEditor();
     const harness = await RouterTestingHarness.create('/editor/' + editorId);
     const http = TestBed.inject(HttpTestingController);
@@ -397,7 +629,7 @@ describe('App', () => {
 
     click('Inserisci itinerario');
     const catalog = [
-      { id: '1', name: 'Museo', municipality: 'Ancona', canAddToItinerary: true },
+      { id: '1', name: 'Museo', municipality: 'Ancona', cap: '60121', canAddToItinerary: true },
       { id: '2', name: 'Abbazia', municipality: 'Fiastra', canAddToItinerary: true },
       { id: '3', name: 'Rocca', municipality: 'Urbino', canAddToItinerary: true },
     ];
@@ -420,31 +652,33 @@ describe('App', () => {
       field.value = 'Prova';
       field.dispatchEvent(new Event('input', { bubbles: true }));
     }
-    const catalogMenu = page.querySelector<HTMLSelectElement>('#catalog-stop')!;
-    catalogMenu.value = '4';
-    catalogMenu.dispatchEvent(new Event('change', { bubbles: true }));
-    harness.detectChanges();
-    expect(page.textContent).toContain('Proposta in attesa');
-    expect(page.textContent).toContain('Latitudine 43.5, longitudine 13.5');
-    const addButton = Array.from(page.querySelectorAll('button')).find(
-      (button) => button.textContent?.trim() === 'Aggiungi tappa',
-    );
-    expect(addButton?.disabled).toBe(true);
-    const addStop = (id: string) => {
-      catalogMenu.value = id;
-      catalogMenu.dispatchEvent(new Event('change', { bubbles: true }));
+    const searchField = page.querySelector<HTMLInputElement>('#stop-search')!;
+    const search = (value: string) => {
+      searchField.value = value;
+      searchField.dispatchEvent(new Event('input', { bubbles: true }));
       harness.detectChanges();
-      click('Aggiungi tappa');
     };
+    search('Parco');
+    expect(page.textContent).toContain('Nessuna tappa corrisponde alla ricerca.');
+    search('60121, Muséo   Ancona');
+    expect(
+      Array.from(page.querySelectorAll('.search-results strong'), (stop) => stop.textContent),
+    ).toEqual(['Museo']);
     if (expectedIds.length === 1) {
-      addStop('1');
+      click('Aggiungi tappa: Museo');
     }
     if (expectedIds.length === 2) {
-      catalog.forEach((stop) => addStop(stop.id));
+      search('');
+      catalog.forEach((stop) => click('Aggiungi tappa: ' + stop.name));
       click('Rimuovi: Abbazia');
       click('Sposta prima: Rocca');
     }
     click('Proponi itinerario');
+    if (expectedIds.length < 2) {
+      http.expectNone({ method: 'POST', url: '/api/itineraries' });
+      expect(page.querySelector<HTMLButtonElement>('button[type=submit]')?.disabled).toBe(true);
+      return;
+    }
 
     const create = http.expectOne({ method: 'POST', url: '/api/itineraries' });
     expect(create.request.body.stops).toEqual(expectedIds.map((stopId) => ({ stopId })));
