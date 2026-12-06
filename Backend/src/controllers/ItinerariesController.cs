@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using FYI.Managers.Database;
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 namespace FYI.Controllers;
 
@@ -14,7 +15,7 @@ namespace FYI.Controllers;
 [ApiController]
 [Authorize(Roles = SecurityManager.EditorRole)]
 [Route("api/itineraries")]
-public sealed class ItinerariesController(Coordinator coordinator) : ControllerBase
+public sealed class ItinerariesController(Coordinator coordinator, EconomicStopsService proposals, SecurityManager security) : ControllerBase
 {
     /// <summary>
     /// Creates a pending draft itinerary for the acting editor.
@@ -37,7 +38,7 @@ public sealed class ItinerariesController(Coordinator coordinator) : ControllerB
         try
         {
             var itinerary = await coordinator.CreateItineraryAsync(
-                ToChanges(input.Title, input.Theme, input.Description, input.GeographicArea, stops), ct);
+                ToChanges(input.Title, input.Theme, input.Description, input.GeographicArea, stops, input.Participation), ct);
             if (itinerary is null)
             {
                 return TitleConflict();
@@ -67,8 +68,13 @@ public sealed class ItinerariesController(Coordinator coordinator) : ControllerB
     /// <param name="id">The itinerary identifier.</param>
     /// <returns>The itinerary detail, or 404 when it is missing or not owned by the editor.</returns>
     [HttpGet("{id:guid}")]
-    public async Task<ActionResult<ItineraryDetail>> Detail(Guid id, CancellationToken ct) =>
-        ItineraryResponse(await coordinator.RetrieveItineraryAsync(id, ct));
+    public async Task<ActionResult<ItineraryDetail>> Detail(Guid id, CancellationToken ct)
+    {
+        var itinerary = await coordinator.RetrieveItineraryAsync(id, ct);
+        if (itinerary is null) return NotFound();
+        var editorProposals = await proposals.GetForEditorAsync(security.AuthorizeEditor(), id, ct);
+        return editorProposals is null ? NotFound() : ItineraryResponse(itinerary, editorProposals: editorProposals);
+    }
 
     /// <summary>
     /// Permanently deletes a draft or published itinerary owned by the acting editor.
@@ -101,8 +107,12 @@ public sealed class ItinerariesController(Coordinator coordinator) : ControllerB
     /// <returns>The itinerary detail, or 404 when it is missing or not confirmed.</returns>
     [AllowAnonymous]
     [HttpGet("public/{id:guid}")]
-    public async Task<ActionResult<ItineraryDetail>> PublicDetail(Guid id, CancellationToken ct) =>
-        ItineraryResponse(await coordinator.RetrievePublicItineraryAsync(id, ct));
+    public async Task<ActionResult<ItineraryDetail>> PublicDetail(Guid id, CancellationToken ct)
+    {
+        var itinerary = await coordinator.RetrievePublicItineraryAsync(id, ct);
+        if (itinerary is null) return NotFound();
+        return ItineraryResponse(itinerary, await proposals.GetPublicVariantsAsync(id, ct));
+    }
 
     /// <summary>
     /// Updates the details and stop selection of a draft itinerary owned by the acting editor.
@@ -120,7 +130,7 @@ public sealed class ItinerariesController(Coordinator coordinator) : ControllerB
 
         try
         {
-            var changes = ToChanges(input.Title, input.Theme, input.Description, input.GeographicArea, input.Stops);
+            var changes = ToChanges(input.Title, input.Theme, input.Description, input.GeographicArea, input.Stops, input.Participation);
             return await coordinator.UpdateItineraryAsync(id, changes, ct) switch
             {
                 ItineraryWriteResult.Saved => NoContent(),
@@ -135,24 +145,27 @@ public sealed class ItinerariesController(Coordinator coordinator) : ControllerB
     }
 
     /// <summary>
-    /// Updates the stop sequence of a published itinerary owned by the acting editor and returns it to draft.
+    /// Updates a published itinerary and returns it to draft if the details or route change.
     /// </summary>
     [HttpPut("{id:guid}/revision")]
     public async Task<IActionResult> ProposeRevision(Guid id, RevisePublishedItinerary input, CancellationToken ct)
     {
         ValidateSelection(input.Stops);
+        if (input.Fields is { } fields)
+            ValidateItinerary(fields.Title, fields.Theme, fields.Description, fields.GeographicArea);
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
         try
         {
             var stops = input.Stops.Select(stop => stop!).ToArray();
-            return await coordinator.ProposeRevisionAsync(id, stops, ct) switch
+            return await coordinator.ProposeRevisionAsync(id, stops, input.Fields, input.Participation?.AcceptsEconomicStops, ct) switch
             {
                 ItineraryWriteResult.Saved => NoContent(),
+                ItineraryWriteResult.TitleConflict => TitleConflict(),
                 ItineraryWriteResult.NotPublished => Problem(statusCode: StatusCodes.Status409Conflict,
                     detail: "L’itinerario non è più pubblicato. Aggiorna l’elenco degli itinerari."),
                 ItineraryWriteResult.InvalidRevision => InvalidStops(
-                    "Aggiungi, rimuovi o riordina le tappe del percorso."),
+                    "Modifica i dati dell’itinerario o l’elenco delle tappe."),
                 _ => NotFound()
             };
         }
@@ -180,24 +193,15 @@ public sealed class ItinerariesController(Coordinator coordinator) : ControllerB
         };
 
     /// <summary>
-    /// Sets whether a confirmed itinerary accepts economic stops, and its average trip price.
+    /// Sets whether a confirmed itinerary accepts economic stops.
     /// </summary>
     /// <param name="id">The itinerary identifier.</param>
     /// <param name="input">The participation values.</param>
-    /// <returns>204 on success, 400 when the price is invalid, or 404 when it is missing or not owned.</returns>
+    /// <returns>204 on success, or 404 when the itinerary is missing or not owned.</returns>
     [HttpPut("{id:guid}/participation")]
-    public async Task<IActionResult> UpdateParticipation(Guid id, ParticipationInput input, CancellationToken ct)
-    {
-        var accepts = input.AcceptsEconomicStops!.Value;
-        var price = accepts ? input.AverageTripPrice : null;
-        if (accepts && (price is null || price < 0 || price > 9999999.99m || Math.Round(price.Value, 2) != price.Value))
-        {
-            ModelState.AddModelError("averageTripPrice", "Inserisci un prezzo in euro tra 0 e 9.999.999,99 con al massimo due decimali.");
-            return ValidationProblem(ModelState);
-        }
-
-        return await coordinator.UpdateParticipationAsync(id, accepts, price, ct) ? NoContent() : NotFound();
-    }
+    public async Task<IActionResult> UpdateParticipation(Guid id, ParticipationInput input, CancellationToken ct) =>
+        await coordinator.UpdateParticipationAsync(id, input.AcceptsEconomicStops!.Value, ct)
+            ? NoContent() : NotFound();
 
     /// <summary>
     /// Replaces the stop selection of a draft itinerary owned by the acting editor.
@@ -227,13 +231,10 @@ public sealed class ItinerariesController(Coordinator coordinator) : ControllerB
         return ValidationProblem(ModelState);
     }
 
-    private ActionResult<ItineraryDetail> ItineraryResponse(Itinerary? itinerary) =>
-        itinerary is null
-            ? NotFound()
-            : new ItineraryDetail(
-                itinerary.Id, itinerary.Title, itinerary.Theme, itinerary.Description, itinerary.GeographicArea,
-                itinerary.Status, itinerary.Stops, itinerary.GetSegments(), itinerary.AcceptsEconomicStops,
-                itinerary.AverageTripPrice);
+    private static ItineraryDetail ItineraryResponse(Itinerary itinerary,
+        IReadOnlyList<EconomicStopVariant>? variants = null, IReadOnlyList<EconomicStopProposal>? editorProposals = null) =>
+        new(itinerary.Id, itinerary.Title, itinerary.Theme, itinerary.Description, itinerary.GeographicArea,
+            itinerary.Status, itinerary.Stops, itinerary.GetSegments(), itinerary.AcceptsEconomicStops, variants ?? [], editorProposals);
 
     private ActionResult TitleConflict()
     {
@@ -269,7 +270,8 @@ public sealed class ItinerariesController(Coordinator coordinator) : ControllerB
     }
 
     private static DraftChanges ToChanges(string? title, string? theme, string? description, string? area,
-        DraftStopChange?[] stops) => new(title!, theme!, description!, area!, stops.Select(stop => stop!).ToArray());
+        DraftStopChange?[] stops, ParticipationInput? participation) =>
+        new(title!, theme!, description!, area!, stops.Select(stop => stop!).ToArray(), participation?.AcceptsEconomicStops);
 }
 
 /// <summary>
@@ -281,8 +283,9 @@ public sealed class ItinerariesController(Coordinator coordinator) : ControllerB
 /// <param name="GeographicArea">The geographic area the itinerary covers.</param>
 /// <param name="StopIds">Existing catalog stop identifiers in visit order, mutually exclusive with <paramref name="Stops"/>.</param>
 /// <param name="Stops">Stop selections that may include new stops, mutually exclusive with <paramref name="StopIds"/>.</param>
+/// <param name="Participation">Optional participation settings for publication.</param>
 public sealed record CreateDraft(string? Title, string? Theme, string? Description, string? GeographicArea,
-    Guid[]? StopIds, DraftStopChange?[]? Stops);
+    Guid[]? StopIds, DraftStopChange?[]? Stops, ParticipationInput? Participation = null);
 
 /// <summary>
 /// The input for updating a draft itinerary's details and stop selection.
@@ -292,8 +295,9 @@ public sealed record CreateDraft(string? Title, string? Theme, string? Descripti
 /// <param name="Description">The itinerary description.</param>
 /// <param name="GeographicArea">The geographic area the itinerary covers.</param>
 /// <param name="Stops">The stop selections in visit order.</param>
+/// <param name="Participation">Optional participation settings for publication.</param>
 public sealed record UpdateDraft(string? Title, string? Theme, string? Description, string? GeographicArea,
-    [Required] DraftStopChange?[] Stops);
+    [Required] DraftStopChange?[] Stops, ParticipationInput? Participation = null);
 
 /// <summary>
 /// The input for replacing a draft itinerary's stop selection.
@@ -304,14 +308,14 @@ public sealed record UpdateDraftStops([Required] Guid[] StopIds);
 /// <summary>
 /// A proposed stop sequence for a published itinerary.
 /// </summary>
-public sealed record RevisePublishedItinerary([Required] DraftStopChange?[] Stops);
+public sealed record RevisePublishedItinerary([Required] DraftStopChange?[] Stops, ParticipationInput? Participation = null,
+    ItineraryFields? Fields = null);
 
 /// <summary>
 /// The input for an itinerary's economic-stop participation.
 /// </summary>
 /// <param name="AcceptsEconomicStops">Whether the itinerary accepts stops that charge a fee.</param>
-/// <param name="AverageTripPrice">The average trip price in euro, required when economic stops are accepted.</param>
-public sealed record ParticipationInput([Required] bool? AcceptsEconomicStops, decimal? AverageTripPrice);
+public sealed record ParticipationInput([Required] bool? AcceptsEconomicStops);
 
 /// <summary>
 /// A summary of an itinerary for list views.
@@ -333,8 +337,10 @@ public sealed record ItinerarySummary(Guid Id, string Title, ItineraryStatus Sta
 /// <param name="Stops">The itinerary's stops in visit order.</param>
 /// <param name="Segments">The segments between consecutive stops.</param>
 /// <param name="AcceptsEconomicStops">Whether the itinerary accepts stops that charge a fee.</param>
-/// <param name="AverageTripPrice">The average trip price in euro, or <see langword="null"/> when unset.</param>
+/// <param name="Variants">Approved optional stops for the public route.</param>
+/// <param name="Proposals">Proposal history, included only in the owning editor's view.</param>
 public sealed record ItineraryDetail(
     Guid Id, string Title, string? Theme, string Description, string? GeographicArea,
     ItineraryStatus Status, IReadOnlyList<Stop> Stops, IReadOnlyList<Segment> Segments,
-    bool AcceptsEconomicStops, decimal? AverageTripPrice);
+    bool AcceptsEconomicStops, IReadOnlyList<EconomicStopVariant> Variants,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<EconomicStopProposal>? Proposals = null);

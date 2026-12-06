@@ -1,6 +1,7 @@
 import {
   afterNextRender,
   Component,
+  computed,
   DestroyRef,
   effect,
   ElementRef,
@@ -8,6 +9,7 @@ import {
   input,
   output,
   signal,
+  untracked,
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
@@ -22,11 +24,13 @@ import {
   tileLayer,
 } from 'leaflet';
 import type { LatLngTuple, Map as LeafletMap, Marker } from 'leaflet';
-import type { FixedStop } from '../api/itineraries-api';
+import type { FixedStop, Segment } from '../api/itineraries-api';
 
 const italy: LatLngTuple = [42.6, 12.45];
+type MapStop = Pick<FixedStop, 'id' | 'name' | 'latitude' | 'longitude'> & { optional?: boolean };
+export type MapCoordinates = Pick<MapStop, 'latitude' | 'longitude'>;
 
-function position(stop: FixedStop): LatLngTuple | null {
+function position(stop: MapCoordinates): LatLngTuple | null {
   const { latitude, longitude } = stop;
   return Number.isFinite(latitude) &&
     Number.isFinite(longitude) &&
@@ -43,16 +47,30 @@ function position(stop: FixedStop): LatLngTuple | null {
   encapsulation: ViewEncapsulation.None,
 })
 export class RouteMap {
-  readonly stops = input.required<readonly FixedStop[]>();
+  readonly stops = input.required<readonly MapStop[]>();
   readonly activeStopId = input<string | null>(null);
   readonly area = input('Italia');
+  readonly focusedSegment = input<Pick<Segment, 'departureStopId' | 'arrivalStopId'> | null>(null);
+  readonly proposedStop = input<(MapCoordinates & Pick<MapStop, 'name'>) | null>(null);
   readonly stopSelected = output<string>();
+  readonly positionSelected = output<MapCoordinates>();
 
   private readonly surface = viewChild<ElementRef<HTMLElement>>('surface');
   private readonly destroyRef = inject(DestroyRef);
   private readonly instance = signal<LeafletMap | null>(null);
   private readonly route = layerGroup();
+  private readonly proposalLayer = layerGroup();
   private readonly markers = new Map<string, Marker>();
+  private readonly segmentPoints = computed(() => {
+    const segment = this.focusedSegment();
+    if (!segment) return null;
+    const stops = this.stops();
+    const departure = stops.find(({ id }) => id === segment.departureStopId);
+    const arrival = stops.find(({ id }) => id === segment.arrivalStopId);
+    const from = departure && position(departure);
+    const to = arrival && position(arrival);
+    return from && to ? [from, to] : null;
+  });
   protected readonly tilesUnavailable = signal(false);
 
   constructor() {
@@ -83,7 +101,16 @@ export class RouteMap {
       tiles.on('load', () => this.tilesUnavailable.set(!tileLoaded));
       tiles.addTo(instance);
 
+      instance.on('click', ({ latlng }) => {
+        if (!this.segmentPoints()) return;
+        const { lat, lng } = latlng.wrap();
+        this.positionSelected.emit({
+          latitude: Number(lat.toFixed(6)),
+          longitude: Number(lng.toFixed(6)),
+        });
+      });
       this.route.addTo(instance);
+      this.proposalLayer.addTo(instance);
       this.instance.set(instance);
       const resize = new ResizeObserver(() => {
         instance.invalidateSize({ pan: false });
@@ -99,6 +126,8 @@ export class RouteMap {
     effect(() => {
       const instance = this.instance();
       const stops = this.stops();
+      const segment = this.focusedSegment();
+      const segmentPoints = this.segmentPoints();
       if (!instance) return;
       this.route.clearLayers();
       this.markers.clear();
@@ -113,30 +142,85 @@ export class RouteMap {
         polyline(legs, { color: '#ffffff', weight: 8, opacity: 0.92, interactive: false }).addTo(
           this.route,
         );
-        polyline(legs, { color: '#19654d', weight: 4, opacity: 1, interactive: false }).addTo(
-          this.route,
-        );
+        polyline(legs, {
+          color: segmentPoints ? '#839a8a' : '#19654d',
+          weight: 4,
+          opacity: 1,
+          interactive: false,
+        }).addTo(this.route);
+      }
+      if (segmentPoints) {
+        polyline(segmentPoints, {
+          color: '#19654d',
+          weight: 5,
+          opacity: 1,
+          interactive: false,
+        }).addTo(this.route);
       }
 
+      let fixedNumber = 0;
       points.forEach((point, index) => {
-        if (!point) return;
         const stop = stops[index];
+        const number = stop.optional ? '+' : String(++fixedNumber);
+        if (!point) return;
         const label = document.createElement('span');
         label.textContent = stop.name;
         const pin = marker(point, {
           icon: divIcon({
-            className: 'route-map__marker',
-            html: String(index + 1),
+            className: stop.optional
+              ? 'route-map__marker route-map__marker--optional'
+              : 'route-map__marker',
+            html: number,
             iconSize: [29, 29],
             iconAnchor: [14, 14],
           }),
           title: stop.name,
         }).bindTooltip(label, { direction: 'top', offset: [0, -15] });
         pin.on('click', () => this.stopSelected.emit(stop.id)).addTo(this.route);
-        pin.getElement()?.setAttribute('aria-label', `Tappa ${index + 1}. ${stop.name}`);
+        const element = pin.getElement();
+        element?.setAttribute(
+          'aria-label',
+          `${stop.optional ? 'Esperienza opzionale' : 'Tappa ' + number}. ${stop.name}`,
+        );
+        if (
+          segmentPoints &&
+          stop.id !== segment?.departureStopId &&
+          stop.id !== segment?.arrivalStopId
+        )
+          element?.classList.add('route-map__marker--context');
         this.markers.set(stop.id, pin);
       });
-      this.center();
+      untracked(() => this.center());
+    });
+
+    effect(() => {
+      const instance = this.instance();
+      const segment = this.segmentPoints();
+      const proposal = this.proposedStop();
+      const point = proposal && position(proposal);
+      this.proposalLayer.clearLayers();
+      if (!instance || !segment || !proposal || !point) return;
+
+      const [departure, arrival] = segment;
+      polyline([departure, point, arrival], {
+        color: '#a45221',
+        weight: 4,
+        opacity: 1,
+        dashArray: '7 7',
+        interactive: false,
+      }).addTo(this.proposalLayer);
+      const pin = marker(point, {
+        icon: divIcon({
+          className: 'route-map__marker route-map__marker--proposal',
+          html: '+',
+          iconSize: [33, 33],
+          iconAnchor: [16, 16],
+        }),
+        title: proposal.name,
+        zIndexOffset: 1000,
+      }).addTo(this.proposalLayer);
+      pin.getElement()?.setAttribute('aria-label', `Tappa proposta. ${proposal.name}`);
+      if (!instance.getBounds().contains(point)) this.center();
     });
 
     effect(() => {
@@ -159,7 +243,12 @@ export class RouteMap {
   protected center(): void {
     const instance = this.instance();
     if (!instance) return;
-    const points = Array.from(this.markers.values(), (pin) => pin.getLatLng());
+    const segment = this.segmentPoints();
+    const proposal = this.proposedStop();
+    const point = proposal && position(proposal);
+    const points = segment
+      ? [...segment, ...(point ? [point] : [])]
+      : Array.from(this.markers.values(), (pin) => pin.getLatLng());
     if (points.length) {
       instance.fitBounds(latLngBounds(points), { padding: [54, 54], maxZoom: 13, animate: false });
     } else {

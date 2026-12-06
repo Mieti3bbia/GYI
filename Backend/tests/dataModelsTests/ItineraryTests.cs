@@ -23,7 +23,6 @@ namespace tests.dataModelsTests
                     CreatedAt = TestSampleFactory.sampleItineraryCreatedAt,
                     UpdatedAt = TestSampleFactory.sampleItineraryUpdatedAt,
                     AcceptsEconomicStops = TestSampleFactory.sampleItineraryAcceptsEconomicStops, 
-                    AverageTripPrice = TestSampleFactory.sampleItineraryAverageTripPrice, 
                     IsCustomizable = TestSampleFactory.sampleItineraryIsCustomizable
                 }, 
                 TestSampleFactory.sampleItineraryOrderedStopsList
@@ -103,7 +102,6 @@ namespace tests.dataModelsTests
                 Assert.AreEqual(TestSampleFactory.sampleItineraryCreatedAt, testedItinerary.CreatedAt);
                 Assert.AreEqual(TestSampleFactory.sampleItineraryUpdatedAt, testedItinerary.UpdatedAt);
                 Assert.AreEqual(TestSampleFactory.sampleItineraryAcceptsEconomicStops, testedItinerary.AcceptsEconomicStops);
-                Assert.AreEqual(TestSampleFactory.sampleItineraryAverageTripPrice, testedItinerary.AverageTripPrice);
                 Assert.AreEqual(TestSampleFactory.sampleItineraryOrderedStopsList, testedItinerary.Stops);
             }
         }

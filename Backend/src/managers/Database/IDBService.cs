@@ -4,6 +4,7 @@ using GYI.src.enumerations;
 using DraftChanges = GYI.src.dataModels.DraftChanges;
 using DraftStopChange = GYI.src.dataModels.DraftStopChange;
 using DraftStopDetails = GYI.src.dataModels.DraftStopDetails;
+using ItineraryFields = GYI.src.dataModels.ItineraryFields;
 
 namespace FYI.Managers.Database;
 
@@ -60,10 +61,10 @@ public interface IDBService
     Task<ItineraryWriteResult> ConfirmItineraryAsync(Guid editor, Guid id, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Records whether a confirmed itinerary accepts economic stops, and its average trip price.
+    /// Records whether a confirmed itinerary accepts economic stops.
     /// </summary>
     /// <returns><see langword="true"/> when the itinerary was updated; otherwise <see langword="false"/>.</returns>
-    Task<bool> UpdateParticipationAsync(Guid editor, Guid id, bool accepts, decimal? price, CancellationToken cancellationToken);
+    Task<bool> UpdateParticipationAsync(Guid editor, Guid id, bool accepts, CancellationToken cancellationToken);
 
     /// <summary>
     /// Inserts a new draft itinerary and its stop links in a single transaction.
@@ -84,10 +85,10 @@ public interface IDBService
         Guid editor, Guid id, DraftChanges changes, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Replaces the stop sequence of a published itinerary and returns it to draft for review.
+    /// Updates a published itinerary and returns it to draft if its details or route change.
     /// </summary>
     Task<ItineraryWriteResult> ProposeRevisionAsync(Guid editor, Guid id, DraftStopChange[] stops,
-        CancellationToken cancellationToken);
+        ItineraryFields? fields, bool? acceptsEconomicStops, CancellationToken cancellationToken);
 }
 
 /// <summary>

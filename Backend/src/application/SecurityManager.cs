@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 namespace FYI.Application;
 
 /// <summary>
-/// Authenticates demo editors and resolves the acting editor's identity from the request.
+/// Authenticates demo users and resolves their identities from the request.
 /// </summary>
 /// <remarks>
 /// Authentication succeeds only in the Development environment; it exists to support local use.
@@ -15,23 +15,21 @@ public sealed class SecurityManager(
 {
     /// <summary>The role required to access editor-only routes.</summary>
     public const string EditorRole = "Editor";
+    public const string OperatorRole = "EconomicOperator";
 
     /// <summary>
-    /// Authenticates one of the development editors from a username and password.
+    /// Authenticates a development account from its credentials.
     /// </summary>
-    /// <param name="username">The submitted username, <c>editor</c> or <c>editor2</c>.</param>
-    /// <param name="password">The submitted password for that editor.</param>
-    /// <returns>The editor's claims principal, or <see langword="null"/> when the credentials are
-    /// wrong or the environment is not Development.</returns>
-    public ClaimsPrincipal? AuthenticateEditor(string? username, string? password)
+    public ClaimsPrincipal? Authenticate(string? username, string? password)
     {
         if (!environment.IsDevelopment()) return null;
 
-        var (id, passwordKey) = username switch
+        var (id, passwordKey, role) = username switch
         {
-            "editor" => (DemoEditor.Id, "Demo:EditorPassword"),
-            "editor2" => (DemoEditor.SecondId, "Demo:Editor2Password"),
-            _ => (Guid.Empty, string.Empty)
+            "editor" => (DemoEditor.Id, "Demo:EditorPassword", EditorRole),
+            "editor2" => (DemoEditor.SecondId, "Demo:Editor2Password", EditorRole),
+            "economicoperator" => (DemoEditor.OperatorId, "Demo:OperatorPassword", OperatorRole),
+            _ => (Guid.Empty, string.Empty, string.Empty)
         };
         if (id == Guid.Empty || password != (configuration[passwordKey] ?? username))
         {
@@ -41,7 +39,7 @@ public sealed class SecurityManager(
         return new ClaimsPrincipal(new ClaimsIdentity(
         [
             new Claim(ClaimTypes.NameIdentifier, id.ToString()),
-            new Claim(ClaimTypes.Role, EditorRole)
+            new Claim(ClaimTypes.Role, role)
         ], CookieAuthenticationDefaults.AuthenticationScheme));
     }
 
@@ -50,10 +48,14 @@ public sealed class SecurityManager(
     /// </summary>
     /// <returns>The authenticated editor's identifier.</returns>
     /// <exception cref="UnauthorizedAccessException">The current request is not an authenticated editor.</exception>
-    public Guid AuthorizeEditor()
+    public Guid AuthorizeEditor() => Authorize(EditorRole);
+
+    public Guid AuthorizeOperator() => Authorize(OperatorRole);
+
+    private Guid Authorize(string role)
     {
         var actor = httpContext.HttpContext?.User;
-        if (actor?.IsInRole(EditorRole) == true &&
+        if (actor?.IsInRole(role) == true &&
             Guid.TryParse(actor.FindFirstValue(ClaimTypes.NameIdentifier), out var id))
         {
             return id;

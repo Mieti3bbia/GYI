@@ -3,38 +3,54 @@ import { inject, Injectable } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { catchError, map, of, tap } from 'rxjs';
 
+type Role = 'Editor' | 'EconomicOperator';
+interface SessionIdentity {
+  id: string;
+  role: Role;
+}
+
 @Injectable({ providedIn: 'root' })
 export class DemoSession {
   private readonly http = inject(HttpClient);
-  private editorId: string | null = null;
+  private identity: SessionIdentity | null = null;
 
   get id(): string | null {
-    return this.editorId;
+    return this.identity?.id ?? null;
+  }
+
+  get role(): Role | null {
+    return this.identity?.role ?? null;
   }
 
   login(username: string, password: string) {
     return this.http
-      .post<{ id: string }>('/api/session', { username, password })
-      .pipe(tap(({ id }) => (this.editorId = id)));
+      .post<SessionIdentity>('/api/session', { username, password })
+      .pipe(tap((identity) => (this.identity = identity)));
   }
 
   restore() {
     return this.http
-      .get<{ id: string }>('/api/session')
-      .pipe(tap(({ id }) => (this.editorId = id)));
+      .get<SessionIdentity>('/api/session')
+      .pipe(tap((identity) => (this.identity = identity)));
   }
 
   logout() {
-    return this.http.delete<void>('/api/session').pipe(tap(() => (this.editorId = null)));
+    return this.http.delete<void>('/api/session').pipe(tap(() => (this.identity = null)));
   }
 }
 
-export const editorGuard: CanActivateFn = () => {
-  const session = inject(DemoSession);
-  const router = inject(Router);
-  if (session.id) return true;
-  return session.restore().pipe(
-    map(() => true),
-    catchError(() => of(router.createUrlTree(['/home']))),
-  );
-};
+const requireRole =
+  (role: Role): CanActivateFn =>
+  () => {
+    const session = inject(DemoSession);
+    const router = inject(Router);
+    const home = router.createUrlTree(['/home']);
+    if (session.id) return session.role === role ? true : home;
+    return session.restore().pipe(
+      map((identity) => (identity.role === role ? true : home)),
+      catchError(() => of(home)),
+    );
+  };
+
+export const editorGuard = requireRole('Editor');
+export const operatorGuard = requireRole('EconomicOperator');

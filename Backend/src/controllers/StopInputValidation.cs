@@ -36,7 +36,7 @@ internal static class StopInputValidation
             state.AddModelError(field, "Il campo contiene un carattere non valido.");
     }
 
-    private static void ValidateCoordinate(
+    internal static void ValidateCoordinate(
         ModelStateDictionary state, string field, decimal? value, int limit, string label)
     {
         if (!value.HasValue || value < -limit || value > limit)

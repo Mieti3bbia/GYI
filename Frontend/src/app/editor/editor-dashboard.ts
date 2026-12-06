@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
@@ -31,6 +32,7 @@ import {
 } from '../api/itineraries-api';
 import { DemoSession } from '../auth/demo-session';
 import { RouteMap } from '../map/route-map';
+import { ProposalReview } from './proposal-review';
 import { EditorStop, StopPicker } from './stop-picker';
 import { StopForm } from './stop-form';
 
@@ -39,7 +41,15 @@ function requiredText(control: AbstractControl<string>) {
 }
 
 @Component({
-  imports: [ReactiveFormsModule, RouterLink, StopPicker, StopForm, RouteMap],
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    NgTemplateOutlet,
+    StopPicker,
+    StopForm,
+    RouteMap,
+    ProposalReview,
+  ],
   templateUrl: './editor-dashboard.html',
   styleUrl: './editor-dashboard.css',
 })
@@ -96,12 +106,10 @@ export class EditorDashboard {
   protected readonly publishedEdit = computed(
     () => this.editing() && this.detail()?.status === 'confirmed',
   );
-  protected readonly canSaveStops = computed(() => {
+  protected readonly routeChanged = computed(() => {
+    const original = this.detail()?.stops;
+    if (!original) return false;
     const stops = this.selectedStops();
-    if (stops.length < 2) return false;
-    if (!this.publishedEdit()) return true;
-
-    const original = this.detail()!.stops;
     return (
       stops.length !== original.length ||
       stops.some((stop, index) => stop.id !== original[index]?.id)
@@ -114,7 +122,6 @@ export class EditorDashboard {
   protected readonly catalogStopSaved = signal<CatalogStop | null>(null);
   protected readonly catalogStopError = signal<string | null>(null);
   protected readonly participationOpen = new FormControl(false, { nonNullable: true });
-  protected readonly averageTripPrice = new FormControl<number | null>(null);
   protected readonly participationError = signal<string | null>(null);
   protected readonly deleteTarget = signal<ItinerarySummary | null>(null);
   protected readonly deleteError = signal<string | null>(null);
@@ -166,7 +173,6 @@ export class EditorDashboard {
       )
       .subscribe((itinerary) => {
         this.participationOpen.reset(itinerary.acceptsEconomicStops ?? false);
-        this.averageTripPrice.reset(itinerary.averageTripPrice ?? null);
         this.detail.set(itinerary);
         if (this.editingRoute) this.editItinerary(itinerary);
       });
@@ -231,29 +237,54 @@ export class EditorDashboard {
   protected newDraft(): void {
     this.cancelEdit();
     this.form.reset();
+    this.participationOpen.reset(false);
+    this.participationError.set(null);
     this.saveError.set(null);
     this.changeStops([]);
     this.saved.set(false);
     this.activeTab.set('create');
   }
 
+  protected canSaveItinerary(): boolean {
+    if (this.selectedStops().length < 2) return false;
+    if (!this.publishedEdit() || this.needsConfirmation()) return true;
+    const original = this.detail();
+    return this.participationOpen.value !== original?.acceptsEconomicStops;
+  }
+
+  private fieldsChanged(): boolean {
+    const original = this.detail();
+    return (
+      original !== null &&
+      this.fields.some(({ key }) => this.form.controls[key].value !== (original[key] ?? ''))
+    );
+  }
+
+  protected needsConfirmation(): boolean {
+    return this.routeChanged() || this.fieldsChanged();
+  }
+
   protected save(): void {
     if (this.loading() || this.saving() || this.stopFormOpen()) return;
     const published = this.publishedEdit();
-    if (!published) this.form.markAllAsTouched();
+    const fieldsChanged = this.fieldsChanged();
+    const validateFields = !published || fieldsChanged;
+    if (validateFields) this.form.markAllAsTouched();
     this.saveError.set(null);
     this.stopError.set(null);
-    if ((!published && this.form.invalid) || !this.canSaveStops()) return;
+    if ((validateFields && this.form.invalid) || !this.canSaveItinerary()) return;
+    this.participationError.set(null);
+    const participation = { acceptsEconomicStops: this.participationOpen.value };
 
     const id = this.editing() ? this.detailId() : null;
     const fields = this.form.getRawValue();
     const stops = this.selectedStops().map((stop) => stop.change ?? { stopId: stop.id });
     const request: Observable<ItinerarySummary | null> = id
       ? (published
-          ? this.api.proposeRevision(id, stops)
-          : this.api.update(id, { ...fields, stops })
+          ? this.api.proposeRevision(id, stops, participation, fieldsChanged ? fields : undefined)
+          : this.api.update(id, { ...fields, stops, participation })
         ).pipe(map(() => null))
-      : this.api.create({ ...fields, stops });
+      : this.api.create({ ...fields, stops, participation });
     this.saving.set(true);
     request
       .pipe(
@@ -281,6 +312,13 @@ export class EditorDashboard {
           const stopMessage = stopKey ? errors[stopKey]?.[0] : null;
           if (typeof stopMessage === 'string') this.stopError.set(stopMessage);
           let hasFieldError = typeof stopMessage === 'string';
+          const participationKey = Object.keys(errors ?? {}).find((key) =>
+            /^participation\./i.test(key),
+          );
+          if (participationKey && typeof errors[participationKey]?.[0] === 'string') {
+            this.participationError.set(errors[participationKey][0]);
+            hasFieldError = true;
+          }
           for (const { key } of this.fields) {
             const message = errors?.[key]?.[0];
             if (typeof message === 'string') {
@@ -309,6 +347,7 @@ export class EditorDashboard {
     this.changeStops([...new Map(draft.stops.map((stop) => [stop.id, stop])).values()]);
     this.saved.set(false);
     this.saveError.set(null);
+    this.participationError.set(null);
     this.editing.set(true);
   }
 
@@ -415,25 +454,11 @@ export class EditorDashboard {
 
   protected saveParticipation(itinerary: ItineraryDetail): void {
     if (this.saving()) return;
-    this.participationError.set(null);
     const acceptsEconomicStops = this.participationOpen.value;
-    const averageTripPrice = acceptsEconomicStops ? this.averageTripPrice.value : null;
-    if (
-      acceptsEconomicStops &&
-      (averageTripPrice === null ||
-        !Number.isFinite(averageTripPrice) ||
-        averageTripPrice < 0 ||
-        averageTripPrice > 9999999.99 ||
-        Math.abs(averageTripPrice * 100 - Math.round(averageTripPrice * 100)) > 0.000001)
-    ) {
-      this.participationError.set(
-        'Inserisci un prezzo valido in euro, con al massimo due decimali.',
-      );
-      return;
-    }
+    this.participationError.set(null);
     this.saving.set(true);
     this.api
-      .updateParticipation(itinerary.id, { acceptsEconomicStops, averageTripPrice })
+      .updateParticipation(itinerary.id, { acceptsEconomicStops })
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => this.saving.set(false)),
@@ -442,13 +467,14 @@ export class EditorDashboard {
         next: () => {
           if (this.detailId() !== itinerary.id) return;
           this.saved.set(true);
-          this.reloadDetail.next();
+          this.detail.update((current) =>
+            current ? { ...current, acceptsEconomicStops } : current,
+          );
         },
         error: (response: HttpErrorResponse) => {
           if (this.detailId() !== itinerary.id) return;
           this.participationError.set(
-            response.error?.errors?.averageTripPrice?.[0] ??
-              'Impossibile aggiornare la partecipazione.',
+            response.error?.detail ?? 'Impossibile aggiornare la partecipazione.',
           );
         },
       });

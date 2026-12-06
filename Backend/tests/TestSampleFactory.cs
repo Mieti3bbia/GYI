@@ -70,7 +70,6 @@ namespace tests
 
 
 
-        // Guid itineraryID, string title, string description, string theme, string geographicArea, ItineraryStatus status, Guid? createdBY, Guid? updatedBy, DateTime? createdAt, DateTime? updatedAt, bool acceptsEconomicStops, decimal? averageTripPrice, List<Stop>? orderedStopsList
         public static readonly Guid sampleItineraryID = Guid.Parse("00000000-0000-0000-0000-000000000001");
         public static readonly string sampleItineraryTitle = "Lignano 'n' Pio";
         public static readonly string sampleItineraryTheme = "Cultural";
@@ -83,7 +82,6 @@ namespace tests
         public static readonly DateTime? sampleItineraryUpdatedAt = new(2);
         public static readonly bool sampleItineraryAcceptsEconomicStops = true;
         public static readonly bool sampleItineraryIsCustomizable = true;
-        public static readonly decimal? sampleItineraryAverageTripPrice = 99.99m;
 
         // those stops differ for ID, name, fixed flag and status (not all combinations but still covering all cases)
         private static StopModel stop0 = new StopModel(new StopEntity
@@ -110,7 +108,6 @@ namespace tests
 
         public static ItineraryModel CreateSampleItinerary()
         {
-            // Guid itineraryID, string title, string description, string theme, string geographicArea, ItineraryStatus status, Guid? createdBY, Guid? updatedBy, DateTime? createdAt, DateTime? updatedAt, bool acceptsEconomicStops, decimal? averageTripPrice, List<Stop>? orderedStopsList
             // return new(sampleItineraryID, sampleItineraryTitle, sampleItineraryDescription, sampleItineraryStatus, 
             //             sampleItineraryCreator, sampleItineraryPublisher, sampleItineraryCreationDate, 
             //             sampleItineraryPublicationDate, sampleItineraryCustomizableFlag, 
@@ -119,7 +116,7 @@ namespace tests
                 {Id = sampleItineraryID, Title = sampleItineraryTitle, Description = sampleItineraryDescription, Theme = sampleItineraryTheme, 
                 GeographicArea = sampleItineraryGeographicArea, Status = sampleItineraryStatus, CreatedBy = sampleItineraryCreatedBy, 
                 UpdatedBy = sampleItineraryUpdatedBy, CreatedAt = sampleItineraryCreatedAt, UpdatedAt = sampleItineraryUpdatedAt, 
-                AcceptsEconomicStops = sampleItineraryAcceptsEconomicStops, AverageTripPrice = sampleItineraryAverageTripPrice, 
+                AcceptsEconomicStops = sampleItineraryAcceptsEconomicStops,
                 IsCustomizable = sampleItineraryIsCustomizable}, sampleItineraryOrderedStopsList);
         }
     }

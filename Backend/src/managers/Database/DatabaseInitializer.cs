@@ -38,7 +38,7 @@ public sealed class DatabaseInitializer(
             {
                 if (!await DemoEditor.EnsureExistsAsync(connection, transaction, cancellationToken))
                 {
-                    logger.LogError("A demo editor UUID is already assigned to a different user.");
+                    logger.LogError("A demo account UUID is already assigned to a different user.");
                     return false;
                 }
 

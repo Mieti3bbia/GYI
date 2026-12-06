@@ -61,11 +61,11 @@ public sealed class Coordinator(SecurityManager security, ItineraryFactory facto
         database.ConfirmItineraryAsync(security.AuthorizeEditor(), id, ct);
 
     /// <summary>
-    /// Updates whether a confirmed itinerary accepts economic stops and its average trip price.
+    /// Updates whether a confirmed itinerary accepts economic stops.
     /// </summary>
     /// <returns><see langword="true"/> when the itinerary was updated; otherwise <see langword="false"/>.</returns>
-    public Task<bool> UpdateParticipationAsync(Guid id, bool accepts, decimal? price, CancellationToken ct) =>
-        database.UpdateParticipationAsync(security.AuthorizeEditor(), id, accepts, price, ct);
+    public Task<bool> UpdateParticipationAsync(Guid id, bool accepts, CancellationToken ct) =>
+        database.UpdateParticipationAsync(security.AuthorizeEditor(), id, accepts, ct);
 
     /// <summary>
     /// Loads an itinerary visible to the acting editor.
@@ -104,6 +104,7 @@ public sealed class Coordinator(SecurityManager security, ItineraryFactory facto
         ValidateDistinctStops(ExistingIds(changes.Stops));
         var itinerary = factory.CreateNewItinerary(editor, changes.Title, changes.Theme,
             changes.Description, changes.GeographicArea, []);
+        itinerary.AcceptsEconomicStops = changes.AcceptsEconomicStops ?? false;
         var result = await database.SaveItineraryAsync(itinerary, changes.Stops, ct);
         EnsureValidSelection(result);
         return result == ItineraryWriteResult.Saved ? itinerary : null;
@@ -139,11 +140,12 @@ public sealed class Coordinator(SecurityManager security, ItineraryFactory facto
     /// <summary>
     /// Proposes a revision to a published route owned by the acting editor.
     /// </summary>
-    public async Task<ItineraryWriteResult> ProposeRevisionAsync(Guid id, DraftStopChange[] stops, CancellationToken ct)
+    public async Task<ItineraryWriteResult> ProposeRevisionAsync(Guid id, DraftStopChange[] stops,
+        ItineraryFields? fields, bool? acceptsEconomicStops, CancellationToken ct)
     {
         var editor = security.AuthorizeEditor();
         ValidateDistinctStops(ExistingIds(stops));
-        var result = await database.ProposeRevisionAsync(editor, id, stops, ct);
+        var result = await database.ProposeRevisionAsync(editor, id, stops, fields, acceptsEconomicStops, ct);
         EnsureValidSelection(result);
         return result;
     }

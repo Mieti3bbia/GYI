@@ -72,15 +72,21 @@
                 @if (detail.description) {
                   <p class="itinerary-description">{{ detail.description }}</p>
                 }
-                @if (detail.acceptsEconomicStops && detail.averageTripPrice !== null) {
-                  <p class="itinerary-description">
-                    Prezzo medio stimato
-                    <strong>{{ euros.format(detail.averageTripPrice) }} a persona</strong>
+                @if (detail.variants?.length) {
+                  @let average = averageEconomicStopPrice();
+                  <p class="itinerary-description" role="status">
+                    @if (average !== null) {
+                      Prezzo medio delle tappe economiche selezionate
+                      <strong>{{ euros.format(average) }} a persona</strong>
+                    } @else {
+                      Seleziona un’esperienza opzionale per calcolare il prezzo medio.
+                    }
                   </p>
                 }
                 @if (detail.stops.length) {
                   <ol class="stops" aria-label="Tappe in ordine di visita">
-                    @for (stop of detail.stops; track stop.id; let index = $index) {
+                    @for (leg of route(); track leg.stop.id; let index = $index) {
+                      @let stop = leg.stop;
                       <li>
                         <button
                           class="stop"
@@ -96,6 +102,14 @@
                             }
                           </span>
                         </button>
+                        @if (leg.variants.length) {
+                          <app-route-variants
+                            [arrivalName]="leg.next.name"
+                            [variants]="leg.variants"
+                            [selected]="selectedVariants()"
+                            (toggled)="toggleVariant($event.id, $event.checked)"
+                          />
+                        }
                       </li>
                     }
                   </ol>
@@ -109,7 +123,7 @@
       </aside>
 
       <app-route-map
-        [stops]="itinerary()?.stops ?? emptyStops"
+        [stops]="mappedStops()"
         [area]="itinerary()?.geographicArea || 'Italia'"
         [activeStopId]="activeStopId()"
         (stopSelected)="activeStopId.set($event)"
@@ -123,7 +137,7 @@
     class="close-dialog"
     type="button"
     (click)="loginDialog.close()"
-    aria-label="Chiudi accesso editor"
+    aria-label="Chiudi accesso"
   >
     ×
   </button>

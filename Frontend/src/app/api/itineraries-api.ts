@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
+import type { EconomicStop, EconomicStopProposal } from './economic-stops-api';
 
 export interface DraftInput {
   title: string;
@@ -62,10 +63,12 @@ export interface ItineraryDetail extends ItinerarySummary {
   stops: FixedStop[];
   segments: Segment[];
   acceptsEconomicStops: boolean;
-  averageTripPrice: number | null;
+  variants?: EconomicStop[];
+  proposals?: EconomicStopProposal[];
 }
 
-export type ParticipationInput = Pick<ItineraryDetail, 'acceptsEconomicStops' | 'averageTripPrice'>;
+export type ParticipationInput = Pick<ItineraryDetail, 'acceptsEconomicStops'>;
+type DraftSubmission = DraftInput & { stops: DraftStopChange[]; participation: ParticipationInput };
 
 @Injectable({ providedIn: 'root' })
 export class ItinerariesApi {
@@ -100,16 +103,25 @@ export class ItinerariesApi {
     return this.http.post<CatalogStop>('/api/stops', details);
   }
 
-  create(input: DraftInput & { stops: DraftStopChange[] }): Observable<ItinerarySummary> {
+  create(input: DraftSubmission): Observable<ItinerarySummary> {
     return this.http.post<ItinerarySummary>(this.path, input);
   }
 
-  update(id: string, input: DraftInput & { stops: DraftStopChange[] }): Observable<void> {
+  update(id: string, input: DraftSubmission): Observable<void> {
     return this.http.put<void>(`${this.path}/${id}`, input);
   }
 
-  proposeRevision(id: string, stops: DraftStopChange[]): Observable<void> {
-    return this.http.put<void>(`${this.path}/${id}/revision`, { stops });
+  proposeRevision(
+    id: string,
+    stops: DraftStopChange[],
+    participation: ParticipationInput,
+    fields?: DraftInput,
+  ): Observable<void> {
+    return this.http.put<void>(`${this.path}/${id}/revision`, {
+      stops,
+      participation,
+      ...(fields ? { fields } : {}),
+    });
   }
 
   confirm(id: string): Observable<void> {

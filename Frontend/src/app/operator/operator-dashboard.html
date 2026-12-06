@@ -1,0 +1,236 @@
+<div class="operator-workspace">
+  <header>
+    <div class="operator-width row">
+      <a routerLink="/home" class="operator-brand">
+        <img src="gyi-mark.png" width="32" height="32" alt="" /> GYI.
+      </a>
+      <button class="secondary" type="button" [disabled]="saving()" (click)="logout()">Esci</button>
+    </div>
+  </header>
+
+  <main class="operator-width">
+    <h1>Area operatore economico</h1>
+    @if (logoutError()) {
+      <p class="error" role="alert">Impossibile terminare la sessione.</p>
+    }
+    @if (loadError()) {
+      <p class="error" role="alert">Impossibile aggiornare itinerari e proposte.</p>
+    }
+    <section class="proposal-workspace" aria-labelledby="proposal-title">
+      <h2 id="proposal-title">Proponi un’esperienza</h2>
+      @if (itineraries().length) {
+        <form [formGroup]="form" (ngSubmit)="submit()">
+          <fieldset class="proposal-layout" [disabled]="saving()">
+            <div class="panel segment-fields">
+              <div class="field">
+                <label for="economic-itinerary">Itinerario aperto</label>
+                <select
+                  id="economic-itinerary"
+                  #itinerariesSelect
+                  [value]="itineraryId()"
+                  (change)="selectItinerary(itinerariesSelect.value)"
+                >
+                  <option value="">Scegli un itinerario</option>
+                  @for (itinerary of itineraries(); track itinerary.id) {
+                    <option [value]="itinerary.id">{{ itinerary.title }}</option>
+                  }
+                </select>
+              </div>
+              @if (loadingDetail()) {
+                <p role="status">Caricamento dei segmenti…</p>
+              }
+              @if (detailError(); as error) {
+                <p class="error" role="alert">{{ error }}</p>
+              }
+              <div class="field">
+                <label for="economic-segment">Segmento</label>
+                <select
+                  id="economic-segment"
+                  #segmentSelect
+                  [value]="segmentOrder()"
+                  [disabled]="!segments().length"
+                  (change)="segmentOrder.set(segmentSelect.value)"
+                >
+                  <option value="">Scegli un segmento</option>
+                  @for (segment of segments(); track segment.order) {
+                    <option [value]="segment.order">{{ segment.label }}</option>
+                  }
+                </select>
+              </div>
+            </div>
+            <section class="placement-panel" aria-labelledby="placement-title">
+              <div class="placement-heading">
+                <h3 id="placement-title">Posizione della tappa</h3>
+                @if (selectedSegment()) {
+                  <p>Seleziona un punto sulla mappa o inserisci le coordinate della tappa.</p>
+                } @else {
+                  <p>Scegli un itinerario e un segmento per posizionare la tappa.</p>
+                }
+              </div>
+              <app-route-map
+                [stops]="detail()?.stops ?? []"
+                [area]="detail()?.geographicArea || 'Italia'"
+                [focusedSegment]="selectedSegment() ?? null"
+                [proposedStop]="proposedStop()"
+                (positionSelected)="setPosition($event)"
+              />
+              @if (selectedSegment(); as segment) {
+                <div class="placement-feedback">
+                  <div class="map-legend" aria-label="Legenda della mappa">
+                    <span>Segmento scelto</span>
+                    @if (proposedStop()) {
+                      <span class="legend-proposal">Passaggio dalla tappa</span>
+                    }
+                  </div>
+                  <ol class="segment-preview" aria-label="Ordine delle tappe nel segmento">
+                    <li>
+                      <span class="waypoint" aria-hidden="true"></span>
+                      <span>Partenza</span>
+                      <strong>{{ segment.departureName }}</strong>
+                    </li>
+                    <li class="intermediate" [class.positioned]="proposedStop()">
+                      <span class="waypoint" aria-hidden="true">+</span>
+                      <span>Tappa proposta</span>
+                      <strong>{{ proposedStop()?.name ?? 'Da posizionare' }}</strong>
+                    </li>
+                    <li>
+                      <span class="waypoint" aria-hidden="true"></span>
+                      <span>Arrivo</span>
+                      <strong>{{ segment.arrivalName }}</strong>
+                    </li>
+                  </ol>
+                </div>
+              }
+            </section>
+            <div class="panel experience-fields">
+              <h3>Dati della tappa</h3>
+              <div class="field">
+                <label for="economic-name">Titolo dell’esperienza</label>
+                <input id="economic-name" formControlName="name" required />
+                @if (form.controls.name.touched && form.controls.name.invalid) {
+                  <p class="error">Inserisci un titolo.</p>
+                }
+              </div>
+              <div class="field">
+                <label for="economic-description">Descrizione</label>
+                <textarea
+                  id="economic-description"
+                  formControlName="description"
+                  rows="3"
+                  required
+                ></textarea>
+                @if (form.controls.description.touched && form.controls.description.invalid) {
+                  <p class="error">Inserisci una descrizione.</p>
+                }
+              </div>
+              <div class="coordinates">
+                <div class="field">
+                  <label for="economic-latitude">Latitudine</label>
+                  <input
+                    id="economic-latitude"
+                    formControlName="latitude"
+                    type="number"
+                    min="-90"
+                    max="90"
+                    step="any"
+                    required
+                  />
+                  @if (form.controls.latitude.touched && form.controls.latitude.invalid) {
+                    <p class="error">Inserisci un valore da −90 a 90.</p>
+                  }
+                </div>
+                <div class="field">
+                  <label for="economic-longitude">Longitudine</label>
+                  <input
+                    id="economic-longitude"
+                    formControlName="longitude"
+                    type="number"
+                    min="-180"
+                    max="180"
+                    step="any"
+                    required
+                  />
+                  @if (form.controls.longitude.touched && form.controls.longitude.invalid) {
+                    <p class="error">Inserisci un valore da −180 a 180.</p>
+                  }
+                </div>
+              </div>
+              <div class="field">
+                <label for="economic-price">Prezzo (€ a persona)</label>
+                <input
+                  id="economic-price"
+                  formControlName="price"
+                  type="number"
+                  min="0"
+                  max="9999999.99"
+                  step="0.01"
+                  required
+                  aria-describedby="economic-price-help"
+                />
+                <p id="economic-price-help">Inserisci 0 se l’esperienza è gratuita.</p>
+                @if (form.controls.price.touched && form.controls.price.invalid) {
+                  <p class="error">Inserisci un prezzo valido con al massimo due decimali.</p>
+                }
+              </div>
+              @if (saveError(); as error) {
+                <p class="error" role="alert">{{ error }}</p>
+              }
+              <div>
+                <button type="submit" [disabled]="saving() || !selectedSegment() || form.invalid">
+                  {{ saving() ? 'Invio in corso…' : 'Invia proposta' }}
+                </button>
+              </div>
+              @if (saved()) {
+                <p class="success" role="status">Proposta inviata e in attesa di approvazione.</p>
+              }
+            </div>
+          </fieldset>
+        </form>
+      } @else if (loading()) {
+        <p class="panel" role="status">Caricamento degli itinerari aperti…</p>
+      } @else if (!loadError()) {
+        <p class="panel">Nessun itinerario è aperto alla partecipazione.</p>
+      }
+    </section>
+
+    <section class="panel" aria-labelledby="my-proposals">
+      <div class="row">
+        <h2 id="my-proposals">Le mie proposte</h2>
+        <button
+          type="button"
+          class="secondary"
+          [disabled]="loading() || saving()"
+          (click)="refresh()"
+        >
+          Aggiorna
+        </button>
+      </div>
+      @if (!proposals().length && !loading() && !loadError()) {
+        <p>Non hai ancora inviato proposte.</p>
+      }
+      @if (proposals().length) {
+        <ul class="proposal-list">
+          @for (proposal of proposals(); track proposal.stop.id) {
+            <li>
+              <strong>{{ proposal.stop.name }}</strong>
+              <p>
+                {{ proposal.itineraryTitle }} · {{ proposal.departureName }} →
+                {{ proposal.arrivalName }}
+              </p>
+              <p>
+                {{
+                  proposal.stop.price === 0
+                    ? 'Gratuita'
+                    : euros.format(proposal.stop.price) + ' a persona'
+                }}
+              </p>
+              <p class="proposal-status" [attr.data-status]="proposal.status">
+                {{ status[proposal.status] }}
+              </p>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+  </main>
+</div>

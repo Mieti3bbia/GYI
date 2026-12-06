@@ -3,41 +3,47 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 
 namespace FYI.Controllers;
 
 /// <summary>
-/// Manages demo editor cookie sessions.
+/// Manages demo cookie sessions.
 /// </summary>
 [ApiController]
 [Route("api/session")]
 public sealed class SessionController(SecurityManager security) : ControllerBase
 {
     /// <summary>
-    /// Signs a demo editor in and starts a session cookie.
+    /// Signs a demo user in and starts a session cookie.
     /// </summary>
     /// <param name="input">The submitted credentials.</param>
-    /// <returns>The editor's identifier, or 401 when the credentials are invalid.</returns>
+    /// <returns>The user's identifier and role, or 401 when the credentials are invalid.</returns>
     [HttpPost]
-    public async Task<IActionResult> Login(EditorCredentials input)
+    public async Task<IActionResult> Login(DemoCredentials input)
     {
-        var actor = security.AuthenticateEditor(input.Username, input.Password);
+        var actor = security.Authenticate(input.Username, input.Password);
         if (actor is null)
         {
             return Unauthorized();
         }
         await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, actor);
-        HttpContext.User = actor;
-        return Ok(new { id = security.AuthorizeEditor() });
+        return Ok(Describe(actor));
     }
 
     /// <summary>
-    /// Returns the signed-in editor's identifier.
+    /// Returns the signed-in user's identifier and role.
     /// </summary>
-    /// <returns>The editor's identifier, or 401 when no editor is signed in.</returns>
+    /// <returns>The session identity, or 401 when no user is signed in.</returns>
     [HttpGet]
-    [Authorize(Roles = SecurityManager.EditorRole)]
-    public IActionResult Current() => Ok(new { id = security.AuthorizeEditor() });
+    [Authorize]
+    public IActionResult Current() => Ok(Describe(User));
+
+    private static object Describe(ClaimsPrincipal actor) => new
+    {
+        id = actor.FindFirstValue(ClaimTypes.NameIdentifier),
+        role = actor.FindFirstValue(ClaimTypes.Role)
+    };
 
     /// <summary>
     /// Ends the current session.
@@ -55,4 +61,4 @@ public sealed class SessionController(SecurityManager security) : ControllerBase
 /// </summary>
 /// <param name="Username">The editor username.</param>
 /// <param name="Password">The editor password.</param>
-public sealed record EditorCredentials(string? Username, string? Password);
+public sealed record DemoCredentials(string? Username, string? Password);

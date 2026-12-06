@@ -1,0 +1,125 @@
+<div class="row">
+  <h3>Proposte degli operatori</h3>
+  <button type="button" class="secondary" [disabled]="working() || busy()" (click)="load()">
+    Aggiorna proposte
+  </button>
+</div>
+@if (!removalTarget() && error(); as message) {
+  <p class="error" role="alert">{{ message }}</p>
+}
+<p class="removal-notice" role="status">{{ removalNotice() }}</p>
+@if (!open() && hasPending()) {
+  <p class="participation-note">
+    Per approvare una proposta, l’itinerario deve essere pubblicato e aperto alla partecipazione.
+  </p>
+}
+@for (group of groups(); track group.title) {
+  <section class="proposal-group" [attr.aria-label]="group.title">
+    <h4>{{ group.title }}</h4>
+    <ul>
+      @for (proposal of group.items; track proposal.stop.id) {
+        <li class="proposal-card" [class.associated]="proposal.status === 'approved'">
+          <div class="row proposal-heading">
+            <strong>{{ proposal.stop.name }}</strong>
+            <span class="proposal-status" [attr.data-status]="proposal.status">
+              {{ status[proposal.status] }}
+            </span>
+          </div>
+          <div class="proposal-segment">
+            <span>{{ proposal.departureName }}</span>
+            <span class="segment-arrow">→</span>
+            <span>{{ proposal.arrivalName }}</span>
+          </div>
+          <div class="row proposal-footer">
+            <p class="price">
+              {{
+                proposal.stop.price === 0
+                  ? 'Gratuita'
+                  : euros.format(proposal.stop.price) + ' a persona'
+              }}
+            </p>
+            @if (proposal.status === 'pending') {
+              <div class="actions">
+                <button
+                  type="button"
+                  class="approve"
+                  [disabled]="working() || busy() || !open()"
+                  [attr.aria-label]="'Approva ' + proposal.stop.name"
+                  (click)="decide(proposal, true)"
+                >
+                  Approva
+                </button>
+                <button
+                  type="button"
+                  class="decline"
+                  [disabled]="working() || busy()"
+                  [attr.aria-label]="'Rifiuta ' + proposal.stop.name"
+                  (click)="decide(proposal, false)"
+                >
+                  Rifiuta
+                </button>
+              </div>
+            } @else if (proposal.status === 'approved') {
+              <button
+                type="button"
+                class="remove"
+                [disabled]="working() || busy()"
+                [attr.aria-label]="'Rimuovi tappa economica ' + proposal.stop.name"
+                (click)="requestRemoval(proposal, removalDialog)"
+              >
+                Rimuovi tappa economica
+              </button>
+            }
+          </div>
+          <details>
+            <summary>Dettagli della tappa</summary>
+            <p>{{ proposal.stop.description }}</p>
+            <p>
+              Latitudine {{ proposal.stop.latitude }}, longitudine {{ proposal.stop.longitude }}
+            </p>
+          </details>
+        </li>
+      }
+    </ul>
+  </section>
+} @empty {
+  <p class="empty">Nessuna proposta per questo itinerario.</p>
+}
+
+<dialog
+  #removalDialog
+  class="removal-dialog"
+  aria-labelledby="remove-economic-title"
+  aria-describedby="remove-economic-description"
+  (cancel)="working() ? $event.preventDefault() : null"
+  (close)="removalDialog.open ? null : resetRemoval()"
+>
+  <h3 id="remove-economic-title">Rimuovere la tappa economica?</h3>
+  <p id="remove-economic-description">
+    @if (removalTarget(); as target) {
+      «{{ target.stop.name }}» verrà rimossa dalle varianti dell’itinerario.
+    }
+  </p>
+  @if (error(); as message) {
+    <p class="error" role="alert">{{ message }}</p>
+  }
+  <div class="actions">
+    <button
+      type="button"
+      class="secondary"
+      autofocus
+      [disabled]="working()"
+      (click)="removalDialog.close()"
+    >
+      Annulla
+    </button>
+    <button
+      type="button"
+      class="remove-confirm"
+      [disabled]="working()"
+      (click)="remove(removalDialog)"
+    >
+      {{ working() ? 'Rimozione in corso…' : 'Rimuovi tappa' }}
+    </button>
+  </div>
+</dialog>

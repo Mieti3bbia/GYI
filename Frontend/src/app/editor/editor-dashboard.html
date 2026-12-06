@@ -114,38 +114,43 @@
       } @else if (tab === 'create' || editing()) {
         <div class="editor-layout">
           <section class="panel" aria-labelledby="edit-fields">
-            <h2 id="edit-fields">{{ publishedEdit() ? detail()?.title : 'Dati e tappe' }}</h2>
+            <h2 id="edit-fields">Dati e tappe</h2>
             <form [formGroup]="form" (ngSubmit)="save()">
               <fieldset [disabled]="saving()">
-                @if (!publishedEdit()) {
-                  @for (field of fields; track field.key) {
-                    @let error = fieldError(field.key);
-                    <div class="field">
-                      <label [for]="field.key">{{ field.label }}</label>
-                      @if (field.key === 'description') {
-                        <textarea
-                          [id]="field.key"
-                          [formControlName]="field.key"
-                          rows="4"
-                          required
-                          [attr.aria-invalid]="error ? 'true' : null"
-                          [attr.aria-describedby]="error ? field.key + '-error' : null"
-                        ></textarea>
-                      } @else {
-                        <input
-                          [id]="field.key"
-                          [formControlName]="field.key"
-                          required
-                          [attr.aria-invalid]="error ? 'true' : null"
-                          [attr.aria-describedby]="error ? field.key + '-error' : null"
-                        />
-                      }
-                      @if (error) {
-                        <p class="error" [id]="field.key + '-error'" role="alert">{{ error }}</p>
-                      }
-                    </div>
-                  }
+                @for (field of fields; track field.key) {
+                  @let error = fieldError(field.key);
+                  <div class="field">
+                    <label [for]="field.key">{{ field.label }}</label>
+                    @if (field.key === 'description') {
+                      <textarea
+                        [id]="field.key"
+                        [formControlName]="field.key"
+                        rows="4"
+                        required
+                        [attr.aria-invalid]="error ? 'true' : null"
+                        [attr.aria-describedby]="error ? field.key + '-error' : null"
+                      ></textarea>
+                    } @else {
+                      <input
+                        [id]="field.key"
+                        [formControlName]="field.key"
+                        required
+                        [attr.aria-invalid]="error ? 'true' : null"
+                        [attr.aria-describedby]="error ? field.key + '-error' : null"
+                      />
+                    }
+                    @if (error) {
+                      <p class="error" [id]="field.key + '-error'" role="alert">{{ error }}</p>
+                    }
+                  </div>
                 }
+                <fieldset class="participation">
+                  <legend>Partecipazione degli operatori economici</legend>
+                  <ng-container *ngTemplateOutlet="participationFields" />
+                  @if (participationOpen.value && (!publishedEdit() || needsConfirmation())) {
+                    <p>Le proposte potranno essere inviate dalla pubblicazione dell’itinerario.</p>
+                  }
+                </fieldset>
                 <app-stop-picker
                   [allowEditExisting]="!publishedEdit()"
                   [selected]="selectedStops()"
@@ -157,18 +162,15 @@
                 @if (saveError(); as error) {
                   <p class="error" role="alert">{{ error }}</p>
                 }
-                @if (publishedEdit()) {
+                @if (publishedEdit() && needsConfirmation()) {
                   <p>L’itinerario tornerà in bozza fino a una nuova conferma.</p>
-                  @if (detail()?.acceptsEconomicStops) {
-                    <p>La partecipazione degli operatori verrà chiusa.</p>
-                  }
                 }
                 <div class="actions">
-                  <button type="submit" [disabled]="stopFormOpen() || !canSaveStops()">
+                  <button type="submit" [disabled]="stopFormOpen() || !canSaveItinerary()">
                     {{
                       saving()
                         ? 'Salvataggio…'
-                        : publishedEdit()
+                        : publishedEdit() && needsConfirmation()
                           ? 'Proponi modifica'
                           : editing()
                             ? 'Salva modifiche'
@@ -297,6 +299,10 @@
               <p>L’itinerario è ancora senza tappe.</p>
             }
             @if (itinerary.status === 'pending') {
+              <p>
+                Partecipazione alla pubblicazione
+                <strong>{{ itinerary.acceptsEconomicStops ? 'Aperta' : 'Chiusa' }}</strong>
+              </p>
               @if (confirmError(); as error) {
                 <p class="error" role="alert">{{ error }}</p>
               }
@@ -332,29 +338,11 @@
                   "
                 >
                   <legend>Partecipazione degli operatori economici</legend>
-                  <label class="check">
-                    <input type="checkbox" [formControl]="participationOpen" />
-                    Accetta proposte di esperienze
-                  </label>
-                  @if (participationOpen.value) {
-                    <div class="field">
-                      <label for="average-price"
-                        >Prezzo medio stimato del percorso (€ a persona)</label
-                      >
-                      <input
-                        id="average-price"
-                        type="number"
-                        min="0"
-                        max="9999999.99"
-                        step="0.01"
-                        required
-                        [formControl]="averageTripPrice"
-                      />
-                    </div>
-                  }
-                  @if (participationError(); as error) {
-                    <p class="error" role="alert">{{ error }}</p>
-                  }
+                  <p>
+                    Stato attuale
+                    <strong>{{ itinerary.acceptsEconomicStops ? 'Aperta' : 'Chiusa' }}</strong>
+                  </p>
+                  <ng-container *ngTemplateOutlet="participationFields" />
                   <div><button type="submit" class="secondary">Salva partecipazione</button></div>
                 </fieldset>
                 @if (itinerary.stops.length < 2) {
@@ -362,6 +350,12 @@
                 }
               </form>
             }
+            <app-proposal-review
+              [itineraryId]="itinerary.id"
+              [open]="itinerary.status === 'confirmed' && itinerary.acceptsEconomicStops"
+              [busy]="saving()"
+              [initialProposals]="itinerary.proposals ?? []"
+            />
             <div class="detail-footer">
               <button
                 type="button"
@@ -424,3 +418,16 @@
     </div>
   </dialog>
 </div>
+
+<ng-template #participationFields>
+  <label class="check">
+    <input type="checkbox" [formControl]="participationOpen" />
+    Accetta proposte di tappe economiche
+  </label>
+  @if (!participationOpen.value) {
+    <p>La chiusura blocca nuovi invii e conserva le proposte già associate.</p>
+  }
+  @if (participationError(); as error) {
+    <p class="error" role="alert">{{ error }}</p>
+  }
+</ng-template>

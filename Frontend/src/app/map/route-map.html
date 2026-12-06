@@ -1,5 +1,13 @@
 <div class="route-map">
-  <div #surface class="route-map__surface" role="region" aria-label="Mappa delle tappe"></div>
+  <div
+    #surface
+    class="route-map__surface"
+    [class.route-map__surface--placement]="focusedSegment()"
+    role="region"
+    [attr.aria-label]="
+      focusedSegment() ? 'Mappa del segmento e della tappa proposta' : 'Mappa delle tappe'
+    "
+  ></div>
   <div class="route-map__area">{{ area() }}</div>
   <button
     type="button"

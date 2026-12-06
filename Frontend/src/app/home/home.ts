@@ -1,19 +1,15 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { catchError, finalize, of, Subject, switchMap } from 'rxjs';
-import {
-  FixedStop,
-  ItinerariesApi,
-  ItineraryDetail,
-  ItinerarySummary,
-} from '../api/itineraries-api';
+import { ItinerariesApi, ItineraryDetail, ItinerarySummary } from '../api/itineraries-api';
 import { DemoSession } from '../auth/demo-session';
 import { RouteMap } from '../map/route-map';
+import { RouteVariants } from './route-variants';
 
 @Component({
-  imports: [ReactiveFormsModule, RouteMap],
+  imports: [ReactiveFormsModule, RouteMap, RouteVariants],
   templateUrl: './home.html',
   styleUrl: './home.css',
 })
@@ -35,7 +31,32 @@ export class Home {
   protected readonly catalogError = signal(false);
   protected readonly loadingDetail = signal(false);
   protected readonly detailError = signal(false);
-  protected readonly emptyStops: readonly FixedStop[] = [];
+  protected readonly selectedVariants = signal(new Set<string>());
+  protected readonly route = computed(() => {
+    const detail = this.itinerary();
+    if (!detail) return [];
+    return detail.stops.map((stop, index) => {
+      const next = detail.stops[index + 1];
+      const variants = (detail.variants ?? []).filter(
+        (variant) => variant.departureStopId === stop.id && variant.arrivalStopId === next?.id,
+      );
+      return { stop, next, variants };
+    });
+  });
+  protected readonly mappedStops = computed(() =>
+    this.route().flatMap(({ stop, variants }) => [
+      stop,
+      ...variants
+        .filter(({ id }) => this.selectedVariants().has(id))
+        .map((variant) => ({ ...variant, optional: true })),
+    ]),
+  );
+  protected readonly averageEconomicStopPrice = computed(() => {
+    const selected = this.mappedStops().filter((stop) => 'optional' in stop);
+    if (!selected.length) return null;
+    const cents = selected.reduce((total, stop) => total + Math.round(stop.price * 100), 0);
+    return cents / selected.length / 100;
+  });
   protected readonly euros = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
 
   constructor() {
@@ -78,10 +99,23 @@ export class Home {
     if (!this.itineraries().some((itinerary) => itinerary.id === id)) return;
     this.selectedId.set(id);
     this.itinerary.set(null);
+    this.selectedVariants.set(new Set());
     this.activeStopId.set(null);
     this.detailError.set(false);
     this.loadingDetail.set(true);
     this.detailRequests.next(id);
+  }
+
+  protected toggleVariant(id: string, checked: boolean): void {
+    const selected = new Set(this.selectedVariants());
+    if (checked) {
+      selected.add(id);
+      this.activeStopId.set(id);
+    } else {
+      selected.delete(id);
+      if (this.activeStopId() === id) this.activeStopId.set(null);
+    }
+    this.selectedVariants.set(selected);
   }
 
   protected login(): void {
@@ -96,7 +130,8 @@ export class Home {
         finalize(() => this.signingIn.set(false)),
       )
       .subscribe({
-        next: ({ id }) => void this.router.navigate(['/editor', id]),
+        next: ({ id, role }) =>
+          void this.router.navigate(role === 'EconomicOperator' ? ['/operatore'] : ['/editor', id]),
         error: () => this.failed.set(true),
       });
   }

@@ -70,22 +70,8 @@ ALTER TABLE fyi.itinerary
     ADD COLUMN IF NOT EXISTS theme varchar,
     ADD COLUMN IF NOT EXISTS geographic_area varchar,
     ADD COLUMN IF NOT EXISTS accepts_economic_stops boolean NOT NULL DEFAULT false,
-    ADD COLUMN IF NOT EXISTS average_trip_price numeric;
-
-DO $$
-BEGIN
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_constraint
-        WHERE conrelid = 'fyi.itinerary'::regclass AND conname = 'itinerary_participation_valid'
-    ) THEN
-        ALTER TABLE fyi.itinerary ADD CONSTRAINT itinerary_participation_valid CHECK (
-            (NOT accepts_economic_stops AND average_trip_price IS NULL)
-            OR (accepts_economic_stops AND status = 'confirmed' AND average_trip_price IS NOT NULL
-                AND average_trip_price >= 0 AND average_trip_price = round(average_trip_price, 2)
-                AND average_trip_price <= 9999999.99)
-        );
-    END IF;
-END $$;
+    DROP CONSTRAINT IF EXISTS itinerary_participation_valid,
+    DROP CONSTRAINT IF EXISTS itinerary_participation_values_valid;
 
 UPDATE fyi.itinerary SET status = 'pending' WHERE status IN ('Draft', 'draft');
 
@@ -115,3 +101,40 @@ CREATE TABLE IF NOT EXISTS fyi.itinerary_stops (
 
 CREATE INDEX IF NOT EXISTS itinerary_stops_itinerary_order
     ON fyi.itinerary_stops (itinerary_id, "order");
+
+CREATE OR REPLACE VIEW fyi.itinerary_segments AS
+SELECT itinerary_id, departure_stop_id, arrival_stop_id
+FROM (
+    SELECT itinerary_id, stop_id AS departure_stop_id,
+           lead(stop_id) OVER (PARTITION BY itinerary_id ORDER BY "order", id) AS arrival_stop_id
+    FROM fyi.itinerary_stops
+) AS ordered
+WHERE arrival_stop_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS fyi.economic_stop_proposal (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    itinerary_id uuid NOT NULL REFERENCES fyi.itinerary (id) ON DELETE CASCADE,
+    operator_id uuid NOT NULL REFERENCES fyi.users (id),
+    -- Retain the original leg in the history if the editor removes a fixed stop.
+    departure_stop_id uuid NOT NULL,
+    arrival_stop_id uuid NOT NULL,
+    departure_name text NOT NULL,
+    arrival_name text NOT NULL,
+    name text NOT NULL,
+    description text NOT NULL,
+    latitude numeric NOT NULL CHECK (latitude BETWEEN -90 AND 90),
+    longitude numeric NOT NULL CHECK (longitude BETWEEN -180 AND 180),
+    price numeric NOT NULL CHECK (price BETWEEN 0 AND 9999999.99 AND price = round(price, 2)),
+    status text NOT NULL DEFAULT 'pending',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    reviewed_by uuid REFERENCES fyi.users (id),
+    reviewed_at timestamptz
+);
+
+ALTER TABLE fyi.economic_stop_proposal
+    DROP CONSTRAINT IF EXISTS economic_stop_proposal_status_check,
+    ADD CONSTRAINT economic_stop_proposal_status_check
+        CHECK (status IN ('pending', 'approved', 'rejected', 'obsolete', 'removed'));
+
+CREATE INDEX IF NOT EXISTS economic_stop_proposal_itinerary ON fyi.economic_stop_proposal (itinerary_id);
+CREATE INDEX IF NOT EXISTS economic_stop_proposal_operator ON fyi.economic_stop_proposal (operator_id);

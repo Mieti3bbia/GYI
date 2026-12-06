@@ -17,6 +17,10 @@ app-route-map {
   background: #e5ebe1;
 }
 
+.route-map__surface--placement.leaflet-grab {
+  cursor: crosshair;
+}
+
 .route-map__tiles {
   filter: saturate(0.62) contrast(0.93) brightness(1.05);
 }
@@ -97,6 +101,19 @@ app-route-map {
   font:
     700 0.8rem system-ui,
     sans-serif;
+}
+
+.route-map__marker--optional {
+  background: #815323;
+}
+
+.route-map__marker--context {
+  background: #556b5e;
+}
+
+.route-map__marker--proposal {
+  background: #a45221;
+  font-size: 1.15rem;
 }
 
 .route-map__marker--active {

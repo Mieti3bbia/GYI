@@ -38,9 +38,6 @@ public class Itinerary : IDataModel
     /// <summary>Whether the itinerary accepts stops that charge a fee.</summary>
     public bool AcceptsEconomicStops { get => Metadata.AcceptsEconomicStops; set => Metadata.AcceptsEconomicStops = value; }
 
-    /// <summary>The average trip price in euro, or <see langword="null"/> when economic stops are not accepted.</summary>
-    public decimal? AverageTripPrice { get => Metadata.AverageTripPrice; set => Metadata.AverageTripPrice = value; }
-
     /// <summary>The identifier of the user who created the itinerary, or <see langword="null"/> when unset.</summary>
     public Guid? CreatedBy { get => Metadata.CreatedBy; set => Metadata.CreatedBy = value; }
 

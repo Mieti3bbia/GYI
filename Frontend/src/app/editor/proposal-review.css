@@ -1,0 +1,178 @@
+:host {
+  --proposal-line: #d7dfd2;
+  --proposal-muted: #50645a;
+  --proposal-danger: #9c302a;
+  display: grid;
+  gap: 0.9rem;
+  padding-top: 1.15rem;
+  border-top: 1px solid var(--proposal-line);
+}
+
+button {
+  min-height: 2.45rem;
+  font-size: 0.86rem;
+  font-weight: 650;
+}
+
+.proposal-group h4 {
+  margin: 0 0 0.45rem;
+  color: var(--proposal-muted);
+  font-size: 0.88rem;
+}
+
+.proposal-group ul {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.proposal-card {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.8rem 0.9rem;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--proposal-line);
+  border-radius: 0.8rem;
+  background: #fff;
+}
+
+.associated {
+  border-inline-start: 3px solid #388064;
+  background: #fbfdf8;
+}
+
+.proposal-heading {
+  gap: 0.3rem 0.65rem;
+}
+
+.proposal-status {
+  padding: 0.16rem 0.55rem;
+  border-radius: 1rem;
+  color: #485c52;
+  background: #eaf0eb;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.proposal-status[data-status='approved'] {
+  color: #1c523a;
+  background: #e1efdf;
+}
+
+.proposal-status[data-status='pending'] {
+  color: #70430d;
+  background: #fff0cf;
+}
+
+.proposal-status:is([data-status='removed'], [data-status='rejected']) {
+  color: #842923;
+  background: #f9e8e3;
+}
+
+.proposal-segment {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 0.45rem;
+  color: var(--proposal-muted);
+  font-size: 0.86rem;
+}
+
+.segment-arrow {
+  color: #246147;
+  font-weight: 750;
+}
+
+.price {
+  font-size: 0.86rem;
+  font-weight: 680;
+}
+
+details {
+  color: var(--proposal-muted);
+  font-size: 0.82rem;
+}
+
+summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+details p {
+  margin-top: 0.35rem;
+  white-space: pre-wrap;
+}
+
+.approve {
+  border-color: #216147;
+  background: #216147;
+}
+
+.approve:hover:not(:disabled) {
+  background: #174b35;
+}
+
+.decline,
+.remove {
+  border-color: #ebc4ba;
+  color: var(--proposal-danger);
+  background: #fff2ee;
+}
+
+.decline:hover:not(:disabled),
+.remove:hover:not(:disabled) {
+  background: #f9e2dc;
+}
+
+.remove-confirm {
+  border-color: var(--proposal-danger);
+  background: var(--proposal-danger);
+}
+
+.remove-confirm:hover:not(:disabled) {
+  background: #7f261f;
+}
+
+.empty,
+.participation-note,
+.removal-notice:not(:empty) {
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.6rem;
+  color: var(--proposal-muted);
+  background: #f0f4eb;
+  font-size: 0.88rem;
+}
+
+.removal-notice:empty {
+  position: absolute;
+}
+
+.removal-notice:not(:empty) {
+  color: #1c523a;
+}
+
+.removal-dialog {
+  width: min(100% - 2rem, 27rem);
+  max-height: calc(100dvh - 2rem);
+  padding: 1.3rem;
+  overflow-wrap: anywhere;
+  border: 1px solid #ebc4ba;
+  border-radius: 1rem;
+  color: inherit;
+  background: #fffef9;
+}
+
+.removal-dialog[open] {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.removal-dialog::backdrop {
+  background: rgb(21 40 31 / 55%);
+}
+
+.removal-dialog .actions {
+  justify-content: flex-end;
+}

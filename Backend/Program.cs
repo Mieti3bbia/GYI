@@ -48,6 +48,7 @@ builder.Services.AddSingleton<NpgsqlDataSource>(
     _ => NpgsqlDataSource.Create(connectionString));
 builder.Services.AddSingleton<DatabaseInitializer>();
 builder.Services.AddSingleton<IDBService, PostgresDBService>();
+builder.Services.AddSingleton<EconomicStopsService>();
 builder.Services.AddSingleton<DBManager>();
 builder.Services.AddSingleton<ItineraryFactory>();
 builder.Services.AddSingleton<SecurityManager>();
