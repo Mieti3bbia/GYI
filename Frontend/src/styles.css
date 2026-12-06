@@ -161,6 +161,21 @@ dd {
   font-weight: 400;
 }
 
+.variant-order {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0.25rem 0 0 1.25rem;
+}
+
+.variant-order button {
+  min-width: 2rem;
+  min-height: 2rem;
+  padding: 0.2rem 0.35rem;
+  font-weight: 700;
+}
+
 .ordered-stops {
   margin: 0;
   padding-inline-start: 1.75rem;

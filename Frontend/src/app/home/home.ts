@@ -23,6 +23,7 @@ export class Home {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly detailRequests = new Subject<string>();
+  private readonly selectedVariants = signal(new Set<string>());
 
   protected readonly form = inject(NonNullableFormBuilder).group({ username: '', password: '' });
   protected readonly failed = signal(false);
@@ -35,10 +36,10 @@ export class Home {
   protected readonly catalogError = signal(false);
   protected readonly loadingDetail = signal(false);
   protected readonly detailError = signal(false);
-  protected readonly selectedVariants = signal(new Set<string>());
   protected readonly route = computed(() => {
     const detail = this.itinerary();
     if (!detail) return [];
+    const selection = this.selectedVariants();
     const variantsByDeparture = new Map<string, EconomicStop[]>();
     for (const variant of detail.variants ?? []) {
       const variants = variantsByDeparture.get(variant.departureStopId);
@@ -51,22 +52,22 @@ export class Home {
         variantsByDeparture
           .get(stop.id)
           ?.filter(({ arrivalStopId }) => arrivalStopId === next?.id) ?? [];
-      return { stop, next, variants };
+      const selected = variants.filter(({ id }) => selection.has(id));
+      return { stop, next, variants, selected };
     });
   });
   protected readonly mappedStops = computed(() =>
-    this.route().flatMap(({ stop, variants }) => [
+    this.route().flatMap(({ stop, selected }) => [
       stop,
-      ...variants
-        .filter(({ id }) => this.selectedVariants().has(id))
-        .map((variant) => ({ ...variant, optional: true })),
+      ...selected.map((variant) => ({ ...variant, optional: true })),
     ]),
   );
   protected readonly averageEconomicStopPrice = computed(() => {
     const selected = this.mappedStops().filter((stop) => 'optional' in stop);
     if (!selected.length) return null;
-    const cents = selected.reduce((total, stop) => total + Math.round(stop.price * 100), 0);
-    return cents / selected.length / 100;
+    const paid = selected.filter(({ price }) => price > 0);
+    const cents = paid.reduce((total, stop) => total + Math.round(stop.price * 100), 0);
+    return paid.length ? cents / paid.length / 100 : 0;
   });
   protected readonly euros = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
 
@@ -127,6 +128,23 @@ export class Home {
       if (this.activeStopId() === id) this.activeStopId.set(null);
     }
     this.selectedVariants.set(selected);
+  }
+
+  protected moveVariant(selected: readonly EconomicStop[], index: number, direction: -1 | 1): void {
+    const variant = selected[index];
+    const adjacent = selected[index + direction];
+    if (!variant || !adjacent) return;
+
+    this.itinerary.update((detail) => {
+      if (!detail?.variants) return detail;
+      const from = detail.variants.indexOf(variant);
+      const to = detail.variants.indexOf(adjacent);
+      if (from < 0 || to < 0) return detail;
+
+      const variants = [...detail.variants];
+      [variants[from], variants[to]] = [variants[to], variants[from]];
+      return { ...detail, variants };
+    });
   }
 
   protected login(): void {

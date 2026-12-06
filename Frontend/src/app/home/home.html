@@ -106,23 +106,51 @@
                           <fieldset class="route-variants">
                             <legend>Esperienze opzionali verso {{ leg.next.name }}</legend>
                             @for (variant of leg.variants; track variant.id) {
-                              <label>
-                                <input
-                                  type="checkbox"
-                                  #selection
-                                  [checked]="selectedVariants().has(variant.id)"
-                                  (change)="toggleVariant(variant.id, selection.checked)"
-                                />
-                                <span>
-                                  <strong>{{ variant.name }}</strong>
-                                  <small>{{ variant.description }}</small>
-                                  <small>{{
-                                    variant.price === 0
-                                      ? 'Gratuita'
-                                      : euros.format(variant.price) + ' a persona'
-                                  }}</small>
-                                </span>
-                              </label>
+                              @let position = leg.selected.indexOf(variant);
+                              <div>
+                                <label>
+                                  <input
+                                    type="checkbox"
+                                    #selection
+                                    [checked]="position >= 0"
+                                    (change)="toggleVariant(variant.id, selection.checked)"
+                                  />
+                                  <span>
+                                    <strong>{{ variant.name }}</strong>
+                                    <small>{{ variant.description }}</small>
+                                    <small>{{
+                                      variant.price === 0
+                                        ? 'Gratuita'
+                                        : euros.format(variant.price) + ' a persona'
+                                    }}</small>
+                                  </span>
+                                </label>
+                                @if (leg.selected.length > 1 && position >= 0) {
+                                  <div class="variant-order">
+                                    <small>Posizione {{ position + 1 }}</small>
+                                    <button
+                                      type="button"
+                                      class="secondary"
+                                      [disabled]="position === 0"
+                                      [attr.aria-label]="'Sposta su ' + variant.name"
+                                      title="Sposta su"
+                                      (click)="moveVariant(leg.selected, position, -1)"
+                                    >
+                                      ↑
+                                    </button>
+                                    <button
+                                      type="button"
+                                      class="secondary"
+                                      [disabled]="position === leg.selected.length - 1"
+                                      [attr.aria-label]="'Sposta giù ' + variant.name"
+                                      title="Sposta giù"
+                                      (click)="moveVariant(leg.selected, position, 1)"
+                                    >
+                                      ↓
+                                    </button>
+                                  </div>
+                                }
+                              </div>
                             }
                           </fieldset>
                         }

@@ -146,19 +146,22 @@ describe('App', () => {
     expect(map.activeStopId()).toBe('2');
   });
 
-  it('averages only the optional stops selected by the tourist, including free stops', async () => {
+  it('follows the initial catalog order and averages only the selected paid stops', async () => {
     const harness = await RouterTestingHarness.create('/home');
     const http = TestBed.inject(HttpTestingController);
     http.expectOne('/api/itineraries/public').flush([collaboration]);
-    const free = { ...experience, id: 'free', price: 0 };
-    http
-      .expectOne('/api/itineraries/public/trip')
-      .flush({ ...collaboration, acceptsEconomicStops: false, variants: [experience, free] });
+    const free = { ...experience, id: 'free', name: 'Ingresso libero', price: 0 };
+    const museum = { ...experience, id: 'museum', name: 'Visita al museo', price: 7.5 };
+    http.expectOne('/api/itineraries/public/trip').flush({
+      ...collaboration,
+      acceptsEconomicStops: false,
+      variants: [museum, free, experience],
+    });
     harness.detectChanges();
     const map = harness.routeDebugElement!.query(By.directive(RouteMap))
       .componentInstance as RouteMap;
     const page = harness.routeNativeElement!;
-    const [paidChoice, freeChoice] =
+    const [museumChoice, freeChoice, paidChoice] =
       page.querySelectorAll<HTMLInputElement>('.route-variants input');
     expect(page.textContent).toContain(
       'Seleziona un’esperienza opzionale per calcolare il prezzo medio.',
@@ -170,14 +173,93 @@ describe('App', () => {
     expect(page.querySelector('[role="status"] strong')?.textContent).toContain('12,50');
     freeChoice.click();
     harness.detectChanges();
-    expect(page.querySelector('[role="status"] strong')?.textContent).toContain('6,25');
+    expect(map.stops().map(({ id }) => id)).toEqual(['a', free.id, experience.id, 'b']);
+    expect(page.querySelector('[role="status"] strong')?.textContent).toContain('12,50');
+    museumChoice.click();
+    harness.detectChanges();
+    expect(map.stops().map(({ id }) => id)).toEqual(['a', museum.id, free.id, experience.id, 'b']);
+    expect(page.querySelector('[role="status"] strong')?.textContent).toContain('10,00');
     paidChoice.click();
+    museumChoice.click();
     harness.detectChanges();
     expect(page.querySelector('[role="status"] strong')?.textContent).toContain('0,00');
     freeChoice.click();
     harness.detectChanges();
     expect(map.stops().map(({ id }) => id)).toEqual(['a', 'b']);
     expect(page.querySelector('[role="status"] strong')).toBeNull();
+  });
+
+  it('lets a tourist reorder selected variants only within their segment', async () => {
+    const harness = await RouterTestingHarness.create('/home');
+    const http = TestBed.inject(HttpTestingController);
+    const unselected = { ...experience, id: 'unselected', name: 'Mostra' };
+    const museum = { ...experience, id: 'museum', name: 'Visita guidata', price: 7.5 };
+    const walk = {
+      ...experience,
+      id: 'walk',
+      name: 'Passeggiata',
+      departureStopId: 'b',
+      arrivalStopId: 'c',
+      price: 0,
+    };
+    http.expectOne('/api/itineraries/public').flush([collaboration]);
+    http.expectOne('/api/itineraries/public/trip').flush({
+      ...collaboration,
+      stops: [...routeStops, { id: 'c', name: 'Belvedere' }],
+      variants: [experience, unselected, museum, walk],
+    });
+    harness.detectChanges();
+
+    const page = harness.routeNativeElement!;
+    const map = harness.routeDebugElement!.query(By.directive(RouteMap))
+      .componentInstance as RouteMap;
+    const [segment, otherSegment] = page.querySelectorAll('.route-variants');
+    const [paidChoice, , museumChoice] = segment.querySelectorAll<HTMLInputElement>('input');
+    paidChoice.click();
+    otherSegment.querySelector<HTMLInputElement>('input')!.click();
+    harness.detectChanges();
+    expect(page.querySelector('.variant-order')).toBeNull();
+
+    museumChoice.click();
+    harness.detectChanges();
+    expect(map.stops().map(({ id }) => id)).toEqual([
+      'a',
+      experience.id,
+      museum.id,
+      'b',
+      walk.id,
+      'c',
+    ]);
+    expect(
+      segment.querySelector<HTMLButtonElement>('[aria-label="Sposta su Degustazione"]')?.disabled,
+    ).toBe(true);
+    expect(otherSegment.querySelector('.variant-order')).toBeNull();
+
+    segment.querySelector<HTMLButtonElement>('[aria-label="Sposta su Visita guidata"]')!.click();
+    harness.detectChanges();
+    expect(map.stops().map(({ id }) => id)).toEqual([
+      'a',
+      museum.id,
+      experience.id,
+      'b',
+      walk.id,
+      'c',
+    ]);
+    expect(
+      Array.from(segment.querySelectorAll('label strong'), (name) => name.textContent),
+    ).toEqual(['Visita guidata', 'Mostra', 'Degustazione']);
+    expect(page.querySelector('[role="status"] strong')?.textContent).toContain('10,00');
+    segment.querySelector<HTMLButtonElement>('[aria-label="Sposta giù Visita guidata"]')!.click();
+    harness.detectChanges();
+    expect(map.stops().map(({ id }) => id)).toEqual([
+      'a',
+      experience.id,
+      museum.id,
+      'b',
+      walk.id,
+      'c',
+    ]);
+    http.expectNone(() => true);
   });
 
   it('routes an economic operator to the proposal form and submits the chosen segment', async () => {
@@ -294,6 +376,7 @@ describe('App', () => {
     harness.detectChanges();
 
     const review = harness.routeNativeElement!.querySelector('app-proposal-review')!;
+    expect(review.querySelector('[aria-label^="Sposta"]')).toBeNull();
     const button = review.querySelector<HTMLButtonElement>(
       '[aria-label="Rimuovi tappa economica Degustazione"]',
     )!;
