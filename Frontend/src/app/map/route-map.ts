@@ -27,6 +27,7 @@ import type { LatLngTuple, Map as LeafletMap, Marker } from 'leaflet';
 import type { FixedStop, Segment } from '../api/itineraries-api';
 
 const italy: LatLngTuple = [42.6, 12.45];
+const routeMinZoom = 3;
 type MapStop = Pick<FixedStop, 'id' | 'name' | 'latitude' | 'longitude'> & { optional?: boolean };
 export type MapCoordinates = Pick<MapStop, 'latitude' | 'longitude'>;
 
@@ -81,7 +82,7 @@ export class RouteMap {
       const instance = map(element, {
         zoomControl: false,
         scrollWheelZoom: false,
-        minZoom: 3,
+        minZoom: routeMinZoom,
       }).setView(italy, 6);
       instance.attributionControl.setPrefix(false);
       control
@@ -129,6 +130,7 @@ export class RouteMap {
       const segment = this.focusedSegment();
       const segmentPoints = this.segmentPoints();
       if (!instance) return;
+      instance.setMinZoom(segmentPoints ? 0 : routeMinZoom);
       this.route.clearLayers();
       this.markers.clear();
 

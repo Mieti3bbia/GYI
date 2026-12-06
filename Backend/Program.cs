@@ -1,6 +1,5 @@
 using FYI.Application;
 using FYI.Managers.Database;
-using GYI.src.factories;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Npgsql;
 
@@ -47,12 +46,9 @@ catch (FormatException exception)
 builder.Services.AddSingleton<NpgsqlDataSource>(
     _ => NpgsqlDataSource.Create(connectionString));
 builder.Services.AddSingleton<DatabaseInitializer>();
-builder.Services.AddSingleton<IDBService, PostgresDBService>();
+builder.Services.AddSingleton<PostgresDBService>();
 builder.Services.AddSingleton<EconomicStopsService>();
-builder.Services.AddSingleton<DBManager>();
-builder.Services.AddSingleton<ItineraryFactory>();
 builder.Services.AddSingleton<SecurityManager>();
-builder.Services.AddSingleton<Coordinator>();
 
 await using var app = builder.Build();
 

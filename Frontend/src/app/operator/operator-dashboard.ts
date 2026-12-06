@@ -4,8 +4,12 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { catchError, finalize, forkJoin, of, Subject, switchMap } from 'rxjs';
-import { EconomicStopProposal, EconomicStopsApi, proposalStatus } from '../api/economic-stops-api';
-import { ItinerariesApi, ItineraryDetail } from '../api/itineraries-api';
+import {
+  EconomicStopProposal,
+  ItinerariesApi,
+  ItineraryDetail,
+  proposalStatus,
+} from '../api/itineraries-api';
 import { DemoSession } from '../auth/demo-session';
 import { RouteMap, type MapCoordinates } from '../map/route-map';
 
@@ -24,8 +28,7 @@ function amount(control: AbstractControl<number | null>) {
   styleUrl: './operator-dashboard.css',
 })
 export class OperatorDashboard {
-  private readonly api = inject(EconomicStopsApi);
-  private readonly itineraryApi = inject(ItinerariesApi);
+  private readonly api = inject(ItinerariesApi);
   private readonly destroyRef = inject(DestroyRef);
   private readonly router = inject(Router);
   private readonly session = inject(DemoSession);
@@ -51,7 +54,13 @@ export class OperatorDashboard {
       Validators.max(9999999.99),
     ]),
   });
-  private readonly formValue = toSignal(this.form.valueChanges, { initialValue: this.form.value });
+  private readonly formPosition = toSignal(this.form.valueChanges, {
+    initialValue: this.form.value,
+    equal: (previous, current) =>
+      previous.name === current.name &&
+      previous.latitude === current.latitude &&
+      previous.longitude === current.longitude,
+  });
   protected readonly itineraries = signal<{ id: string; title: string }[]>([]);
   protected readonly proposals = signal<EconomicStopProposal[]>([]);
   protected readonly itineraryId = signal('');
@@ -71,7 +80,7 @@ export class OperatorDashboard {
     this.segments().find(({ order }) => String(order) === this.segmentOrder()),
   );
   protected readonly proposedStop = computed(() => {
-    const { name, latitude, longitude } = this.formValue();
+    const { name, latitude, longitude } = this.formPosition();
     const controls = this.form.controls;
     if (
       !this.selectedSegment() ||
@@ -98,7 +107,7 @@ export class OperatorDashboard {
     this.detailRequests
       .pipe(
         switchMap((id) =>
-          id ? this.itineraryApi.publicDetail(id).pipe(catchError(() => of(null))) : of(null),
+          id ? this.api.publicDetail(id).pipe(catchError(() => of(null))) : of(null),
         ),
         takeUntilDestroyed(this.destroyRef),
       )
@@ -115,7 +124,7 @@ export class OperatorDashboard {
     if (this.loading()) return;
     this.loading.set(true);
     this.loadError.set(false);
-    forkJoin({ itineraries: this.api.openItineraries(), proposals: this.api.mine() })
+    forkJoin({ itineraries: this.api.openItineraries(), proposals: this.api.operatorProposals() })
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => this.loading.set(false)),
@@ -163,7 +172,7 @@ export class OperatorDashboard {
     this.saved.set(false);
     this.saveError.set(null);
     this.api
-      .submit({
+      .submitProposal({
         itineraryId: this.itineraryId(),
         departureStopId: segment.departureStopId,
         arrivalStopId: segment.arrivalStopId,

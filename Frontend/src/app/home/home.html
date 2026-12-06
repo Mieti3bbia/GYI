@@ -103,12 +103,28 @@
                           </span>
                         </button>
                         @if (leg.variants.length) {
-                          <app-route-variants
-                            [arrivalName]="leg.next.name"
-                            [variants]="leg.variants"
-                            [selected]="selectedVariants()"
-                            (toggled)="toggleVariant($event.id, $event.checked)"
-                          />
+                          <fieldset class="route-variants">
+                            <legend>Esperienze opzionali verso {{ leg.next.name }}</legend>
+                            @for (variant of leg.variants; track variant.id) {
+                              <label>
+                                <input
+                                  type="checkbox"
+                                  #selection
+                                  [checked]="selectedVariants().has(variant.id)"
+                                  (change)="toggleVariant(variant.id, selection.checked)"
+                                />
+                                <span>
+                                  <strong>{{ variant.name }}</strong>
+                                  <small>{{ variant.description }}</small>
+                                  <small>{{
+                                    variant.price === 0
+                                      ? 'Gratuita'
+                                      : euros.format(variant.price) + ' a persona'
+                                  }}</small>
+                                </span>
+                              </label>
+                            }
+                          </fieldset>
                         }
                       </li>
                     }

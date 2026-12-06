@@ -76,7 +76,7 @@
               />
               @if (selectedSegment(); as segment) {
                 <div class="placement-feedback">
-                  <div class="map-legend" aria-label="Legenda della mappa">
+                  <div class="map-legend" role="group" aria-label="Legenda della mappa">
                     <span>Segmento scelto</span>
                     @if (proposedStop()) {
                       <span class="legend-proposal">Passaggio dalla tappa</span>

@@ -15,7 +15,7 @@ public class Itinerary : IDataModel
         Stops = stops.ToList();
     }
 
-    internal FYI.DataModels.Entities.Itinerary Metadata { get; }
+    private FYI.DataModels.Entities.Itinerary Metadata { get; }
 
     /// <summary>The itinerary's unique identifier.</summary>
     public Guid Id { get => Metadata.Id; set => Metadata.Id = value; }

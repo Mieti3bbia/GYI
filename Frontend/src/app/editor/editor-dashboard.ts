@@ -23,7 +23,6 @@ import {
 import {
   CatalogStop,
   DraftInput,
-  FixedStop,
   ItinerariesApi,
   ItineraryDetail,
   ItinerarySummary,
@@ -118,7 +117,7 @@ export class EditorDashboard {
   protected readonly stopFormOpen = signal(false);
   protected readonly saved = signal(false);
   protected readonly logoutError = signal(false);
-  protected readonly catalogStopPreview = signal<FixedStop[]>([]);
+  protected readonly catalogStopPreview = signal<(StopPosition & { id: string })[]>([]);
   protected readonly catalogStopSaved = signal<CatalogStop | null>(null);
   protected readonly catalogStopError = signal<string | null>(null);
   protected readonly participationOpen = new FormControl(false, { nonNullable: true });
@@ -206,32 +205,25 @@ export class EditorDashboard {
     if (!itinerary || !dialog.open || this.saving()) return;
 
     this.deleteError.set(null);
-    this.saving.set(true);
-    this.api
-      .deleteItinerary(itinerary.id)
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.saving.set(false)),
-      )
-      .subscribe({
-        next: () => {
-          dialog.close();
-          this.itineraries.update((items) => items.filter(({ id }) => id !== itinerary.id));
-          this.deletedTitle.set(itinerary.title);
-          if (this.detailId() === itinerary.id) {
-            void this.router.navigate(this.dashboardLink).then(() => heading.focus());
-          } else {
-            heading.focus();
-          }
-        },
-        error: (response: HttpErrorResponse) => {
-          this.deleteError.set(
-            response.status === 404
-              ? 'L’itinerario non è più disponibile.'
-              : (response.error?.detail ?? 'Impossibile eliminare l’itinerario. Riprova.'),
-          );
-        },
-      });
+    this.performWrite(this.api.deleteItinerary(itinerary.id), {
+      next: () => {
+        dialog.close();
+        this.itineraries.update((items) => items.filter(({ id }) => id !== itinerary.id));
+        this.deletedTitle.set(itinerary.title);
+        if (this.detailId() === itinerary.id) {
+          void this.router.navigate(this.dashboardLink).then(() => heading.focus());
+        } else {
+          heading.focus();
+        }
+      },
+      error: (response) => {
+        this.deleteError.set(
+          response.status === 404
+            ? 'L’itinerario non è più disponibile.'
+            : (response.error?.detail ?? 'Impossibile eliminare l’itinerario. Riprova.'),
+        );
+      },
+    });
   }
 
   protected newDraft(): void {
@@ -285,51 +277,24 @@ export class EditorDashboard {
           : this.api.update(id, { ...fields, stops, participation })
         ).pipe(map(() => null))
       : this.api.create({ ...fields, stops, participation });
-    this.saving.set(true);
-    request
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.saving.set(false)),
-      )
-      .subscribe({
-        next: (draft) => {
-          if (draft) {
-            void this.router.navigate(['/editor', draft.id]);
-          } else if (id === this.detailId()) {
-            if (this.editingRoute) {
-              void this.router.navigate(['/editor', id], { replaceUrl: true });
-            } else {
-              this.editing.set(false);
-              this.saved.set(true);
-              this.reloadDetail.next();
-            }
+    this.performWrite(request, {
+      next: (draft) => {
+        if (draft) {
+          void this.router.navigate(['/editor', draft.id]);
+        } else if (id === this.detailId()) {
+          if (this.editingRoute) {
+            void this.router.navigate(['/editor', id], { replaceUrl: true });
+          } else {
+            this.editing.set(false);
+            this.saved.set(true);
+            this.reloadDetail.next();
           }
-        },
-        error: (response: HttpErrorResponse) => {
-          if (id !== this.detailId()) return;
-          const errors = response.error?.errors;
-          const stopKey = Object.keys(errors ?? {}).find((key) => /^(stopIds|stops)/i.test(key));
-          const stopMessage = stopKey ? errors[stopKey]?.[0] : null;
-          if (typeof stopMessage === 'string') this.stopError.set(stopMessage);
-          let hasFieldError = typeof stopMessage === 'string';
-          const participationKey = Object.keys(errors ?? {}).find((key) =>
-            /^participation\./i.test(key),
-          );
-          if (participationKey && typeof errors[participationKey]?.[0] === 'string') {
-            this.participationError.set(errors[participationKey][0]);
-            hasFieldError = true;
-          }
-          for (const { key } of this.fields) {
-            const message = errors?.[key]?.[0];
-            if (typeof message === 'string') {
-              this.form.controls[key].setErrors({ server: message });
-              hasFieldError = true;
-            }
-          }
-          if (!hasFieldError)
-            this.saveError.set(response.error?.detail ?? this.writeError(response));
-        },
-      });
+        }
+      },
+      error: (response) => {
+        if (id === this.detailId()) this.showSaveErrors(response);
+      },
+    });
   }
 
   protected changeStops(stops: EditorStop[]): void {
@@ -382,102 +347,101 @@ export class EditorDashboard {
 
   protected previewCatalogStop(details: StopPosition | null): void {
     this.catalogStopPreview.set(
-      details
-        ? [
-            {
-              ...details,
-              id: 'preview',
-              name: details.name || 'Nuova tappa',
-              cap: null,
-              price: 0,
-              municipality: null,
-              province: null,
-              sourceUrl: null,
-            },
-          ]
-        : [],
+      details ? [{ ...details, id: 'preview', name: details.name || 'Nuova tappa' }] : [],
     );
   }
 
   protected saveCatalogStop(details: StopDetails): void {
     if (this.saving()) return;
     this.catalogStopError.set(null);
-    this.saving.set(true);
-    this.api
-      .createStop(details)
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.saving.set(false)),
-      )
-      .subscribe({
-        next: (stop) => {
-          this.catalogStopSaved.set(stop);
-          this.catalogStopPreview.set([stop]);
-        },
-        error: (response: HttpErrorResponse) => {
-          const errors = response.error?.errors as Record<string, string[]> | undefined;
-          this.catalogStopError.set(
-            response.error?.detail ??
-              Object.values(errors ?? {})[0]?.[0] ??
-              (response.status === 401
-                ? 'Accedi come editor per salvare la tappa.'
-                : 'Impossibile salvare la tappa.'),
-          );
-        },
-      });
+    this.performWrite(this.api.createStop(details), {
+      next: (stop) => {
+        this.catalogStopSaved.set(stop);
+        this.catalogStopPreview.set([stop]);
+      },
+      error: (response) => {
+        const errors = response.error?.errors as Record<string, string[]> | undefined;
+        this.catalogStopError.set(
+          response.error?.detail ??
+            Object.values(errors ?? {})[0]?.[0] ??
+            (response.status === 401
+              ? 'Accedi come editor per salvare la tappa.'
+              : 'Impossibile salvare la tappa.'),
+        );
+      },
+    });
   }
 
   protected confirmItinerary(itinerary: ItineraryDetail): void {
     if (this.saving() || this.editing() || itinerary.status !== 'pending') return;
     this.confirmError.set(null);
     this.saved.set(false);
-    this.saving.set(true);
-
-    this.api
-      .confirm(itinerary.id)
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.saving.set(false)),
-      )
-      .subscribe({
-        next: () => {
-          if (this.detailId() === itinerary.id) this.reloadDetail.next();
-        },
-        error: (response: HttpErrorResponse) => {
-          if (this.detailId() === itinerary.id)
-            this.confirmError.set(
-              response.error?.detail ?? 'Impossibile confermare l’itinerario. Riprova.',
-            );
-        },
-      });
+    this.performWrite(this.api.confirm(itinerary.id), {
+      next: () => {
+        if (this.detailId() === itinerary.id) this.reloadDetail.next();
+      },
+      error: (response) => {
+        if (this.detailId() === itinerary.id)
+          this.confirmError.set(
+            response.error?.detail ?? 'Impossibile confermare l’itinerario. Riprova.',
+          );
+      },
+    });
   }
 
   protected saveParticipation(itinerary: ItineraryDetail): void {
     if (this.saving()) return;
     const acceptsEconomicStops = this.participationOpen.value;
     this.participationError.set(null);
+    this.performWrite(this.api.updateParticipation(itinerary.id, { acceptsEconomicStops }), {
+      next: () => {
+        if (this.detailId() !== itinerary.id) return;
+        this.saved.set(true);
+        this.detail.update((current) => (current ? { ...current, acceptsEconomicStops } : current));
+      },
+      error: (response) => {
+        if (this.detailId() !== itinerary.id) return;
+        this.participationError.set(
+          response.error?.detail ?? 'Impossibile aggiornare la partecipazione.',
+        );
+      },
+    });
+  }
+
+  private performWrite<T>(
+    request: Observable<T>,
+    observer: { next: (result: T) => void; error: (response: HttpErrorResponse) => void },
+  ): void {
     this.saving.set(true);
-    this.api
-      .updateParticipation(itinerary.id, { acceptsEconomicStops })
+    request
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => this.saving.set(false)),
       )
-      .subscribe({
-        next: () => {
-          if (this.detailId() !== itinerary.id) return;
-          this.saved.set(true);
-          this.detail.update((current) =>
-            current ? { ...current, acceptsEconomicStops } : current,
-          );
-        },
-        error: (response: HttpErrorResponse) => {
-          if (this.detailId() !== itinerary.id) return;
-          this.participationError.set(
-            response.error?.detail ?? 'Impossibile aggiornare la partecipazione.',
-          );
-        },
-      });
+      .subscribe(observer);
+  }
+
+  private showSaveErrors(response: HttpErrorResponse): void {
+    const errors = response.error?.errors;
+    const keys = Object.keys(errors ?? {});
+    const stopKey = keys.find((key) => /^(stopIds|stops)/i.test(key));
+    const stopMessage = stopKey ? errors[stopKey]?.[0] : null;
+    if (typeof stopMessage === 'string') this.stopError.set(stopMessage);
+    let hasFieldError = typeof stopMessage === 'string';
+    const participationKey = keys.find((key) => /^participation\./i.test(key));
+    const participationMessage = participationKey ? errors[participationKey]?.[0] : null;
+    if (typeof participationMessage === 'string') {
+      this.participationError.set(participationMessage);
+      hasFieldError = true;
+    }
+    for (const { key } of this.fields) {
+      const message = errors?.[key]?.[0];
+      if (typeof message === 'string') {
+        this.form.controls[key].setErrors({ server: message });
+        hasFieldError = true;
+      }
+    }
+    if (!hasFieldError) this.saveError.set(response.error?.detail ?? this.writeError(response));
   }
 
   private writeError(response: HttpErrorResponse): string {

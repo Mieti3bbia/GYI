@@ -1,5 +1,4 @@
 using GYI.src.dataModels;
-using GYI.src.factories;
 using GYI.src.enumerations;
 
 namespace tests.dataModelsTests

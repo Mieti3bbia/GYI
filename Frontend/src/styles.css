@@ -128,9 +128,37 @@ dd {
   padding: 1rem;
 }
 
+.stop-picker legend,
+.route-variants legend {
+  font-weight: 650;
+}
+
 .stop-picker legend {
   padding-inline: 0.35rem;
-  font-weight: 650;
+}
+
+.route-variants {
+  gap: 0.45rem;
+  margin: 0.4rem 0 0.65rem 1rem;
+  border-inline-start: 2px solid #d5dfd1;
+  padding-inline-start: 0.75rem;
+  font-size: 0.87rem;
+}
+
+.route-variants label {
+  display: flex;
+  align-items: start;
+  gap: 0.45rem;
+}
+
+.route-variants input {
+  width: auto;
+  accent-color: #215a44;
+}
+
+.route-variants small {
+  display: block;
+  font-weight: 400;
 }
 
 .ordered-stops {

@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize, type Observable } from 'rxjs';
-import { EconomicStopProposal, EconomicStopsApi, proposalStatus } from '../api/economic-stops-api';
+import { EconomicStopProposal, ItinerariesApi, proposalStatus } from '../api/itineraries-api';
 
 @Component({
   selector: 'app-proposal-review',
@@ -23,7 +23,7 @@ export class ProposalReview {
   readonly busy = input(false);
   readonly initialProposals = input.required<readonly EconomicStopProposal[]>();
 
-  private readonly api = inject(EconomicStopsApi);
+  private readonly api = inject(ItinerariesApi);
   private readonly destroyRef = inject(DestroyRef);
   private readonly proposals = linkedSignal(() => this.initialProposals());
   protected readonly groups = computed(() => {
@@ -52,7 +52,7 @@ export class ProposalReview {
     this.error.set(null);
     this.working.set(true);
     this.api
-      .reviewList(this.itineraryId())
+      .itineraryProposals(this.itineraryId())
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => this.working.set(false)),
@@ -69,7 +69,7 @@ export class ProposalReview {
     this.saveStatus(
       proposal.stop.id,
       approve ? 'approved' : 'rejected',
-      this.api.review(this.itineraryId(), proposal.stop.id, approve),
+      this.api.reviewProposal(this.itineraryId(), proposal.stop.id, approve),
       'Impossibile registrare la decisione.',
     );
   }
@@ -93,7 +93,7 @@ export class ProposalReview {
     this.saveStatus(
       proposal.stop.id,
       'removed',
-      this.api.remove(this.itineraryId(), proposal.stop.id),
+      this.api.removeProposal(this.itineraryId(), proposal.stop.id),
       'Impossibile rimuovere la tappa economica.',
       () => {
         this.removalNotice.set(`«${proposal.stop.name}» rimossa dalle varianti.`);

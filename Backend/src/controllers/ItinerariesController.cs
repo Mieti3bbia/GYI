@@ -15,7 +15,8 @@ namespace FYI.Controllers;
 [ApiController]
 [Authorize(Roles = SecurityManager.EditorRole)]
 [Route("api/itineraries")]
-public sealed class ItinerariesController(Coordinator coordinator, EconomicStopsService proposals, SecurityManager security) : ControllerBase
+public sealed class ItinerariesController(PostgresDBService database, EconomicStopsService proposals,
+    SecurityManager security) : ControllerBase
 {
     /// <summary>
     /// Creates a pending draft itinerary for the acting editor.
@@ -28,39 +29,27 @@ public sealed class ItinerariesController(Coordinator coordinator, EconomicStops
         ValidateItinerary(input.Title, input.Theme, input.Description, input.GeographicArea);
         if (input.Stops is not null && input.StopIds is not null)
             ModelState.AddModelError("stops", "Invia una sola selezione di tappe.");
-        var stops = input.Stops ?? (input.StopIds ?? []).Select(id => new DraftStopChange(id, null)).ToArray();
+        var stops = input.Stops ?? CatalogSelection(input.StopIds ?? []);
         ValidateSelection(stops);
         if (!ModelState.IsValid)
         {
             return ValidationProblem(ModelState);
         }
 
-        try
-        {
-            var itinerary = await coordinator.CreateItineraryAsync(
-                ToChanges(input.Title, input.Theme, input.Description, input.GeographicArea, stops, input.Participation), ct);
-            if (itinerary is null)
-            {
-                return TitleConflict();
-            }
-            return CreatedAtAction(nameof(Detail), new { id = itinerary.Id },
-                new ItinerarySummary(itinerary.Id, itinerary.Title, itinerary.Status));
-        }
-        catch (StopSelectionException exception)
-        {
-            return InvalidStops(exception.Message);
-        }
+        var fields = new ItineraryFields(input.Title!, input.Theme!, input.Description!, input.GeographicArea!);
+        var (result, id) = await database.CreateItineraryAsync(security.AuthorizeEditor(), fields,
+            stops.Select(stop => stop!).ToArray(), input.Participation?.AcceptsEconomicStops ?? false, ct);
+        return result == ItineraryWriteResult.Saved
+            ? CreatedAtAction(nameof(Detail), new { id }, new ItinerarySummary(id, fields.Title, ItineraryStatus.Pending))
+            : WriteResponse(result);
     }
 
     /// <summary>
     /// Returns the acting editor's pending and confirmed itineraries.
     /// </summary>
     [HttpGet("mine")]
-    public async Task<ActionResult<IReadOnlyList<ItinerarySummary>>> Mine(CancellationToken ct)
-    {
-        var itineraries = await coordinator.GetItinerariesAsync(ct);
-        return Ok(itineraries.Select(item => new ItinerarySummary(item.Id, item.Title, item.Status)));
-    }
+    public Task<ActionResult<IReadOnlyList<ItinerarySummary>>> Mine(CancellationToken ct) =>
+        ListItineraries(security.AuthorizeEditor(), ct);
 
     /// <summary>
     /// Returns one itinerary visible to the acting editor.
@@ -70,9 +59,10 @@ public sealed class ItinerariesController(Coordinator coordinator, EconomicStops
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<ItineraryDetail>> Detail(Guid id, CancellationToken ct)
     {
-        var itinerary = await coordinator.RetrieveItineraryAsync(id, ct);
+        var editor = security.AuthorizeEditor();
+        var itinerary = await database.GetItineraryAsync(editor, id, ct);
         if (itinerary is null) return NotFound();
-        var editorProposals = await proposals.GetForEditorAsync(security.AuthorizeEditor(), id, ct);
+        var editorProposals = await proposals.GetForEditorAsync(editor, id, ct);
         return editorProposals is null ? NotFound() : ItineraryResponse(itinerary, editorProposals: editorProposals);
     }
 
@@ -81,7 +71,7 @@ public sealed class ItinerariesController(Coordinator coordinator, EconomicStops
     /// </summary>
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct) =>
-        await coordinator.DeleteItineraryAsync(id, ct) switch
+        await database.DeleteItineraryAsync(security.AuthorizeEditor(), id, ct) switch
         {
             ItineraryWriteResult.Saved => NoContent(),
             ItineraryWriteResult.HasDependencies => Problem(statusCode: StatusCodes.Status409Conflict,
@@ -94,11 +84,7 @@ public sealed class ItinerariesController(Coordinator coordinator, EconomicStops
     /// </summary>
     [AllowAnonymous]
     [HttpGet("public")]
-    public async Task<ActionResult<IReadOnlyList<ItinerarySummary>>> Public(CancellationToken ct)
-    {
-        var itineraries = await coordinator.GetPublicItinerariesAsync(ct);
-        return Ok(itineraries.Select(item => new ItinerarySummary(item.Id, item.Title, item.Status)));
-    }
+    public Task<ActionResult<IReadOnlyList<ItinerarySummary>>> Public(CancellationToken ct) => ListItineraries(null, ct);
 
     /// <summary>
     /// Returns one confirmed itinerary for anonymous access.
@@ -109,7 +95,7 @@ public sealed class ItinerariesController(Coordinator coordinator, EconomicStops
     [HttpGet("public/{id:guid}")]
     public async Task<ActionResult<ItineraryDetail>> PublicDetail(Guid id, CancellationToken ct)
     {
-        var itinerary = await coordinator.RetrievePublicItineraryAsync(id, ct);
+        var itinerary = await database.GetItineraryAsync(null, id, ct);
         if (itinerary is null) return NotFound();
         return ItineraryResponse(itinerary, await proposals.GetPublicVariantsAsync(id, ct));
     }
@@ -128,20 +114,10 @@ public sealed class ItinerariesController(Coordinator coordinator, EconomicStops
             return ValidationProblem(ModelState);
         }
 
-        try
-        {
-            var changes = ToChanges(input.Title, input.Theme, input.Description, input.GeographicArea, input.Stops, input.Participation);
-            return await coordinator.UpdateItineraryAsync(id, changes, ct) switch
-            {
-                ItineraryWriteResult.Saved => NoContent(),
-                ItineraryWriteResult.TitleConflict => TitleConflict(),
-                _ => NotFound()
-            };
-        }
-        catch (StopSelectionException exception)
-        {
-            return InvalidStops(exception.Message);
-        }
+        var draftFields = new ItineraryFields(input.Title!, input.Theme!, input.Description!, input.GeographicArea!);
+        var result = await database.UpdateDraftAsync(security.AuthorizeEditor(), id,
+            input.Stops.Select(stop => stop!).ToArray(), draftFields, input.Participation?.AcceptsEconomicStops, ct);
+        return WriteResponse(result);
     }
 
     /// <summary>
@@ -155,24 +131,9 @@ public sealed class ItinerariesController(Coordinator coordinator, EconomicStops
             ValidateItinerary(fields.Title, fields.Theme, fields.Description, fields.GeographicArea);
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
-        try
-        {
-            var stops = input.Stops.Select(stop => stop!).ToArray();
-            return await coordinator.ProposeRevisionAsync(id, stops, input.Fields, input.Participation?.AcceptsEconomicStops, ct) switch
-            {
-                ItineraryWriteResult.Saved => NoContent(),
-                ItineraryWriteResult.TitleConflict => TitleConflict(),
-                ItineraryWriteResult.NotPublished => Problem(statusCode: StatusCodes.Status409Conflict,
-                    detail: "L’itinerario non è più pubblicato. Aggiorna l’elenco degli itinerari."),
-                ItineraryWriteResult.InvalidRevision => InvalidStops(
-                    "Modifica i dati dell’itinerario o l’elenco delle tappe."),
-                _ => NotFound()
-            };
-        }
-        catch (StopSelectionException exception)
-        {
-            return InvalidStops(exception.Message);
-        }
+        var result = await database.ProposeRevisionAsync(security.AuthorizeEditor(), id,
+            input.Stops.Select(stop => stop!).ToArray(), input.Fields, input.Participation?.AcceptsEconomicStops, ct);
+        return WriteResponse(result);
     }
 
     /// <summary>
@@ -183,7 +144,7 @@ public sealed class ItinerariesController(Coordinator coordinator, EconomicStops
     /// or 404 when it is missing or not owned.</returns>
     [HttpPut("{id:guid}/confirm")]
     public async Task<IActionResult> Confirm(Guid id, CancellationToken ct) =>
-        await coordinator.ConfirmItineraryAsync(id, ct) switch
+        await database.ConfirmItineraryAsync(security.AuthorizeEditor(), id, ct) switch
         {
             ItineraryWriteResult.Saved => NoContent(),
             ItineraryWriteResult.IncompleteItinerary or ItineraryWriteResult.UnavailableStops =>
@@ -200,7 +161,7 @@ public sealed class ItinerariesController(Coordinator coordinator, EconomicStops
     /// <returns>204 on success, or 404 when the itinerary is missing or not owned.</returns>
     [HttpPut("{id:guid}/participation")]
     public async Task<IActionResult> UpdateParticipation(Guid id, ParticipationInput input, CancellationToken ct) =>
-        await coordinator.UpdateParticipationAsync(id, input.AcceptsEconomicStops!.Value, ct)
+        await database.UpdateParticipationAsync(security.AuthorizeEditor(), id, input.AcceptsEconomicStops!.Value, ct)
             ? NoContent() : NotFound();
 
     /// <summary>
@@ -215,15 +176,29 @@ public sealed class ItinerariesController(Coordinator coordinator, EconomicStops
         ValidateMinimumStops(input.StopIds.Length);
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
-        try
-        {
-            return await coordinator.UpdateItineraryStopsAsync(id, input.StopIds, ct) ? NoContent() : NotFound();
-        }
-        catch (StopSelectionException exception)
-        {
-            return InvalidStops(exception.Message);
-        }
+        var result = await database.UpdateDraftAsync(security.AuthorizeEditor(), id,
+            CatalogSelection(input.StopIds), fields: null, acceptsEconomicStops: null, ct);
+        return result == ItineraryWriteResult.TitleConflict ? NotFound() : WriteResponse(result);
     }
+
+    private async Task<ActionResult<IReadOnlyList<ItinerarySummary>>> ListItineraries(Guid? editor, CancellationToken ct)
+    {
+        var itineraries = await database.GetItinerariesAsync(editor, ct);
+        return Ok(itineraries.Select(item => new ItinerarySummary(item.Id, item.Title, item.Status)));
+    }
+
+    private ActionResult WriteResponse(ItineraryWriteResult result) => result switch
+    {
+        ItineraryWriteResult.Saved => NoContent(),
+        ItineraryWriteResult.TitleConflict => TitleConflict(),
+        ItineraryWriteResult.UnavailableStops => InvalidStops("Una o più tappe fisse non sono disponibili."),
+        ItineraryWriteResult.DuplicateStops => InvalidStops("Scegli tappe fisse distinte."),
+        ItineraryWriteResult.IncompleteItinerary => InvalidStops("Aggiungi almeno due tappe fisse distinte."),
+        ItineraryWriteResult.NotPublished => Problem(statusCode: StatusCodes.Status409Conflict,
+            detail: "L’itinerario non è più pubblicato. Aggiorna l’elenco degli itinerari."),
+        ItineraryWriteResult.InvalidRevision => InvalidStops("Modifica i dati dell’itinerario o l’elenco delle tappe."),
+        _ => NotFound()
+    };
 
     private ActionResult InvalidStops(string message)
     {
@@ -269,9 +244,8 @@ public sealed class ItinerariesController(Coordinator coordinator, EconomicStops
         if (count < 2) ModelState.AddModelError("stopIds", "Aggiungi almeno due tappe fisse distinte.");
     }
 
-    private static DraftChanges ToChanges(string? title, string? theme, string? description, string? area,
-        DraftStopChange?[] stops, ParticipationInput? participation) =>
-        new(title!, theme!, description!, area!, stops.Select(stop => stop!).ToArray(), participation?.AcceptsEconomicStops);
+    private static DraftStopChange[] CatalogSelection(Guid[] stopIds) =>
+        stopIds.Select(id => new DraftStopChange(id, null)).ToArray();
 }
 
 /// <summary>

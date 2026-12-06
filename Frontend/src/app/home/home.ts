@@ -3,13 +3,17 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { catchError, finalize, of, Subject, switchMap } from 'rxjs';
-import { ItinerariesApi, ItineraryDetail, ItinerarySummary } from '../api/itineraries-api';
+import {
+  EconomicStop,
+  ItinerariesApi,
+  ItineraryDetail,
+  ItinerarySummary,
+} from '../api/itineraries-api';
 import { DemoSession } from '../auth/demo-session';
 import { RouteMap } from '../map/route-map';
-import { RouteVariants } from './route-variants';
 
 @Component({
-  imports: [ReactiveFormsModule, RouteMap, RouteVariants],
+  imports: [ReactiveFormsModule, RouteMap],
   templateUrl: './home.html',
   styleUrl: './home.css',
 })
@@ -35,11 +39,18 @@ export class Home {
   protected readonly route = computed(() => {
     const detail = this.itinerary();
     if (!detail) return [];
+    const variantsByDeparture = new Map<string, EconomicStop[]>();
+    for (const variant of detail.variants ?? []) {
+      const variants = variantsByDeparture.get(variant.departureStopId);
+      if (variants) variants.push(variant);
+      else variantsByDeparture.set(variant.departureStopId, [variant]);
+    }
     return detail.stops.map((stop, index) => {
       const next = detail.stops[index + 1];
-      const variants = (detail.variants ?? []).filter(
-        (variant) => variant.departureStopId === stop.id && variant.arrivalStopId === next?.id,
-      );
+      const variants =
+        variantsByDeparture
+          .get(stop.id)
+          ?.filter(({ arrivalStopId }) => arrivalStopId === next?.id) ?? [];
       return { stop, next, variants };
     });
   });

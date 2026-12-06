@@ -1,7 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import type { EconomicStop, EconomicStopProposal } from './economic-stops-api';
 
 export interface DraftInput {
   title: string;
@@ -56,6 +55,35 @@ export interface Segment {
   arrivalStopId: string;
 }
 
+type EconomicStopSegment = Pick<Segment, 'departureStopId' | 'arrivalStopId'>;
+
+export interface EconomicStopInput extends StopPosition, EconomicStopSegment {
+  itineraryId: string;
+  price: number;
+}
+
+export interface EconomicStop extends StopPosition, EconomicStopSegment {
+  id: string;
+  price: number;
+}
+
+export const proposalStatus = {
+  pending: 'In attesa di approvazione',
+  approved: 'Approvata',
+  rejected: 'Rifiutata',
+  obsolete: 'Segmento rimosso',
+  removed: 'Rimossa dall’itinerario',
+};
+
+export interface EconomicStopProposal {
+  stop: EconomicStop;
+  itineraryId: string;
+  itineraryTitle: string;
+  departureName: string;
+  arrivalName: string;
+  status: keyof typeof proposalStatus;
+}
+
 export interface ItineraryDetail extends ItinerarySummary {
   theme: string | null;
   description: string;
@@ -74,6 +102,7 @@ type DraftSubmission = DraftInput & { stops: DraftStopChange[]; participation: P
 export class ItinerariesApi {
   private readonly http = inject(HttpClient);
   private readonly path = '/api/itineraries';
+  private readonly proposalsPath = '/api/economic-stops';
 
   mine(): Observable<ItinerarySummary[]> {
     return this.http.get<ItinerarySummary[]>(`${this.path}/mine`);
@@ -130,5 +159,31 @@ export class ItinerariesApi {
 
   updateParticipation(id: string, input: ParticipationInput): Observable<void> {
     return this.http.put<void>(`${this.path}/${id}/participation`, input);
+  }
+
+  openItineraries() {
+    return this.http.get<Pick<ItinerarySummary, 'id' | 'title'>[]>(`${this.proposalsPath}/open`);
+  }
+
+  operatorProposals() {
+    return this.http.get<EconomicStopProposal[]>(`${this.proposalsPath}/mine`);
+  }
+
+  submitProposal(input: EconomicStopInput) {
+    return this.http.post<{ id: string; status: 'pending' }>(this.proposalsPath, input);
+  }
+
+  itineraryProposals(itineraryId: string) {
+    return this.http.get<EconomicStopProposal[]>(`${this.proposalsPath}/itinerary/${itineraryId}`);
+  }
+
+  reviewProposal(itineraryId: string, proposalId: string, approve: boolean) {
+    return this.http.put<void>(`${this.proposalsPath}/itinerary/${itineraryId}/${proposalId}`, {
+      approve,
+    });
+  }
+
+  removeProposal(itineraryId: string, proposalId: string) {
+    return this.http.delete<void>(`${this.proposalsPath}/itinerary/${itineraryId}/${proposalId}`);
   }
 }

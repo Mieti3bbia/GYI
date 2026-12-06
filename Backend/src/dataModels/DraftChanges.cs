@@ -7,12 +7,6 @@ namespace GYI.src.dataModels;
 /// <param name="Theme">The itinerary theme.</param>
 /// <param name="Description">The itinerary description.</param>
 /// <param name="GeographicArea">The geographic area the itinerary covers.</param>
-/// <param name="Stops">The stops that make up the itinerary, in visit order.</param>
-/// <param name="AcceptsEconomicStops">The participation choice, or null to leave a draft's choice as it is.</param>
-public sealed record DraftChanges(
-    string Title, string Theme, string Description, string GeographicArea, DraftStopChange[] Stops,
-    bool? AcceptsEconomicStops = null);
-
 public sealed record ItineraryFields(string Title, string Theme, string Description, string GeographicArea);
 
 /// <summary>
