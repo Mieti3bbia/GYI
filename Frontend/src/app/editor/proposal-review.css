@@ -66,7 +66,7 @@ button {
   background: #fff0cf;
 }
 
-.proposal-status:is([data-status='removed'], [data-status='rejected']) {
+.proposal-status:is([data-status='removed'], [data-status='rejected'], [data-status='withdrawn']) {
   color: #842923;
   background: #f9e8e3;
 }
@@ -153,7 +153,7 @@ details p {
   color: #1c523a;
 }
 
-.removal-dialog {
+.proposal-dialog {
   width: min(100% - 2rem, 27rem);
   max-height: calc(100dvh - 2rem);
   padding: 1.3rem;
@@ -164,15 +164,19 @@ details p {
   background: #fffef9;
 }
 
-.removal-dialog[open] {
+.proposal-dialog[open] {
   display: grid;
   gap: 0.8rem;
 }
 
-.removal-dialog::backdrop {
+.proposal-dialog::backdrop {
   background: rgb(21 40 31 / 55%);
 }
 
-.removal-dialog .actions {
+.proposal-dialog .actions {
   justify-content: flex-end;
+}
+
+.review-message {
+  white-space: pre-wrap;
 }

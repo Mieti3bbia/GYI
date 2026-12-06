@@ -1,11 +1,25 @@
 <div class="operator-workspace">
-  <header>
-    <div class="operator-width row">
-      <a routerLink="/home" class="operator-brand">
-        <img src="gyi-mark.png" width="32" height="32" alt="" /> GYI.
-      </a>
-      <button class="secondary" type="button" [disabled]="saving()" (click)="logout()">Esci</button>
-    </div>
+  <header class="operator-bar">
+    <button
+      type="button"
+      class="secondary notification-trigger"
+      aria-haspopup="dialog"
+      aria-controls="operator-inbox"
+      [attr.aria-label]="'Notifiche' + (unreadCount() ? ' (' + unreadCount() + ' da leggere)' : '')"
+      [disabled]="saving()"
+      (click)="showInbox(inboxDialog)"
+    >
+      <span aria-hidden="true">🔔</span>
+      @if (unreadCount(); as count) {
+        <span class="notification-count" aria-hidden="true">{{ count }}</span>
+      }
+    </button>
+    <a routerLink="/home" class="operator-brand">
+      <img src="gyi-mark.png" width="32" height="32" alt="" /> GYI.
+    </a>
+    <button class="secondary" type="button" [disabled]="saving()" (click)="logout()">
+      Esci
+    </button>
   </header>
 
   <main class="operator-width">
@@ -17,25 +31,44 @@
       <p class="error" role="alert">Impossibile aggiornare itinerari e proposte.</p>
     }
     <section class="proposal-workspace" aria-labelledby="proposal-title">
-      <h2 id="proposal-title">Proponi un’esperienza</h2>
-      @if (itineraries().length) {
+      @let edited = editing();
+      <div class="row">
+        <h2 id="proposal-title" #proposalHeading tabindex="-1">
+          {{ edited ? 'Modifica esperienza' : 'Proponi un’esperienza' }}
+        </h2>
+        @if (edited) {
+          <button class="secondary" type="button" [disabled]="saving()" (click)="cancelEdit()">
+            Annulla modifica
+          </button>
+        }
+      </div>
+      @if (saved(); as notice) {
+        <p class="success" role="status">{{ notice }}</p>
+      }
+      @if (itineraries().length || edited) {
         <form [formGroup]="form" (ngSubmit)="submit()">
           <fieldset class="proposal-layout" [disabled]="saving()">
             <div class="panel segment-fields">
-              <div class="field">
-                <label for="economic-itinerary">Itinerario aperto</label>
-                <select
-                  id="economic-itinerary"
-                  #itinerariesSelect
-                  [value]="itineraryId()"
-                  (change)="selectItinerary(itinerariesSelect.value)"
-                >
-                  <option value="">Scegli un itinerario</option>
-                  @for (itinerary of itineraries(); track itinerary.id) {
-                    <option [value]="itinerary.id">{{ itinerary.title }}</option>
-                  }
-                </select>
-              </div>
+              @if (edited) {
+                <p><strong>Itinerario</strong> · {{ edited.itineraryTitle }}</p>
+                <p>La modifica verrà inviata all’editor per l’approvazione.</p>
+              } @else {
+                <div class="field">
+                  <label for="economic-itinerary">Itinerario aperto</label>
+                  <select
+                    id="economic-itinerary"
+                    #itinerariesSelect
+                    (change)="selectItinerary(itinerariesSelect.value)"
+                  >
+                    <option value="" [selected]="!itineraryId()">Scegli un itinerario</option>
+                    @for (itinerary of itineraries(); track itinerary.id) {
+                      <option [value]="itinerary.id" [selected]="itinerary.id === itineraryId()">
+                        {{ itinerary.title }}
+                      </option>
+                    }
+                  </select>
+                </div>
+              }
               @if (loadingDetail()) {
                 <p role="status">Caricamento dei segmenti…</p>
               }
@@ -47,13 +80,17 @@
                 <select
                   id="economic-segment"
                   #segmentSelect
-                  [value]="segmentOrder()"
-                  [disabled]="!segments().length"
+                  [disabled]="loadingDetail() || !segments().length"
                   (change)="segmentOrder.set(segmentSelect.value)"
                 >
-                  <option value="">Scegli un segmento</option>
+                  <option value="" [selected]="!segmentOrder()">Scegli un segmento</option>
                   @for (segment of segments(); track segment.order) {
-                    <option [value]="segment.order">{{ segment.label }}</option>
+                    <option
+                      [value]="segment.order"
+                      [selected]="segment.order.toString() === segmentOrder()"
+                    >
+                      {{ segment.label }}
+                    </option>
                   }
                 </select>
               </div>
@@ -61,8 +98,12 @@
             <section class="placement-panel" aria-labelledby="placement-title">
               <div class="placement-heading">
                 <h3 id="placement-title">Posizione della tappa</h3>
-                @if (selectedSegment()) {
+                @if (selectedSegment() && detail()) {
                   <p>Seleziona un punto sulla mappa o inserisci le coordinate della tappa.</p>
+                } @else if (edited && !loadingDetail() && !detail()) {
+                  <p>
+                    La mappa non è disponibile. Puoi aggiornare le coordinate nei dati della tappa.
+                  </p>
                 } @else {
                   <p>Scegli un itinerario e un segmento per posizionare la tappa.</p>
                 }
@@ -70,7 +111,7 @@
               <app-route-map
                 [stops]="detail()?.stops ?? []"
                 [area]="detail()?.geographicArea || 'Italia'"
-                [focusedSegment]="selectedSegment() ?? null"
+                [focusedSegment]="detail() ? (selectedSegment() ?? null) : null"
                 [proposedStop]="proposedStop()"
                 (positionSelected)="setPosition($event)"
               />
@@ -176,13 +217,15 @@
                 <p class="error" role="alert">{{ error }}</p>
               }
               <div>
-                <button type="submit" [disabled]="saving() || !selectedSegment() || form.invalid">
-                  {{ saving() ? 'Invio in corso…' : 'Invia proposta' }}
+                <button
+                  type="submit"
+                  [disabled]="
+                    saving() || loading() || loadingDetail() || !selectedSegment() || form.invalid
+                  "
+                >
+                  {{ saving() ? 'Invio in corso…' : edited ? 'Invia modifica' : 'Invia proposta' }}
                 </button>
               </div>
-              @if (saved()) {
-                <p class="success" role="status">Proposta inviata e in attesa di approvazione.</p>
-              }
             </div>
           </fieldset>
         </form>
@@ -205,17 +248,30 @@
           Aggiorna
         </button>
       </div>
+      @if (withdrawalNotice(); as notice) {
+        <p class="success" role="status">{{ notice }}</p>
+      }
       @if (!proposals().length && !loading() && !loadError()) {
         <p>Non hai ancora inviato proposte.</p>
       }
       @if (proposals().length) {
-        <ul class="proposal-list">
+        <ol class="proposal-list" aria-label="Proposte dalla più recente per ultimo aggiornamento">
           @for (proposal of proposals(); track proposal.stop.id) {
             <li>
-              <strong>{{ proposal.stop.name }}</strong>
+              <div class="row">
+                <strong>{{ proposal.stop.name }}</strong>
+                <time [attr.datetime]="proposal.updatedAt">{{
+                  formatTimestamp(proposal.updatedAt)
+                }}</time>
+              </div>
+              <p>Operatore {{ proposal.operatorName }}</p>
               <p>
                 {{ proposal.itineraryTitle }} · {{ proposal.departureName }} →
                 {{ proposal.arrivalName }}
+              </p>
+              <p>{{ proposal.stop.description }}</p>
+              <p>
+                Latitudine {{ proposal.stop.latitude }}, longitudine {{ proposal.stop.longitude }}
               </p>
               <p>
                 {{
@@ -224,13 +280,292 @@
                     : euros.format(proposal.stop.price) + ' a persona'
                 }}
               </p>
-              <p class="proposal-status" [attr.data-status]="proposal.status">
-                {{ status[proposal.status] }}
-              </p>
+              @if (proposal.rejectionReason; as reason) {
+                <p class="review-message"><strong>Motivazione del rifiuto</strong> {{ reason }}</p>
+              }
+              <div class="row">
+                <p class="proposal-status" [attr.data-status]="proposal.status">
+                  {{ status[proposal.status] }}
+                </p>
+                <div class="actions">
+                  @if (canEdit(proposal)) {
+                    <button
+                      type="button"
+                      class="secondary"
+                      [disabled]="loading() || saving() || !!editing()"
+                      [attr.aria-label]="'Modifica ' + proposal.stop.name"
+                      (click)="editProposal(proposal, proposalHeading)"
+                    >
+                      Modifica
+                    </button>
+                  }
+                  @if (proposal.status !== 'withdrawn') {
+                    <button
+                      type="button"
+                      class="withdraw"
+                      [disabled]="loading() || saving()"
+                      [attr.aria-label]="'Ritira ' + proposal.stop.name"
+                      (click)="showWithdrawal(proposal, withdrawDialog)"
+                    >
+                      Ritira
+                    </button>
+                  }
+                  <button
+                    type="button"
+                    class="secondary"
+                    [disabled]="saving()"
+                    [attr.aria-label]="'Storico ' + proposal.stop.name"
+                    (click)="showHistory(proposal, historyDialog)"
+                  >
+                    Storico
+                  </button>
+                </div>
+              </div>
             </li>
           }
-        </ul>
+        </ol>
       }
     </section>
   </main>
+
+  <dialog
+    #withdrawDialog
+    class="operator-dialog withdrawal-dialog"
+    aria-labelledby="withdraw-title"
+    (cancel)="saving() ? $event.preventDefault() : null"
+    (close)="withdrawDialog.open ? null : withdrawal.set(null)"
+  >
+    <h2 id="withdraw-title">Ritirare la proposta?</h2>
+    @if (withdrawal(); as target) {
+      <p>«{{ target.stop.name }}» verrà esclusa dalle varianti dell’itinerario.</p>
+    }
+    @if (withdrawalError(); as error) {
+      <p class="error" role="alert">{{ error }}</p>
+    }
+    <div class="actions">
+      <button
+        type="button"
+        class="secondary"
+        autofocus
+        [disabled]="saving()"
+        (click)="withdrawDialog.close()"
+      >
+        Annulla
+      </button>
+      <button
+        type="button"
+        class="withdraw"
+        [disabled]="saving()"
+        (click)="withdraw(withdrawDialog)"
+      >
+        Ritira proposta
+      </button>
+    </div>
+  </dialog>
+
+  <dialog
+    #historyDialog
+    class="operator-dialog history-dialog"
+    aria-labelledby="history-title"
+    (close)="historyDialog.open ? null : history.set(null)"
+  >
+    <div class="row">
+      <h2 id="history-title">Storico proposta</h2>
+      <button type="button" class="secondary" (click)="historyDialog.close()">Chiudi</button>
+    </div>
+    @if (history(); as data) {
+      <p>
+        <strong>{{ data.title }}</strong>
+      </p>
+      @if (data.entries; as entries) {
+        <ol class="proposal-list" aria-label="Versioni e stati dalla data più recente">
+          @for (entry of entries; track $index) {
+            <li>
+              <div class="row">
+                <span class="proposal-status" [attr.data-status]="entry.status">{{
+                  status[entry.status]
+                }}</span>
+                <time [attr.datetime]="entry.updatedAt">{{
+                  formatTimestamp(entry.updatedAt)
+                }}</time>
+              </div>
+              <p>
+                <strong>{{ entry.stop.name }}</strong> · Versione {{ entry.revision }}
+              </p>
+              <p>{{ entry.departureName }} → {{ entry.arrivalName }}</p>
+              <p>{{ entry.stop.description }}</p>
+              <p>Latitudine {{ entry.stop.latitude }}, longitudine {{ entry.stop.longitude }}</p>
+              <p>
+                {{
+                  entry.stop.price === 0
+                    ? 'Gratuita'
+                    : euros.format(entry.stop.price) + ' a persona'
+                }}
+              </p>
+              @if (entry.rejectionReason; as reason) {
+                <p class="review-message"><strong>Motivazione del rifiuto</strong> {{ reason }}</p>
+              }
+            </li>
+          }
+        </ol>
+      } @else if (data.failed) {
+        <p class="error" role="alert">Impossibile caricare lo storico della proposta.</p>
+      } @else {
+        <p role="status">Caricamento dello storico…</p>
+      }
+    }
+  </dialog>
+
+  <dialog
+    #inboxDialog
+    id="operator-inbox"
+    class="inbox-dialog"
+    aria-labelledby="operator-inbox-title"
+  >
+    <div class="row">
+      <h2 id="operator-inbox-title">Notifiche</h2>
+      <button class="secondary" type="button" autofocus (click)="inboxDialog.close()">
+        Chiudi
+      </button>
+    </div>
+    @let data = inbox();
+    @let caps = data?.caps ?? [];
+    @let notifications = data?.notifications ?? [];
+    @if (inboxError(); as error) {
+      <p class="error" role="alert">{{ error }}</p>
+    }
+    <div class="inbox-layout">
+      <section class="panel" aria-labelledby="notifications-title">
+        <div class="row">
+          <h2 id="notifications-title">Messaggi</h2>
+          <button type="button" class="secondary" [disabled]="inboxBusy()" (click)="loadInbox()">
+            Aggiorna
+          </button>
+        </div>
+        @if (inboxLoadError()) {
+          <p class="error" role="alert">Impossibile aggiornare le notifiche.</p>
+        }
+        @if (inboxLoading() && !data) {
+          <p role="status">Caricamento delle notifiche…</p>
+        }
+        @if (notifications.length) {
+          <ul class="proposal-list notification-list">
+            @for (notification of notifications; track notification.id) {
+              <li [class.unread]="!notification.read">
+                <div class="row">
+                  <strong>{{ notification.itineraryTitle }}</strong>
+                  <time [attr.datetime]="notification.createdAt">{{
+                    formatTimestamp(notification.createdAt)
+                  }}</time>
+                </div>
+                @if (notification.proposalName) {
+                  <p><strong>Proposta rifiutata</strong> · {{ notification.proposalName }}</p>
+                  <p class="review-message">{{ notification.rejectionReason }}</p>
+                } @else {
+                  <p>
+                    {{ notification.open ? 'Aperto alle proposte' : 'Proposte chiuse' }} · CAP
+                    {{ notification.matchingCaps.join(', ') }}
+                  </p>
+                }
+                <div class="actions">
+                  @if (!notification.proposalName && notification.open) {
+                    <button
+                      type="button"
+                      [disabled]="loading() || !!editing()"
+                      (click)="openNotification(notification, inboxDialog)"
+                    >
+                      Proponi una tappa
+                    </button>
+                  }
+                  @if (!notification.read) {
+                    <button
+                      type="button"
+                      class="secondary"
+                      [disabled]="inboxBusy()"
+                      (click)="readNotification(notification)"
+                    >
+                      Segna come letta
+                    </button>
+                  }
+                </div>
+              </li>
+            }
+          </ul>
+        } @else if (data) {
+          <p>Nessuna notifica.</p>
+        }
+      </section>
+
+      <section class="panel" aria-labelledby="activity-caps-title">
+        <h2 id="activity-caps-title">CAP di attività</h2>
+        <p>Ricevi avvisi per gli itinerari aperti che includono una tappa in uno dei tuoi CAP.</p>
+        @if (data) {
+          <div class="row">
+            <span id="receive-notifications">Ricevi avvisi sui nuovi itinerari</span>
+            <button
+              type="button"
+              role="switch"
+              aria-labelledby="receive-notifications"
+              [attr.aria-checked]="data.notificationsEnabled"
+              [class.secondary]="!data.notificationsEnabled"
+              [disabled]="inboxBusy()"
+              (click)="toggleNotifications()"
+            >
+              {{ data.notificationsEnabled ? 'Attive' : 'Disattivate' }}
+            </button>
+          </div>
+        }
+        <form
+          novalidate
+          (submit)="$event.preventDefault(); setActivityCap(activityCap.value, true)"
+        >
+          <fieldset [disabled]="!data || inboxBusy()">
+            <div class="field">
+              <label for="activity-cap">CAP da aggiungere</label>
+              <div class="cap-entry">
+                <input
+                  id="activity-cap"
+                  [formControl]="activityCap"
+                  inputmode="numeric"
+                  maxlength="5"
+                  required
+                />
+                <button
+                  type="submit"
+                  [disabled]="activityCap.invalid || caps.includes(activityCap.value)"
+                >
+                  Aggiungi
+                </button>
+              </div>
+              @if (activityCap.touched && activityCap.invalid) {
+                <p class="error">Inserisci un CAP valido di cinque cifre.</p>
+              } @else if (caps.includes(activityCap.value)) {
+                <p>Questo CAP è già attivo.</p>
+              }
+            </div>
+          </fieldset>
+        </form>
+        @if (caps.length) {
+          <ul class="activity-caps actions" aria-label="CAP attivi">
+            @for (cap of caps; track cap) {
+              <li>
+                <span>{{ cap }}</span>
+                <button
+                  type="button"
+                  class="secondary"
+                  [disabled]="inboxBusy()"
+                  [attr.aria-label]="'Rimuovi CAP ' + cap"
+                  (click)="setActivityCap(cap, false)"
+                >
+                  ×
+                </button>
+              </li>
+            }
+          </ul>
+        } @else if (data) {
+          <p>Nessun CAP di attività.</p>
+        }
+      </section>
+    </div>
+  </dialog>
 </div>

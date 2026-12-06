@@ -14,7 +14,7 @@ internal static class StopInputValidation
         ValidateCoordinate(state, prefix + "latitude", details.Latitude, 90, "latitudine");
         ValidateCoordinate(state, prefix + "longitude", details.Longitude, 180, "longitudine");
 
-        if (details.Cap is not { Length: 5 } cap || cap == "00000" || !cap.All(char.IsAsciiDigit))
+        if (!IsValidCap(details.Cap))
             state.AddModelError(prefix + "cap", "Inserisci un CAP valido di cinque cifre.");
 
         if (details.Price is not { } price || price < 0 || decimal.Round(price, 2) != price)
@@ -27,6 +27,9 @@ internal static class StopInputValidation
              string.IsNullOrWhiteSpace(source.Host)))
             state.AddModelError(prefix + "sourceUrl", "Inserisci un URL completo che inizi con http:// o https://.");
     }
+
+    internal static bool IsValidCap(string? cap) =>
+        cap is { Length: 5 } && cap != "00000" && cap.All(char.IsAsciiDigit);
 
     internal static void ValidateText(ModelStateDictionary state, string field, string? value)
     {

@@ -62,12 +62,13 @@ export class Home {
       ...selected.map((variant) => ({ ...variant, optional: true })),
     ]),
   );
-  protected readonly averageEconomicStopPrice = computed(() => {
-    const selected = this.mappedStops().filter((stop) => 'optional' in stop);
-    if (!selected.length) return null;
+  protected readonly economicStopCosts = computed(() => {
+    const selected = this.route().flatMap(({ selected }) => selected);
     const paid = selected.filter(({ price }) => price > 0);
     const cents = paid.reduce((total, stop) => total + Math.round(stop.price * 100), 0);
-    return paid.length ? cents / paid.length / 100 : 0;
+    const total = cents / 100;
+    const averagePaid = paid.length ? cents / paid.length / 100 : 0;
+    return { total, average: selected.length ? averagePaid : null };
   });
   protected readonly euros = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
 

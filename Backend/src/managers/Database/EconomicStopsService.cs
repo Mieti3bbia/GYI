@@ -1,20 +1,32 @@
 using GYI.src.dataModels;
 using Npgsql;
 using NpgsqlTypes;
+using System.Globalization;
 
 namespace FYI.Managers.Database;
 
-public enum ProposalWriteResult { Saved, NotFound, Closed, InvalidSegment, NotPending }
+public enum ProposalWriteResult { Saved, NotFound, Closed, InvalidSegment, Changed, Unchanged }
 
 public sealed class EconomicStopsService(NpgsqlDataSource dataSource)
 {
     private const string VariantColumns = """
         p.id, p.departure_stop_id, p.arrival_stop_id, p.name, p.description, p.latitude, p.longitude, p.price
         """;
-    private const string ProposalColumns = VariantColumns + ", p.itinerary_id, i.title, p.departure_name, p.arrival_name, p.status";
+    private const string ProposalColumns = VariantColumns + """
+        , p.itinerary_id, i.title, p.departure_name, p.arrival_name, p.status,
+          concat_ws(' ', submitter.firstname, submitter.lastname), p.rejection_reason, p.revision, p.updated_at
+        """;
     private const string SegmentExists = """
         EXISTS (SELECT 1 FROM fyi.itinerary_segments s WHERE s.itinerary_id = p.itinerary_id
                 AND s.departure_stop_id = p.departure_stop_id AND s.arrival_stop_id = p.arrival_stop_id)
+        """;
+    private const string SelectedSegment = """
+        SELECT departure.name AS departure_name, arrival.name AS arrival_name
+        FROM fyi.itinerary_segments s
+        JOIN fyi.stop departure ON departure.id = s.departure_stop_id
+        JOIN fyi.stop arrival ON arrival.id = s.arrival_stop_id
+        WHERE s.itinerary_id = @id AND s.departure_stop_id = @departure AND s.arrival_stop_id = @arrival
+        LIMIT 1
         """;
 
     public async Task<IReadOnlyList<OpenItinerary>> GetOpenItinerariesAsync(CancellationToken ct)
@@ -36,7 +48,8 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource)
         await using var command = dataSource.CreateCommand($"""
             SELECT {ProposalColumns} FROM fyi.economic_stop_proposal p
             JOIN fyi.itinerary i ON i.id = p.itinerary_id
-            WHERE p.operator_id = @actor ORDER BY p.created_at DESC, p.id
+            JOIN fyi.users submitter ON submitter.id = p.operator_id
+            WHERE p.operator_id = @actor ORDER BY p.updated_at DESC, p.id
             """);
         command.Parameters.AddWithValue("actor", actor);
         await using var reader = await command.ExecuteReaderAsync(ct);
@@ -45,11 +58,103 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource)
         return proposals;
     }
 
+    public async Task<IReadOnlyList<EconomicStopProposalHistoryEntry>?> GetHistoryAsync(
+        Guid actor, Guid proposalId, CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand($"""
+            WITH owned AS (
+                SELECT p.* FROM fyi.economic_stop_proposal p
+                WHERE p.id = @proposal AND p.operator_id = @actor
+            ), versions AS (
+                SELECT NULL::bigint AS event_id, to_jsonb(owned) AS snapshot FROM owned
+                UNION ALL
+                SELECT h.id, h.snapshot FROM fyi.economic_stop_proposal_history h
+                JOIN owned ON owned.id = h.proposal_id
+            )
+            SELECT {VariantColumns}, p.departure_name, p.arrival_name, p.status, p.revision,
+                   p.updated_at, p.rejection_reason
+            FROM versions v
+            CROSS JOIN LATERAL jsonb_populate_record(NULL::fyi.economic_stop_proposal, v.snapshot) p
+            ORDER BY p.updated_at DESC, v.event_id DESC NULLS FIRST
+            """);
+        command.Parameters.AddWithValue("proposal", proposalId);
+        command.Parameters.AddWithValue("actor", actor);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        var history = new List<EconomicStopProposalHistoryEntry>();
+        while (await reader.ReadAsync(ct))
+            history.Add(new(ReadVariant(reader), reader.GetString(8), reader.GetString(9), reader.GetString(10),
+                reader.GetInt32(11), reader.GetDateTime(12), ReadText(reader, 13)));
+        return history.Count == 0 ? null : history;
+    }
+
+    public async Task<OperatorInbox> GetInboxAsync(Guid actor, CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand("""
+            SELECT notifications_enabled FROM fyi.users WHERE id = @actor;
+            SELECT cap FROM fyi.economic_operator_cap WHERE operator_id = @actor ORDER BY cap;
+            SELECT n.id, n.itinerary_id, i.title, n.matching_caps, n.created_at, n.read_at IS NOT NULL,
+                   i.status = 'confirmed' AND i.accepts_economic_stops
+                     AND EXISTS (SELECT 1 FROM fyi.itinerary_segments s WHERE s.itinerary_id = i.id),
+                   p.name, p.rejection_reason
+            FROM fyi.itinerary_notification n
+            JOIN fyi.itinerary i ON i.id = n.itinerary_id
+            LEFT JOIN fyi.economic_stop_proposal p ON p.id = n.proposal_id
+            WHERE n.operator_id = @actor
+            ORDER BY n.created_at DESC, n.id
+            """);
+        command.Parameters.AddWithValue("actor", actor);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        var notificationsEnabled = await reader.ReadAsync(ct) && reader.GetBoolean(0);
+        await reader.NextResultAsync(ct);
+        var caps = new List<string>();
+        while (await reader.ReadAsync(ct)) caps.Add(FormatCap(reader.GetInt32(0)));
+
+        await reader.NextResultAsync(ct);
+        var notifications = new List<ItineraryNotification>();
+        while (await reader.ReadAsync(ct))
+        {
+            notifications.Add(new(reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2),
+                reader.GetFieldValue<int[]>(3).Select(FormatCap).ToArray(), reader.GetDateTime(4),
+                reader.GetBoolean(5), reader.GetBoolean(6), ReadText(reader, 7), ReadText(reader, 8)));
+        }
+        return new(caps, notifications, notificationsEnabled);
+    }
+
+    public async Task SetActivityCapAsync(Guid actor, int cap, bool active, CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand(active
+            ? "INSERT INTO fyi.economic_operator_cap (operator_id, cap) VALUES (@actor, @cap) ON CONFLICT DO NOTHING"
+            : "DELETE FROM fyi.economic_operator_cap WHERE operator_id = @actor AND cap = @cap");
+        command.Parameters.AddWithValue("actor", actor);
+        command.Parameters.AddWithValue("cap", cap);
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task<bool> ReadNotificationAsync(Guid actor, Guid id, CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand("""
+            UPDATE fyi.itinerary_notification SET read_at = coalesce(read_at, now())
+            WHERE id = @id AND operator_id = @actor
+            """);
+        command.Parameters.AddWithValue("actor", actor);
+        command.Parameters.AddWithValue("id", id);
+        return await command.ExecuteNonQueryAsync(ct) == 1;
+    }
+
+    public async Task<bool> SetNotificationsEnabledAsync(Guid actor, bool enabled, CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand("UPDATE fyi.users SET notifications_enabled = @enabled WHERE id = @actor");
+        command.Parameters.AddWithValue("actor", actor);
+        command.Parameters.AddWithValue("enabled", enabled);
+        return await command.ExecuteNonQueryAsync(ct) == 1;
+    }
+
     public async Task<IReadOnlyList<EconomicStopProposal>?> GetForEditorAsync(Guid editor, Guid id, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand($"""
             SELECT {ProposalColumns} FROM fyi.itinerary i
             LEFT JOIN fyi.economic_stop_proposal p ON p.itinerary_id = i.id
+            LEFT JOIN fyi.users submitter ON submitter.id = p.operator_id
             WHERE i.id = @id AND i.created_by = @editor
             ORDER BY (p.status = 'pending') DESC, p.created_at DESC, p.id
             """);
@@ -90,33 +195,78 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource)
         if (open is null) return (ProposalWriteResult.NotFound, null);
         if (!open.Value) return (ProposalWriteResult.Closed, null);
 
-        await using var insert = new NpgsqlCommand("""
+        await using var insert = new NpgsqlCommand($"""
             INSERT INTO fyi.economic_stop_proposal (itinerary_id, operator_id, departure_stop_id, arrival_stop_id,
                 departure_name, arrival_name, name, description, latitude, longitude, price)
-            SELECT s.itinerary_id, @actor, s.departure_stop_id, s.arrival_stop_id,
-                   departure.name, arrival.name, @name, @description, @latitude, @longitude, @price
-            FROM fyi.itinerary_segments s
-            JOIN fyi.stop departure ON departure.id = s.departure_stop_id
-            JOIN fyi.stop arrival ON arrival.id = s.arrival_stop_id
-            WHERE s.itinerary_id = @id AND s.departure_stop_id = @departure AND s.arrival_stop_id = @arrival
-            LIMIT 1
+            SELECT @id, @actor, @departure, @arrival, segment.departure_name, segment.arrival_name,
+                   @name, @description, @latitude, @longitude, @price
+            FROM ({SelectedSegment}) segment
             RETURNING id
             """, connection, transaction);
-        insert.Parameters.AddWithValue("id", input.ItineraryId);
+        AddStopInput(insert, input);
         insert.Parameters.AddWithValue("actor", actor);
-        insert.Parameters.AddWithValue("departure", input.DepartureStopId);
-        insert.Parameters.AddWithValue("arrival", input.ArrivalStopId);
-        insert.Parameters.AddWithValue("name", input.Name);
-        insert.Parameters.AddWithValue("description", input.Description);
-        insert.Parameters.AddWithValue("latitude", input.Latitude);
-        insert.Parameters.AddWithValue("longitude", input.Longitude);
-        insert.Parameters.AddWithValue("price", input.Price);
         if (await insert.ExecuteScalarAsync(ct) is not Guid id) return (ProposalWriteResult.InvalidSegment, null);
         await transaction.CommitAsync(ct);
         return (ProposalWriteResult.Saved, id);
     }
 
-    public async Task<ProposalWriteResult> ReviewAsync(Guid editor, Guid id, Guid proposalId, bool approve, CancellationToken ct)
+    public async Task<ProposalWriteResult> ReviseAsync(Guid actor, Guid proposalId, int revision,
+        EconomicStopInput input, CancellationToken ct)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        if (await LockParticipationAsync(connection, transaction, input.ItineraryId, null, ct) is null)
+            return ProposalWriteResult.NotFound;
+
+        await using (var current = new NpgsqlCommand($"""
+            SELECT {VariantColumns}, p.status, p.revision
+            FROM fyi.economic_stop_proposal p
+            WHERE p.id = @proposal AND p.operator_id = @actor AND p.itinerary_id = @id
+            FOR UPDATE
+            """, connection, transaction))
+        {
+            current.Parameters.AddWithValue("proposal", proposalId);
+            current.Parameters.AddWithValue("actor", actor);
+            current.Parameters.AddWithValue("id", input.ItineraryId);
+            await using var reader = await current.ExecuteReaderAsync(ct);
+            if (!await reader.ReadAsync(ct)) return ProposalWriteResult.NotFound;
+            if (reader.GetString(8) is not ("pending" or "approved") || reader.GetInt32(9) != revision)
+                return ProposalWriteResult.Changed;
+            if (ReadVariant(reader) == new EconomicStopVariant(proposalId, input.DepartureStopId,
+                    input.ArrivalStopId, input.Name, input.Description, input.Latitude, input.Longitude, input.Price))
+                return ProposalWriteResult.Unchanged;
+        }
+
+        await using var update = new NpgsqlCommand($"""
+            UPDATE fyi.economic_stop_proposal p
+            SET name = @name, description = @description, latitude = @latitude, longitude = @longitude,
+                price = @price, departure_stop_id = @departure, arrival_stop_id = @arrival,
+                departure_name = segment.departure_name, arrival_name = segment.arrival_name,
+                status = 'pending', revision = p.revision + 1,
+                reviewed_by = NULL, reviewed_at = NULL, rejection_reason = NULL
+            FROM ({SelectedSegment}) segment
+            WHERE p.id = @proposal
+            """, connection, transaction);
+        AddStopInput(update, input);
+        update.Parameters.AddWithValue("proposal", proposalId);
+        if (await update.ExecuteNonQueryAsync(ct) == 0) return ProposalWriteResult.InvalidSegment;
+        await transaction.CommitAsync(ct);
+        return ProposalWriteResult.Saved;
+    }
+
+    public async Task<bool> WithdrawAsync(Guid actor, Guid proposalId, CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand("""
+            UPDATE fyi.economic_stop_proposal SET status = 'withdrawn'
+            WHERE id = @proposal AND operator_id = @actor
+            """);
+        command.Parameters.AddWithValue("proposal", proposalId);
+        command.Parameters.AddWithValue("actor", actor);
+        return await command.ExecuteNonQueryAsync(ct) == 1;
+    }
+
+    public async Task<ProposalWriteResult> ReviewAsync(Guid editor, Guid id, Guid proposalId, int revision,
+        bool approve, string? rejectionReason, CancellationToken ct)
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
         await using var transaction = await connection.BeginTransactionAsync(ct);
@@ -125,16 +275,33 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource)
         if (approve && !open.Value) return ProposalWriteResult.Closed;
 
         await using var update = new NpgsqlCommand($"""
-            UPDATE fyi.economic_stop_proposal p SET status = @status, reviewed_by = @editor, reviewed_at = now()
-            WHERE p.id = @proposal AND p.itinerary_id = @id AND p.status = 'pending'
+            UPDATE fyi.economic_stop_proposal p
+            SET status = @status, reviewed_by = @editor, reviewed_at = now(), rejection_reason = @reason
+            WHERE p.id = @proposal AND p.itinerary_id = @id AND p.status = 'pending' AND p.revision = @revision
               AND (NOT @approve OR {SegmentExists})
+            RETURNING p.operator_id
             """, connection, transaction);
         update.Parameters.AddWithValue("id", id);
         update.Parameters.AddWithValue("proposal", proposalId);
+        update.Parameters.AddWithValue("revision", revision);
         update.Parameters.AddWithValue("editor", editor);
         update.Parameters.AddWithValue("approve", approve);
+        update.Parameters.AddWithValue("reason", NpgsqlDbType.Text, (object?)rejectionReason ?? DBNull.Value);
         update.Parameters.AddWithValue("status", approve ? "approved" : "rejected");
-        if (await update.ExecuteNonQueryAsync(ct) != 1) return ProposalWriteResult.NotPending;
+        if (await update.ExecuteScalarAsync(ct) is not Guid operatorId) return ProposalWriteResult.Changed;
+
+        if (!approve)
+        {
+            // Review messages are delivered to the submitter independently of itinerary opportunity alerts.
+            await using var notify = new NpgsqlCommand("""
+                INSERT INTO fyi.itinerary_notification (operator_id, itinerary_id, proposal_id, matching_caps)
+                VALUES (@operator, @itinerary, @proposal, '{}')
+                """, connection, transaction);
+            notify.Parameters.AddWithValue("operator", operatorId);
+            notify.Parameters.AddWithValue("itinerary", id);
+            notify.Parameters.AddWithValue("proposal", proposalId);
+            await notify.ExecuteNonQueryAsync(ct);
+        }
         await transaction.CommitAsync(ct);
         return ProposalWriteResult.Saved;
     }
@@ -151,6 +318,18 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource)
         command.Parameters.AddWithValue("editor", editor);
         command.Parameters.AddWithValue("proposal", proposalId);
         return await command.ExecuteNonQueryAsync(ct) == 1;
+    }
+
+    private static void AddStopInput(NpgsqlCommand command, EconomicStopInput input)
+    {
+        command.Parameters.AddWithValue("id", input.ItineraryId);
+        command.Parameters.AddWithValue("departure", input.DepartureStopId);
+        command.Parameters.AddWithValue("arrival", input.ArrivalStopId);
+        command.Parameters.AddWithValue("name", input.Name);
+        command.Parameters.AddWithValue("description", input.Description);
+        command.Parameters.AddWithValue("latitude", input.Latitude);
+        command.Parameters.AddWithValue("longitude", input.Longitude);
+        command.Parameters.AddWithValue("price", input.Price);
     }
 
     private static async Task<bool?> LockParticipationAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
@@ -170,6 +349,12 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource)
         reader.GetGuid(0), reader.GetGuid(1), reader.GetGuid(2), reader.GetString(3), reader.GetString(4),
         reader.GetDecimal(5), reader.GetDecimal(6), reader.GetDecimal(7));
 
+    private static string FormatCap(int cap) => cap.ToString("D5", CultureInfo.InvariantCulture);
+
+    private static string? ReadText(NpgsqlDataReader reader, int index) =>
+        reader.IsDBNull(index) ? null : reader.GetString(index);
+
     private static EconomicStopProposal ReadProposal(NpgsqlDataReader reader) => new(
-        ReadVariant(reader), reader.GetGuid(8), reader.GetString(9), reader.GetString(10), reader.GetString(11), reader.GetString(12));
+        ReadVariant(reader), reader.GetGuid(8), reader.GetString(9), reader.GetString(10), reader.GetString(11),
+        reader.GetString(12), reader.GetString(13), ReadText(reader, 14), reader.GetInt32(15), reader.GetDateTime(16));
 }

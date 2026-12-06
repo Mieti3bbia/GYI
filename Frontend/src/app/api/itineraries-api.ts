@@ -73,15 +73,41 @@ export const proposalStatus = {
   rejected: 'Rifiutata',
   obsolete: 'Segmento rimosso',
   removed: 'Rimossa dall’itinerario',
+  withdrawn: 'Ritirata',
 };
 
-export interface EconomicStopProposal {
+export interface EconomicStopProposalHistoryEntry {
   stop: EconomicStop;
-  itineraryId: string;
-  itineraryTitle: string;
   departureName: string;
   arrivalName: string;
   status: keyof typeof proposalStatus;
+  rejectionReason?: string | null;
+  revision: number;
+  updatedAt: string;
+}
+
+export interface EconomicStopProposal extends EconomicStopProposalHistoryEntry {
+  itineraryId: string;
+  itineraryTitle: string;
+  operatorName: string;
+}
+
+export interface ItineraryNotification {
+  id: string;
+  itineraryId: string;
+  itineraryTitle: string;
+  matchingCaps: string[];
+  createdAt: string;
+  read: boolean;
+  open: boolean;
+  proposalName?: string | null;
+  rejectionReason?: string | null;
+}
+
+export interface OperatorInbox {
+  caps: string[];
+  notifications: ItineraryNotification[];
+  notificationsEnabled: boolean;
 }
 
 export interface ItineraryDetail extends ItinerarySummary {
@@ -169,6 +195,39 @@ export class ItinerariesApi {
     return this.http.get<EconomicStopProposal[]>(`${this.proposalsPath}/mine`);
   }
 
+  operatorProposalHistory(id: string) {
+    return this.http.get<EconomicStopProposalHistoryEntry[]>(
+      `${this.proposalsPath}/mine/${id}/history`,
+    );
+  }
+
+  reviseProposal(id: string, input: EconomicStopInput, revision: number) {
+    return this.http.put<void>(`${this.proposalsPath}/mine/${id}`, { ...input, revision });
+  }
+
+  withdrawProposal(id: string) {
+    return this.http.delete<void>(`${this.proposalsPath}/mine/${id}`);
+  }
+
+  operatorInbox() {
+    return this.http.get<OperatorInbox>(`${this.proposalsPath}/notifications`);
+  }
+
+  setActivityCap(cap: string, active: boolean) {
+    const url = `${this.proposalsPath}/activity-caps/${encodeURIComponent(cap)}`;
+    return active ? this.http.put<void>(url, null) : this.http.delete<void>(url);
+  }
+
+  readNotification(id: string) {
+    return this.http.put<void>(`${this.proposalsPath}/notifications/${id}/read`, null);
+  }
+
+  updateNotificationSettings(notificationsEnabled: boolean) {
+    return this.http.put<void>(`${this.proposalsPath}/notifications/settings`, {
+      notificationsEnabled,
+    });
+  }
+
   submitProposal(input: EconomicStopInput) {
     return this.http.post<{ id: string; status: 'pending' }>(this.proposalsPath, input);
   }
@@ -177,10 +236,15 @@ export class ItinerariesApi {
     return this.http.get<EconomicStopProposal[]>(`${this.proposalsPath}/itinerary/${itineraryId}`);
   }
 
-  reviewProposal(itineraryId: string, proposalId: string, approve: boolean) {
-    return this.http.put<void>(`${this.proposalsPath}/itinerary/${itineraryId}/${proposalId}`, {
-      approve,
-    });
+  reviewProposal(
+    itineraryId: string,
+    proposalId: string,
+    decision: { revision: number } & ({ approve: true } | { approve: false; reason: string }),
+  ) {
+    return this.http.put<void>(
+      `${this.proposalsPath}/itinerary/${itineraryId}/${proposalId}`,
+      decision,
+    );
   }
 
   removeProposal(itineraryId: string, proposalId: string) {

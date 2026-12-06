@@ -3,11 +3,15 @@ import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { catchError, finalize, forkJoin, of, Subject, switchMap } from 'rxjs';
+import { catchError, finalize, forkJoin, interval, Observable, of, Subject, switchMap } from 'rxjs';
 import {
+  EconomicStopInput,
   EconomicStopProposal,
+  EconomicStopProposalHistoryEntry,
   ItinerariesApi,
   ItineraryDetail,
+  ItineraryNotification,
+  OperatorInbox,
   proposalStatus,
 } from '../api/itineraries-api';
 import { DemoSession } from '../auth/demo-session';
@@ -66,15 +70,36 @@ export class OperatorDashboard {
   protected readonly itineraryId = signal('');
   protected readonly detail = signal<ItineraryDetail | null>(null);
   protected readonly segmentOrder = signal('');
+  protected readonly editing = signal<EconomicStopProposal | null>(null);
   protected readonly segments = computed(() => {
     const detail = this.detail();
-    if (!detail?.acceptsEconomicStops) return [];
-    const names = new Map(detail.stops.map(({ id, name }) => [id, name]));
-    return detail.segments.map((segment) => {
-      const departureName = names.get(segment.departureStopId) ?? 'Partenza';
-      const arrivalName = names.get(segment.arrivalStopId) ?? 'Arrivo';
-      return { ...segment, departureName, arrivalName, label: `${departureName} → ${arrivalName}` };
-    });
+    const editing = this.editing();
+    if (detail && (detail.acceptsEconomicStops || editing)) {
+      const names = new Map(detail.stops.map(({ id, name }) => [id, name]));
+      return detail.segments.map((segment) => {
+        const departureName = names.get(segment.departureStopId) ?? 'Partenza';
+        const arrivalName = names.get(segment.arrivalStopId) ?? 'Arrivo';
+        return {
+          ...segment,
+          departureName,
+          arrivalName,
+          label: `${departureName} → ${arrivalName}`,
+        };
+      });
+    }
+
+    if (!editing) return [];
+    const { stop, departureName, arrivalName } = editing;
+    return [
+      {
+        order: 1,
+        departureStopId: stop.departureStopId,
+        arrivalStopId: stop.arrivalStopId,
+        departureName,
+        arrivalName,
+        label: `${departureName} → ${arrivalName}`,
+      },
+    ];
   });
   protected readonly selectedSegment = computed(() =>
     this.segments().find(({ order }) => String(order) === this.segmentOrder()),
@@ -98,10 +123,35 @@ export class OperatorDashboard {
   protected readonly loadError = signal(false);
   protected readonly detailError = signal<string | null>(null);
   protected readonly saveError = signal<string | null>(null);
-  protected readonly saved = signal(false);
+  protected readonly saved = signal<string | null>(null);
+  protected readonly withdrawal = signal<EconomicStopProposal | null>(null);
+  protected readonly withdrawalError = signal<string | null>(null);
+  protected readonly withdrawalNotice = signal<string | null>(null);
+  protected readonly history = signal<{
+    title: string;
+    entries: EconomicStopProposalHistoryEntry[] | null;
+    failed: boolean;
+  } | null>(null);
   protected readonly logoutError = signal(false);
   protected readonly status = proposalStatus;
   protected readonly euros = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
+  private readonly timestamp = new Intl.DateTimeFormat('it-IT', {
+    dateStyle: 'short',
+    timeStyle: 'medium',
+  });
+  protected readonly inbox = signal<OperatorInbox | null>(null);
+  protected readonly inboxLoading = signal(false);
+  protected readonly inboxSaving = signal(false);
+  protected readonly inboxBusy = computed(() => this.inboxLoading() || this.inboxSaving());
+  protected readonly inboxLoadError = signal(false);
+  protected readonly inboxError = signal<string | null>(null);
+  protected readonly unreadCount = computed(
+    () => this.inbox()?.notifications.filter(({ read }) => !read).length ?? 0,
+  );
+  protected readonly activityCap = this.builder.nonNullable.control('', [
+    Validators.required,
+    Validators.pattern(/^(?!00000$)[0-9]{5}$/),
+  ]);
 
   constructor() {
     this.detailRequests
@@ -114,13 +164,26 @@ export class OperatorDashboard {
       .subscribe((detail) => {
         this.loadingDetail.set(false);
         this.detail.set(detail);
-        if (this.itineraryId() && !detail?.acceptsEconomicStops)
+        const editing = this.editing();
+        if (editing) {
+          const current = this.segments().find(
+            ({ departureStopId, arrivalStopId }) =>
+              departureStopId === editing.stop.departureStopId &&
+              arrivalStopId === editing.stop.arrivalStopId,
+          );
+          this.segmentOrder.set(current ? String(current.order) : '');
+        } else if (this.itineraryId() && !detail?.acceptsEconomicStops) {
           this.detailError.set('Itinerario non più disponibile per nuove proposte.');
+        }
       });
     this.refresh();
+    this.loadInbox();
+    interval(30_000)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.loadInbox());
   }
 
-  protected refresh(): void {
+  protected refresh(preferredItinerary?: string): void {
     if (this.loading()) return;
     this.loading.set(true);
     this.loadError.set(false);
@@ -133,11 +196,102 @@ export class OperatorDashboard {
         next: ({ itineraries, proposals }) => {
           this.itineraries.set(itineraries);
           this.proposals.set(proposals);
-          const selected = this.itineraryId();
+          if (this.editing()) return;
+          const selected = preferredItinerary ?? this.itineraryId();
           if (selected)
             this.selectItinerary(itineraries.some(({ id }) => id === selected) ? selected : '');
         },
         error: () => this.loadError.set(true),
+      });
+  }
+
+  protected showInbox(dialog: HTMLDialogElement): void {
+    dialog.showModal();
+    this.loadInbox();
+  }
+
+  protected loadInbox(): void {
+    if (this.inboxBusy()) return;
+    this.inboxLoading.set(true);
+    this.inboxLoadError.set(false);
+    this.api
+      .operatorInbox()
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.inboxLoading.set(false)),
+      )
+      .subscribe({
+        next: (inbox) => this.inbox.set(inbox),
+        error: () => this.inboxLoadError.set(true),
+      });
+  }
+
+  protected setActivityCap(cap: string, active: boolean): void {
+    if (active && (this.activityCap.invalid || this.inbox()?.caps.includes(cap))) return;
+    this.saveInbox(
+      this.api.setActivityCap(cap, active),
+      'Impossibile aggiornare i CAP di attività.',
+      (inbox) => {
+        if (active) this.activityCap.reset();
+        return {
+          ...inbox,
+          caps: active ? [...inbox.caps, cap].sort() : inbox.caps.filter((item) => item !== cap),
+        };
+      },
+    );
+  }
+
+  protected toggleNotifications(): void {
+    const inbox = this.inbox();
+    if (!inbox) return;
+    const notificationsEnabled = !inbox.notificationsEnabled;
+    this.saveInbox(
+      this.api.updateNotificationSettings(notificationsEnabled),
+      'Impossibile salvare la preferenza sulle notifiche.',
+      (current) => ({ ...current, notificationsEnabled }),
+    );
+  }
+
+  protected readNotification(notification: ItineraryNotification): void {
+    if (notification.read) return;
+    this.saveInbox(
+      this.api.readNotification(notification.id),
+      'Impossibile segnare la notifica come letta.',
+      (inbox) => ({
+        ...inbox,
+        notifications: inbox.notifications.map((item) =>
+          item.id === notification.id ? { ...item, read: true } : item,
+        ),
+      }),
+    );
+  }
+
+  protected openNotification(notification: ItineraryNotification, dialog: HTMLDialogElement): void {
+    if (!notification.open || this.loading() || this.editing()) return;
+    dialog.close();
+    this.refresh(notification.itineraryId);
+  }
+
+  protected formatTimestamp(value: string): string {
+    return this.timestamp.format(Date.parse(value));
+  }
+
+  private saveInbox(
+    request: Observable<void>,
+    fallback: string,
+    update: (inbox: OperatorInbox) => OperatorInbox,
+  ): void {
+    if (this.inboxBusy() || !this.inbox()) return;
+    this.inboxError.set(null);
+    this.inboxSaving.set(true);
+    request
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.inboxSaving.set(false)),
+      )
+      .subscribe({
+        next: () => this.inbox.update((inbox) => (inbox ? update(inbox) : inbox)),
+        error: (error: HttpErrorResponse) => this.inboxError.set(error.error?.detail ?? fallback),
       });
   }
 
@@ -150,6 +304,76 @@ export class OperatorDashboard {
     this.detailRequests.next(id);
   }
 
+  protected canEdit(proposal: EconomicStopProposal): boolean {
+    return proposal.status === 'pending' || proposal.status === 'approved';
+  }
+
+  protected editProposal(proposal: EconomicStopProposal, heading: HTMLElement): void {
+    if (this.saving() || this.loading() || this.editing() || !this.canEdit(proposal)) return;
+    this.editing.set(proposal);
+    this.saved.set(null);
+    this.saveError.set(null);
+    const { name, description, latitude, longitude, price } = proposal.stop;
+    this.form.reset({ name, description, latitude, longitude, price });
+    this.selectItinerary(proposal.itineraryId);
+    heading.focus();
+  }
+
+  protected cancelEdit(): void {
+    this.editing.set(null);
+    this.form.reset();
+    this.saveError.set(null);
+    this.selectItinerary('');
+  }
+
+  protected showWithdrawal(proposal: EconomicStopProposal, dialog: HTMLDialogElement): void {
+    if (this.saving() || this.loading() || proposal.status === 'withdrawn') return;
+    this.withdrawalError.set(null);
+    this.withdrawal.set(proposal);
+    dialog.showModal();
+  }
+
+  protected withdraw(dialog: HTMLDialogElement): void {
+    const proposal = this.withdrawal();
+    if (!proposal || this.saving() || this.loading()) return;
+    this.saving.set(true);
+    this.withdrawalError.set(null);
+    this.withdrawalNotice.set(null);
+    this.api
+      .withdrawProposal(proposal.stop.id)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.saving.set(false)),
+      )
+      .subscribe({
+        next: () => {
+          if (this.editing()?.stop.id === proposal.stop.id) this.cancelEdit();
+          this.withdrawalNotice.set(`«${proposal.stop.name}» ritirata.`);
+          dialog.close();
+          this.refresh();
+        },
+        error: (error: HttpErrorResponse) =>
+          this.withdrawalError.set(error.error?.detail ?? 'Impossibile ritirare la proposta.'),
+      });
+  }
+
+  protected showHistory(proposal: EconomicStopProposal, dialog: HTMLDialogElement): void {
+    const current = { title: proposal.stop.name, entries: null, failed: false };
+    this.history.set(current);
+    dialog.showModal();
+    this.api
+      .operatorProposalHistory(proposal.stop.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (entries) => {
+          if (this.history() === current) this.history.set({ ...current, entries });
+        },
+        error: () => {
+          if (this.history() === current) this.history.set({ ...current, failed: true });
+        },
+      });
+  }
+
   protected setPosition(position: MapCoordinates): void {
     if (this.saving() || !this.selectedSegment()) return;
     this.form.patchValue(position);
@@ -157,9 +381,12 @@ export class OperatorDashboard {
 
   protected submit(): void {
     const segment = this.selectedSegment();
+    const editing = this.editing();
     const { name, description, latitude, longitude, price } = this.form.getRawValue();
     if (
       this.saving() ||
+      this.loading() ||
+      this.loadingDetail() ||
       !segment ||
       this.form.invalid ||
       latitude === null ||
@@ -169,27 +396,35 @@ export class OperatorDashboard {
       return;
 
     this.saving.set(true);
-    this.saved.set(false);
+    this.saved.set(null);
     this.saveError.set(null);
-    this.api
-      .submitProposal({
-        itineraryId: this.itineraryId(),
-        departureStopId: segment.departureStopId,
-        arrivalStopId: segment.arrivalStopId,
-        name: name.trim(),
-        description: description.trim(),
-        latitude,
-        longitude,
-        price,
-      })
+    const input: EconomicStopInput = {
+      itineraryId: this.itineraryId(),
+      departureStopId: segment.departureStopId,
+      arrivalStopId: segment.arrivalStopId,
+      name: name.trim(),
+      description: description.trim(),
+      latitude,
+      longitude,
+      price,
+    };
+    const request: Observable<unknown> = editing
+      ? this.api.reviseProposal(editing.stop.id, input, editing.revision)
+      : this.api.submitProposal(input);
+    request
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => this.saving.set(false)),
       )
       .subscribe({
         next: () => {
-          this.form.reset();
-          this.saved.set(true);
+          if (editing) this.cancelEdit();
+          else this.form.reset();
+          this.saved.set(
+            editing
+              ? 'Modifica inviata e in attesa di approvazione.'
+              : 'Proposta inviata e in attesa di approvazione.',
+          );
           this.refresh();
         },
         error: (error: HttpErrorResponse) => {
@@ -197,7 +432,7 @@ export class OperatorDashboard {
           this.saveError.set(
             Object.values(fields ?? {})[0]?.[0] ??
               error.error?.detail ??
-              'Impossibile inviare la proposta.',
+              (editing ? 'Impossibile salvare la modifica.' : 'Impossibile inviare la proposta.'),
           );
         },
       });

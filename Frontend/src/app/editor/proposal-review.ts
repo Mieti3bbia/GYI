@@ -44,6 +44,8 @@ export class ProposalReview {
   protected readonly error = signal<string | null>(null);
   protected readonly removalTarget = signal<EconomicStopProposal | null>(null);
   protected readonly removalNotice = signal('');
+  protected readonly rejectionTarget = signal<EconomicStopProposal | null>(null);
+  protected readonly rejectionReason = signal('');
   protected readonly status = proposalStatus;
   protected readonly euros = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
 
@@ -63,14 +65,46 @@ export class ProposalReview {
       });
   }
 
-  protected decide(proposal: EconomicStopProposal, approve: boolean): void {
-    if (this.working() || this.busy() || proposal.status !== 'pending' || (approve && !this.open()))
-      return;
+  protected approve(proposal: EconomicStopProposal): void {
+    if (this.working() || this.busy() || proposal.status !== 'pending' || !this.open()) return;
     this.saveStatus(
       proposal.stop.id,
-      approve ? 'approved' : 'rejected',
-      this.api.reviewProposal(this.itineraryId(), proposal.stop.id, approve),
+      { status: 'approved' },
+      this.api.reviewProposal(this.itineraryId(), proposal.stop.id, {
+        approve: true,
+        revision: proposal.revision,
+      }),
       'Impossibile registrare la decisione.',
+    );
+  }
+
+  protected requestRejection(proposal: EconomicStopProposal, dialog: HTMLDialogElement): void {
+    if (this.working() || this.busy() || proposal.status !== 'pending') return;
+    this.error.set(null);
+    this.rejectionReason.set('');
+    this.rejectionTarget.set(proposal);
+    dialog.showModal();
+  }
+
+  protected resetRejection(): void {
+    this.rejectionTarget.set(null);
+    this.error.set(null);
+  }
+
+  protected reject(dialog: HTMLDialogElement): void {
+    const proposal = this.rejectionTarget();
+    const reason = this.rejectionReason().trim();
+    if (!proposal || !reason || this.working() || this.busy()) return;
+    this.saveStatus(
+      proposal.stop.id,
+      { status: 'rejected', rejectionReason: reason },
+      this.api.reviewProposal(this.itineraryId(), proposal.stop.id, {
+        approve: false,
+        reason,
+        revision: proposal.revision,
+      }),
+      'Impossibile rifiutare la proposta.',
+      () => dialog.close(),
     );
   }
 
@@ -92,7 +126,7 @@ export class ProposalReview {
     if (!proposal || this.working() || this.busy()) return;
     this.saveStatus(
       proposal.stop.id,
-      'removed',
+      { status: 'removed' },
       this.api.removeProposal(this.itineraryId(), proposal.stop.id),
       'Impossibile rimuovere la tappa economica.',
       () => {
@@ -104,7 +138,7 @@ export class ProposalReview {
 
   private saveStatus(
     proposalId: string,
-    status: EconomicStopProposal['status'],
+    changes: Pick<EconomicStopProposal, 'status' | 'rejectionReason'>,
     request: Observable<void>,
     fallbackError: string,
     saved?: () => void,
@@ -119,7 +153,7 @@ export class ProposalReview {
       .subscribe({
         next: () => {
           this.proposals.update((items) =>
-            items.map((item) => (item.stop.id === proposalId ? { ...item, status } : item)),
+            items.map((item) => (item.stop.id === proposalId ? { ...item, ...changes } : item)),
           );
           saved?.();
         },

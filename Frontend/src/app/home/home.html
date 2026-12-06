@@ -65,6 +65,7 @@
               </button>
             } @else if (itinerary(); as detail) {
               <div class="itinerary-detail">
+                @let costs = economicStopCosts();
                 @if (detail.theme) {
                   <p class="itinerary-theme">{{ detail.theme }}</p>
                 }
@@ -73,11 +74,10 @@
                   <p class="itinerary-description">{{ detail.description }}</p>
                 }
                 @if (detail.variants?.length) {
-                  @let average = averageEconomicStopPrice();
                   <p class="itinerary-description" role="status">
-                    @if (average !== null) {
+                    @if (costs.average !== null) {
                       Prezzo medio delle tappe economiche selezionate
-                      <strong>{{ euros.format(average) }} a persona</strong>
+                      <strong>{{ euros.format(costs.average) }} a persona</strong>
                     } @else {
                       Seleziona un’esperienza opzionale per calcolare il prezzo medio.
                     }
@@ -157,6 +157,67 @@
                       </li>
                     }
                   </ol>
+                  <output class="route-total">
+                    <span>Totale esperienze a persona</span>
+                    <strong>{{ euros.format(costs.total) }}</strong>
+                  </output>
+                  <button
+                    class="summary-trigger"
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-controls="route-summary"
+                    (click)="summaryDialog.showModal()"
+                  >
+                    Riepilogo itinerario
+                  </button>
+                  <dialog
+                    #summaryDialog
+                    id="route-summary"
+                    class="route-summary"
+                    aria-labelledby="route-summary-title"
+                  >
+                    <header class="row">
+                      <h2 id="route-summary-title">Riepilogo itinerario</h2>
+                      <button class="secondary" type="button" (click)="summaryDialog.close()">
+                        Chiudi
+                      </button>
+                    </header>
+                    <div class="summary-route-title">
+                      <h3>{{ detail.title }}</h3>
+                      @if (detail.geographicArea) {
+                        <p>{{ detail.geographicArea }}</p>
+                      }
+                    </div>
+                    <p class="route-total">
+                      <span>Totale esperienze a persona</span>
+                      <strong>{{ euros.format(costs.total) }}</strong>
+                    </p>
+                    <ol class="summary-stops" aria-label="Tappe in ordine di visita">
+                      @for (leg of route(); track leg.stop.id) {
+                        <li>
+                          <strong>{{ leg.stop.name }}</strong>
+                          @if (leg.stop.municipality) {
+                            <small>{{ leg.stop.municipality }}</small>
+                          }
+                          @if (leg.selected.length) {
+                            <p class="summary-segment">Esperienze verso {{ leg.next.name }}</p>
+                            <ol class="summary-experiences">
+                              @for (variant of leg.selected; track variant.id) {
+                                <li>
+                                  <span>{{ variant.name }}</span>
+                                  <small>{{
+                                    variant.price === 0
+                                      ? 'Gratuita'
+                                      : euros.format(variant.price) + ' a persona'
+                                  }}</small>
+                                </li>
+                              }
+                            </ol>
+                          }
+                        </li>
+                      }
+                    </ol>
+                  </dialog>
                 } @else {
                   <p class="catalog-note">Questo itinerario è senza tappe.</p>
                 }

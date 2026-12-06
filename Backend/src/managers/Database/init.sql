@@ -16,6 +16,8 @@ CREATE TABLE IF NOT EXISTS fyi.users (
     updated_at timestamp
 );
 
+ALTER TABLE fyi.users ADD COLUMN IF NOT EXISTS notifications_enabled boolean NOT NULL DEFAULT true;
+
 CREATE TABLE IF NOT EXISTS fyi.stop (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     name varchar NOT NULL,
@@ -132,9 +134,95 @@ CREATE TABLE IF NOT EXISTS fyi.economic_stop_proposal (
 );
 
 ALTER TABLE fyi.economic_stop_proposal
+    ADD COLUMN IF NOT EXISTS rejection_reason text,
+    ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 1,
+    ADD COLUMN IF NOT EXISTS updated_at timestamptz,
     DROP CONSTRAINT IF EXISTS economic_stop_proposal_status_check,
     ADD CONSTRAINT economic_stop_proposal_status_check
-        CHECK (status IN ('pending', 'approved', 'rejected', 'obsolete', 'removed'));
+        CHECK (status IN ('pending', 'approved', 'rejected', 'obsolete', 'removed', 'withdrawn'));
+
+UPDATE fyi.economic_stop_proposal
+SET updated_at = greatest(created_at, reviewed_at)
+WHERE updated_at IS NULL;
+
+ALTER TABLE fyi.economic_stop_proposal
+    ALTER COLUMN updated_at SET DEFAULT clock_timestamp(),
+    ALTER COLUMN updated_at SET NOT NULL;
+
+CREATE TABLE IF NOT EXISTS fyi.economic_stop_proposal_history (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    proposal_id uuid NOT NULL REFERENCES fyi.economic_stop_proposal (id) ON DELETE CASCADE,
+    snapshot jsonb NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS economic_stop_proposal_history_proposal
+    ON fyi.economic_stop_proposal_history (proposal_id, id);
+
+CREATE OR REPLACE FUNCTION fyi.archive_economic_stop_proposal()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO fyi.economic_stop_proposal_history (proposal_id, snapshot)
+    VALUES (OLD.id, to_jsonb(OLD));
+    NEW.updated_at := clock_timestamp();
+    RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS archive_economic_stop_proposal ON fyi.economic_stop_proposal;
+CREATE TRIGGER archive_economic_stop_proposal
+    BEFORE UPDATE ON fyi.economic_stop_proposal
+    FOR EACH ROW WHEN (OLD.* IS DISTINCT FROM NEW.*)
+    EXECUTE FUNCTION fyi.archive_economic_stop_proposal();
 
 CREATE INDEX IF NOT EXISTS economic_stop_proposal_itinerary ON fyi.economic_stop_proposal (itinerary_id);
 CREATE INDEX IF NOT EXISTS economic_stop_proposal_operator ON fyi.economic_stop_proposal (operator_id);
+
+CREATE TABLE IF NOT EXISTS fyi.economic_operator_cap (
+    operator_id uuid NOT NULL REFERENCES fyi.users (id) ON DELETE CASCADE,
+    cap integer NOT NULL CHECK (cap BETWEEN 1 AND 99999),
+    PRIMARY KEY (operator_id, cap)
+);
+
+CREATE INDEX IF NOT EXISTS economic_operator_cap_lookup ON fyi.economic_operator_cap (cap);
+
+CREATE TABLE IF NOT EXISTS fyi.itinerary_notification (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    operator_id uuid NOT NULL REFERENCES fyi.users (id) ON DELETE CASCADE,
+    itinerary_id uuid NOT NULL REFERENCES fyi.itinerary (id) ON DELETE CASCADE,
+    matching_caps integer[] NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    read_at timestamptz
+);
+
+ALTER TABLE fyi.itinerary_notification
+    ADD COLUMN IF NOT EXISTS proposal_id uuid REFERENCES fyi.economic_stop_proposal (id) ON DELETE CASCADE;
+
+CREATE UNIQUE INDEX IF NOT EXISTS itinerary_notification_proposal
+    ON fyi.itinerary_notification (proposal_id) WHERE proposal_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS itinerary_notification_inbox
+    ON fyi.itinerary_notification (operator_id, created_at DESC, id);
+CREATE INDEX IF NOT EXISTS itinerary_notification_itinerary
+    ON fyi.itinerary_notification (itinerary_id);
+
+CREATE OR REPLACE FUNCTION fyi.notify_operators_on_itinerary_open()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO fyi.itinerary_notification (operator_id, itinerary_id, matching_caps)
+    SELECT activity.operator_id, NEW.id, array_agg(DISTINCT activity.cap ORDER BY activity.cap)
+    FROM fyi.itinerary_stops links
+    JOIN fyi.stop s ON s.id = links.stop_id
+    JOIN fyi.economic_operator_cap activity ON activity.cap = s.cap
+    JOIN fyi.users recipient ON recipient.id = activity.operator_id AND recipient.notifications_enabled
+    WHERE links.itinerary_id = NEW.id
+    GROUP BY activity.operator_id;
+
+    RETURN NEW;
+END $$;
+
+-- Publish and reopen events share the same transaction as the notification.
+DROP TRIGGER IF EXISTS notify_operators_on_itinerary_open ON fyi.itinerary;
+CREATE TRIGGER notify_operators_on_itinerary_open
+    AFTER UPDATE OF status, accepts_economic_stops ON fyi.itinerary
+    FOR EACH ROW
+    WHEN (NEW.status = 'confirmed' AND NEW.accepts_economic_stops
+          AND (OLD.status <> 'confirmed' OR NOT OLD.accepts_economic_stops))
+    EXECUTE FUNCTION fyi.notify_operators_on_itinerary_open();

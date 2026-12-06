@@ -73,9 +73,12 @@ const pendingExperience = {
   stop: experience,
   itineraryId: collaboration.id,
   itineraryTitle: collaboration.title,
+  operatorName: 'Operatore Demo',
   departureName: 'Rocca',
   arrivalName: 'Museo',
   status: 'pending',
+  revision: 1,
+  updatedAt: '2026-01-01T10:00:00Z',
 };
 
 describe('App', () => {
@@ -144,6 +147,22 @@ describe('App', () => {
     firstStop.click();
     harness.detectChanges();
     expect(map.activeStopId()).toBe('2');
+
+    const page = harness.routeNativeElement!;
+    const summary = dialogIn(page, '#route-summary');
+    page.querySelector<HTMLButtonElement>('.summary-trigger')!.click();
+    expect(summary.open).toBe(true);
+    expect(summary.textContent).toContain(second.title);
+    expect(summary.querySelector('.route-total strong')?.textContent).toContain('0,00');
+    expect(
+      Array.from(
+        summary.querySelectorAll('.summary-stops > li > strong'),
+        (stop) => stop.textContent,
+      ),
+    ).toEqual(['Porto Recanati', 'Numana']);
+    expect(summary.querySelector('.summary-experiences')).toBeNull();
+    summary.querySelector('button')!.click();
+    expect(summary.open).toBe(false);
   });
 
   it('follows the initial catalog order and averages only the selected paid stops', async () => {
@@ -163,6 +182,8 @@ describe('App', () => {
     const page = harness.routeNativeElement!;
     const [museumChoice, freeChoice, paidChoice] =
       page.querySelectorAll<HTMLInputElement>('.route-variants input');
+    const total = page.querySelector('output.route-total strong');
+    expect(total?.textContent).toContain('0,00');
     expect(page.textContent).toContain(
       'Seleziona un’esperienza opzionale per calcolare il prezzo medio.',
     );
@@ -171,18 +192,22 @@ describe('App', () => {
     harness.detectChanges();
     expect(map.stops().map(({ id }) => id)).toEqual(['a', experience.id, 'b']);
     expect(page.querySelector('[role="status"] strong')?.textContent).toContain('12,50');
+    expect(total?.textContent).toContain('12,50');
     freeChoice.click();
     harness.detectChanges();
     expect(map.stops().map(({ id }) => id)).toEqual(['a', free.id, experience.id, 'b']);
     expect(page.querySelector('[role="status"] strong')?.textContent).toContain('12,50');
+    expect(total?.textContent).toContain('12,50');
     museumChoice.click();
     harness.detectChanges();
     expect(map.stops().map(({ id }) => id)).toEqual(['a', museum.id, free.id, experience.id, 'b']);
     expect(page.querySelector('[role="status"] strong')?.textContent).toContain('10,00');
+    expect(total?.textContent).toContain('20,00');
     paidChoice.click();
     museumChoice.click();
     harness.detectChanges();
     expect(page.querySelector('[role="status"] strong')?.textContent).toContain('0,00');
+    expect(total?.textContent).toContain('0,00');
     freeChoice.click();
     harness.detectChanges();
     expect(map.stops().map(({ id }) => id)).toEqual(['a', 'b']);
@@ -249,6 +274,28 @@ describe('App', () => {
       Array.from(segment.querySelectorAll('label strong'), (name) => name.textContent),
     ).toEqual(['Visita guidata', 'Mostra', 'Degustazione']);
     expect(page.querySelector('[role="status"] strong')?.textContent).toContain('10,00');
+
+    const summary = dialogIn(page, '#route-summary');
+    page.querySelector<HTMLButtonElement>('.summary-trigger')!.click();
+    expect(summary.open).toBe(true);
+    expect(summary.querySelector('.route-total strong')?.textContent).toContain('20,00');
+    expect(
+      Array.from(
+        summary.querySelectorAll('.summary-stops > li > strong'),
+        (stop) => stop.textContent,
+      ),
+    ).toEqual(['Rocca', 'Museo', 'Belvedere']);
+    expect(
+      Array.from(summary.querySelectorAll('.summary-segment'), (segment) => segment.textContent),
+    ).toEqual(['Esperienze verso Museo', 'Esperienze verso Belvedere']);
+    expect(
+      Array.from(
+        summary.querySelectorAll('.summary-experiences li > span'),
+        (stop) => stop.textContent,
+      ),
+    ).toEqual([museum.name, experience.name, walk.name]);
+    summary.querySelector('button')!.click();
+
     segment.querySelector<HTMLButtonElement>('[aria-label="Sposta giù Visita guidata"]')!.click();
     harness.detectChanges();
     expect(map.stops().map(({ id }) => id)).toEqual([
@@ -285,6 +332,9 @@ describe('App', () => {
     const open = http.expectOne('/api/economic-stops/open');
     open.flush([collaboration]);
     http.expectOne('/api/economic-stops/mine').flush([]);
+    http
+      .expectOne('/api/economic-stops/notifications')
+      .flush({ caps: [], notifications: [], notificationsEnabled: true });
     harness.detectChanges();
     fill('economic-itinerary', collaboration.id, 'change');
     http.expectOne('/api/itineraries/public/trip').flush(collaboration);
@@ -333,6 +383,268 @@ describe('App', () => {
     expect(harness.routeNativeElement!.textContent).toContain('In attesa di approvazione');
   });
 
+  it('lets an operator revise an approved proposal, withdraw it and inspect its history', async () => {
+    const http = TestBed.inject(HttpTestingController);
+    const session = firstValueFrom(
+      TestBed.inject(DemoSession).login('economicoperator', 'economicoperator'),
+    );
+    http
+      .expectOne({ method: 'POST', url: '/api/session' })
+      .flush({ id: 'operator', role: 'EconomicOperator' });
+    await session;
+    const harness = await RouterTestingHarness.create('/operatore');
+    const approved = { ...pendingExperience, status: 'approved', revision: 2 };
+    const other = {
+      ...pendingExperience,
+      stop: { ...experience, id: 'other', name: 'Mostra' },
+      updatedAt: '2026-01-02T10:00:00Z',
+    };
+    const mine = '/api/economic-stops/mine';
+    const refresh = (data: (typeof pendingExperience)[]) => {
+      http.expectOne('/api/economic-stops/open').flush([]);
+      http.expectOne(mine).flush(data);
+      harness.detectChanges();
+    };
+    http
+      .expectOne('/api/economic-stops/notifications')
+      .flush({ caps: [], notifications: [], notificationsEnabled: true });
+    refresh([other, approved]);
+
+    const page = harness.routeNativeElement!;
+    const list = page.querySelector('main .proposal-list')!;
+    expect(
+      Array.from(list.querySelectorAll('li > .row > strong'), (title) => title.textContent),
+    ).toEqual(['Mostra', 'Degustazione']);
+    expect(list.querySelector('button[aria-label="Modifica Mostra"]')).not.toBeNull();
+    list.querySelector<HTMLButtonElement>('button[aria-label="Modifica Degustazione"]')!.click();
+    http.expectOne('/api/itineraries/public/trip').flush({
+      ...collaboration,
+      acceptsEconomicStops: false,
+      stops: [
+        { id: 'before', name: 'Belvedere', latitude: 43.46, longitude: 13.41 },
+        ...routeStops,
+      ],
+      segments: [
+        { order: 1, departureStopId: 'before', arrivalStopId: 'a' },
+        { ...collaboration.segments[0], order: 2 },
+      ],
+    });
+    harness.detectChanges();
+
+    expect(page.querySelector('#proposal-title')?.textContent).toContain('Modifica esperienza');
+    expect(page.querySelector<HTMLInputElement>('#economic-name')?.value).toBe(experience.name);
+    const segmentSelect = page.querySelector<HTMLSelectElement>('#economic-segment')!;
+    expect(segmentSelect.value).toBe('2');
+    const map = harness.routeDebugElement!.query(By.directive(RouteMap))
+      .componentInstance as RouteMap;
+    expect(map.focusedSegment()).toMatchObject({ departureStopId: 'a', arrivalStopId: 'b' });
+    const submit = page.querySelector<HTMLButtonElement>('main button[type=submit]')!;
+    const longitude = page.querySelector<HTMLInputElement>('#economic-longitude')!;
+    longitude.value = '181';
+    longitude.dispatchEvent(new Event('input', { bubbles: true }));
+    harness.detectChanges();
+    expect(submit.disabled).toBe(true);
+    longitude.value = '13.52';
+    longitude.dispatchEvent(new Event('input', { bubbles: true }));
+    segmentSelect.value = '1';
+    segmentSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    harness.detectChanges();
+    expect(submit.disabled).toBe(false);
+    submit.click();
+
+    const { id, ...fields } = experience;
+    const updatedStop = {
+      ...experience,
+      longitude: 13.52,
+      departureStopId: 'before',
+      arrivalStopId: 'a',
+    };
+    const update = http.expectOne({ method: 'PUT', url: mine + '/' + id });
+    expect(update.request.body).toEqual({
+      ...fields,
+      itineraryId: collaboration.id,
+      longitude: updatedStop.longitude,
+      departureStopId: updatedStop.departureStopId,
+      arrivalStopId: updatedStop.arrivalStopId,
+      revision: 2,
+    });
+    update.flush(null, { status: 204, statusText: 'No Content' });
+    const updated = {
+      ...pendingExperience,
+      stop: updatedStop,
+      departureName: 'Belvedere',
+      arrivalName: 'Rocca',
+      revision: 3,
+      updatedAt: '2026-01-03T10:00:00Z',
+    };
+    refresh([updated, other]);
+    expect(page.textContent).toContain('Modifica inviata e in attesa di approvazione.');
+
+    const withdraw = list.querySelector<HTMLButtonElement>(
+      'button[aria-label="Ritira Degustazione"]',
+    )!;
+    const dialog = dialogIn(page, '.withdrawal-dialog');
+    const [cancel, confirm] = dialog.querySelectorAll('button');
+    const deletion = { method: 'DELETE', url: mine + '/' + id };
+    withdraw.click();
+    expect(dialog.open).toBe(true);
+    cancel.click();
+    expect(dialog.open).toBe(false);
+    http.expectNone(deletion);
+    withdraw.click();
+    confirm.click();
+    http.expectOne(deletion).flush(null, { status: 204, statusText: 'No Content' });
+    const withdrawn = { ...updated, status: 'withdrawn', updatedAt: '2026-01-04T10:00:00Z' };
+    refresh([withdrawn, other]);
+    expect(dialog.open).toBe(false);
+    expect(list.querySelector('li:first-child [data-status]')?.textContent).toContain('Ritirata');
+    expect(list.querySelector('button[aria-label="Ritira Degustazione"]')).toBeNull();
+
+    const history = dialogIn(page, '.history-dialog');
+    list.querySelector<HTMLButtonElement>('button[aria-label="Storico Degustazione"]')!.click();
+    http.expectOne(mine + '/' + id + '/history').flush([withdrawn, updated, approved]);
+    harness.detectChanges();
+    expect(history.open).toBe(true);
+    expect(
+      Array.from(history.querySelectorAll('[data-status]'), (entry) =>
+        entry.getAttribute('data-status'),
+      ),
+    ).toEqual(['withdrawn', 'pending', 'approved']);
+    expect(history.textContent).toContain('Versione 2');
+    expect(history.textContent).toContain('Rocca → Museo');
+  });
+
+  it('opens the operator inbox from the header and shows itinerary and rejection notifications', async () => {
+    const http = TestBed.inject(HttpTestingController);
+    const session = firstValueFrom(
+      TestBed.inject(DemoSession).login('economicoperator', 'economicoperator'),
+    );
+    http
+      .expectOne({ method: 'POST', url: '/api/session' })
+      .flush({ id: 'operator', role: 'EconomicOperator' });
+    await session;
+    const harness = await RouterTestingHarness.create('/operatore');
+    const inboxApi = '/api/economic-stops/notifications';
+    const inbox = {
+      notificationsEnabled: true,
+      caps: ['60121'],
+      notifications: [
+        {
+          id: 'notice',
+          itineraryId: collaboration.id,
+          itineraryTitle: collaboration.title,
+          matchingCaps: ['60121'],
+          createdAt: '2026-01-01T10:00:00Z',
+          read: false,
+          open: true,
+        },
+        {
+          id: 'rejection',
+          itineraryId: collaboration.id,
+          itineraryTitle: collaboration.title,
+          matchingCaps: [],
+          createdAt: '2026-01-02T10:00:00Z',
+          read: false,
+          open: true,
+          proposalName: experience.name,
+          rejectionReason: 'L’esperienza è già disponibile nello stesso tratto.',
+        },
+      ],
+    };
+    http.expectOne('/api/economic-stops/open').flush([]);
+    http.expectOne('/api/economic-stops/mine').flush([]);
+    http.expectOne(inboxApi).flush(inbox);
+    harness.detectChanges();
+    const page = harness.routeNativeElement!;
+    const bell = page.querySelector<HTMLButtonElement>(
+      'header > .notification-trigger:first-child',
+    )!;
+    const dialog = dialogIn(page, '#operator-inbox');
+    expect(bell.getAttribute('aria-label')).toContain('2 da leggere');
+    expect(dialog.open).toBe(false);
+    bell.click();
+    http.expectOne(inboxApi).flush(inbox);
+    harness.detectChanges();
+    expect(dialog.open).toBe(true);
+
+    const cap = dialog.querySelector<HTMLInputElement>('#activity-cap')!;
+    const add = dialog.querySelector<HTMLButtonElement>('button[type=submit]')!;
+    const fillCap = (value: string) => {
+      cap.value = value;
+      cap.dispatchEvent(new Event('input', { bubbles: true }));
+      harness.detectChanges();
+    };
+    fillCap('00000');
+    expect(add.disabled).toBe(true);
+    fillCap('60121');
+    expect(add.disabled).toBe(true);
+    fillCap('00144');
+    expect(add.disabled).toBe(false);
+    add.click();
+    http
+      .expectOne({ method: 'PUT', url: '/api/economic-stops/activity-caps/00144' })
+      .flush(null, { status: 204, statusText: 'No Content' });
+    harness.detectChanges();
+    expect(page.querySelector('.activity-caps')?.textContent).toContain('00144');
+    expect(cap.value).toBe('');
+
+    page.querySelector<HTMLButtonElement>('[aria-label="Rimuovi CAP 60121"]')!.click();
+    http
+      .expectOne({ method: 'DELETE', url: '/api/economic-stops/activity-caps/60121' })
+      .flush(null, { status: 204, statusText: 'No Content' });
+    harness.detectChanges();
+    expect(page.querySelector('.activity-caps')?.textContent).not.toContain('60121');
+    const [notice, rejection] = dialog.querySelectorAll('.notification-list li');
+    expect(notice.textContent).toContain(collaboration.title);
+    expect(notice.textContent).toContain('60121');
+    notice.querySelector<HTMLButtonElement>('button.secondary')!.click();
+    http
+      .expectOne({ method: 'PUT', url: inboxApi + '/notice/read' })
+      .flush(null, { status: 204, statusText: 'No Content' });
+    harness.detectChanges();
+    expect(bell.querySelector('.notification-count')?.textContent).toBe('1');
+    expect(notice.classList.contains('unread')).toBe(false);
+    expect(rejection.textContent).toContain(experience.name);
+    expect(rejection.textContent).toContain('L’esperienza è già disponibile nello stesso tratto.');
+    expect(rejection.textContent).not.toContain('Proponi una tappa');
+    rejection.querySelector<HTMLButtonElement>('button')!.click();
+    http
+      .expectOne({ method: 'PUT', url: inboxApi + '/rejection/read' })
+      .flush(null, { status: 204, statusText: 'No Content' });
+    harness.detectChanges();
+    expect(bell.querySelector('.notification-count')).toBeNull();
+
+    const setting = page.querySelector<HTMLButtonElement>('[role="switch"]')!;
+    expect(setting.getAttribute('aria-checked')).toBe('true');
+    setting.click();
+    const save = http.expectOne({ method: 'PUT', url: inboxApi + '/settings' });
+    expect(save.request.body).toEqual({ notificationsEnabled: false });
+    save.flush(null, { status: 204, statusText: 'No Content' });
+    harness.detectChanges();
+    expect(setting.getAttribute('aria-checked')).toBe('false');
+
+    notice.querySelector<HTMLButtonElement>('button')!.click();
+    expect(dialog.open).toBe(false);
+    http.expectOne('/api/economic-stops/open').flush([collaboration]);
+    http.expectOne('/api/economic-stops/mine').flush([]);
+    http.expectOne('/api/itineraries/public/trip').flush(collaboration);
+    harness.detectChanges();
+    expect(page.querySelector<HTMLSelectElement>('#economic-itinerary')?.value).toBe(
+      collaboration.id,
+    );
+  });
+
+  it('keeps notification settings out of the editor workspace', async () => {
+    const editor = await loginEditor();
+    const harness = await RouterTestingHarness.create('/editor/' + editor);
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/itineraries/mine').flush([]);
+    harness.detectChanges();
+    expect(harness.routeNativeElement?.querySelector('.editor-tabs')?.textContent).not.toContain(
+      'Notifiche',
+    );
+  });
+
   it('keeps proposals visible when the editor closes participation', async () => {
     await loginEditor();
     const harness = await RouterTestingHarness.create('/editor/trip');
@@ -345,7 +657,7 @@ describe('App', () => {
     const list = '/api/economic-stops/itinerary/trip';
     page.querySelector<HTMLButtonElement>('[aria-label="Approva Degustazione"]')!.click();
     const review = http.expectOne({ method: 'PUT', url: list + '/experience' });
-    expect(review.request.body).toEqual({ approve: true });
+    expect(review.request.body).toEqual({ approve: true, revision: pendingExperience.revision });
     review.flush(null, { status: 204, statusText: 'No Content' });
     harness.detectChanges();
     expect(page.querySelector('app-proposal-review')?.textContent).toContain('Approvata');
@@ -360,6 +672,65 @@ describe('App', () => {
     expect(page.querySelector('form.participation')?.textContent).toContain('Chiusa');
     expect(page.querySelector('app-proposal-review')?.textContent).toContain('Approvata');
     http.expectNone('/api/itineraries/trip');
+  });
+
+  it('requires a message to reject a proposal and keeps the reason in the review history', async () => {
+    await loginEditor();
+    const harness = await RouterTestingHarness.create('/editor/trip');
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/itineraries/trip').flush({
+      ...collaboration,
+      proposals: [pendingExperience],
+    });
+    harness.detectChanges();
+
+    const review = harness.routeNativeElement!.querySelector('app-proposal-review')!;
+    const pending = review.querySelector('[aria-label="Da valutare"] li')!;
+    for (const detail of [
+      pendingExperience.operatorName,
+      experience.description,
+      String(experience.latitude),
+      String(experience.longitude),
+      'Rocca',
+      'Museo',
+      '12,50',
+    ]) {
+      expect(pending.textContent).toContain(detail);
+    }
+
+    const dialog = dialogIn(review, '.rejection-dialog');
+    review.querySelector<HTMLButtonElement>('[aria-label="Rifiuta Degustazione"]')!.click();
+    harness.detectChanges();
+    expect(dialog.open).toBe(true);
+
+    const textarea = dialog.querySelector('textarea')!;
+    const send = dialog.querySelector<HTMLButtonElement>('button[type=submit]')!;
+    const request = { method: 'PUT', url: '/api/economic-stops/itinerary/trip/experience' };
+    expect(send.disabled).toBe(true);
+    textarea.value = '   ';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    harness.detectChanges();
+    expect(send.disabled).toBe(true);
+    http.expectNone(request);
+
+    const reason = 'Nel tratto è già presente un’attività simile.';
+    textarea.value = '  ' + reason + '  ';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    harness.detectChanges();
+    expect(send.disabled).toBe(false);
+    send.click();
+    const rejection = http.expectOne(request);
+    expect(rejection.request.body).toEqual({
+      approve: false,
+      reason,
+      revision: pendingExperience.revision,
+    });
+    rejection.flush(null, { status: 204, statusText: 'No Content' });
+    harness.detectChanges();
+
+    expect(dialog.open).toBe(false);
+    expect(review.querySelector('[aria-label="Da valutare"]')).toBeNull();
+    expect(review.querySelector('[aria-label="Storico"] li')?.textContent).toContain(reason);
   });
 
   it('lets the editor remove one approved variant from a closed itinerary', async () => {

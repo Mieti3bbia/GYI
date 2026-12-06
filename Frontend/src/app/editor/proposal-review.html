@@ -4,7 +4,7 @@
     Aggiorna proposte
   </button>
 </div>
-@if (!removalTarget() && error(); as message) {
+@if (!removalTarget() && !rejectionTarget() && error(); as message) {
   <p class="error" role="alert">{{ message }}</p>
 }
 <p class="removal-notice" role="status">{{ removalNotice() }}</p>
@@ -25,6 +25,7 @@
               {{ status[proposal.status] }}
             </span>
           </div>
+          <p>Operatore {{ proposal.operatorName }}</p>
           <div class="proposal-segment">
             <span>{{ proposal.departureName }}</span>
             <span class="segment-arrow">→</span>
@@ -45,7 +46,7 @@
                   class="approve"
                   [disabled]="working() || busy() || !open()"
                   [attr.aria-label]="'Approva ' + proposal.stop.name"
-                  (click)="decide(proposal, true)"
+                  (click)="approve(proposal)"
                 >
                   Approva
                 </button>
@@ -54,7 +55,7 @@
                   class="decline"
                   [disabled]="working() || busy()"
                   [attr.aria-label]="'Rifiuta ' + proposal.stop.name"
-                  (click)="decide(proposal, false)"
+                  (click)="requestRejection(proposal, rejectDialog)"
                 >
                   Rifiuta
                 </button>
@@ -78,6 +79,9 @@
               Latitudine {{ proposal.stop.latitude }}, longitudine {{ proposal.stop.longitude }}
             </p>
           </details>
+          @if (proposal.rejectionReason; as reason) {
+            <p class="review-message"><strong>Motivazione del rifiuto</strong> {{ reason }}</p>
+          }
         </li>
       }
     </ul>
@@ -88,7 +92,7 @@
 
 <dialog
   #removalDialog
-  class="removal-dialog"
+  class="proposal-dialog removal-dialog"
   aria-labelledby="remove-economic-title"
   aria-describedby="remove-economic-description"
   (cancel)="working() ? $event.preventDefault() : null"
@@ -122,4 +126,47 @@
       {{ working() ? 'Rimozione in corso…' : 'Rimuovi tappa' }}
     </button>
   </div>
+</dialog>
+
+<dialog
+  #rejectDialog
+  class="proposal-dialog rejection-dialog"
+  aria-labelledby="reject-economic-title"
+  (cancel)="working() ? $event.preventDefault() : null"
+  (close)="rejectDialog.open ? null : resetRejection()"
+>
+  <h3 id="reject-economic-title">Rifiuta la proposta</h3>
+  @if (rejectionTarget(); as target) {
+    <p>{{ target.stop.name }}</p>
+  }
+  <form (submit)="$event.preventDefault(); reject(rejectDialog)">
+    <div class="field">
+      <label for="rejection-reason">Motivazione per l’operatore</label>
+      <textarea
+        id="rejection-reason"
+        #reasonInput
+        rows="4"
+        required
+        autofocus
+        [value]="rejectionReason()"
+        [readOnly]="working()"
+        (input)="rejectionReason.set(reasonInput.value)"
+      ></textarea>
+    </div>
+    @if (error(); as message) {
+      <p class="error" role="alert">{{ message }}</p>
+    }
+    <div class="actions">
+      <button type="button" class="secondary" [disabled]="working()" (click)="rejectDialog.close()">
+        Annulla
+      </button>
+      <button
+        type="submit"
+        class="remove-confirm"
+        [disabled]="working() || busy() || !rejectionReason().trim()"
+      >
+        Rifiuta e invia
+      </button>
+    </div>
+  </form>
 </dialog>
