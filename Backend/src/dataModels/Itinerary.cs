@@ -1,4 +1,5 @@
 ﻿using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using GYI.src.dataModels.interfaces;
 using GYI.src.enumerations;
 
@@ -9,57 +10,53 @@ namespace GYI.src.dataModels;
 /// </summary>
 public class Itinerary : IDataModel
 {
-    public Itinerary(FYI.DataModels.Entities.Itinerary metadata, IEnumerable<Stop> stops)
-    {
-        Metadata = metadata;
-        Stops = stops.ToList();
-    }
-
-    private FYI.DataModels.Entities.Itinerary Metadata { get; }
-
     /// <summary>The itinerary's unique identifier.</summary>
-    public Guid Id { get => Metadata.Id; set => Metadata.Id = value; }
+    public Guid Id { get; set; }
 
     /// <summary>The itinerary's title.</summary>
-    public string Title { get => Metadata.Title; set => Metadata.Title = value; }
+    public required string Title { get; set; }
 
     /// <summary>The itinerary's theme, or <see langword="null"/> when unset.</summary>
-    public string? Theme { get => Metadata.Theme; set => Metadata.Theme = value; }
+    public string? Theme { get; set; }
 
     /// <summary>The itinerary's description.</summary>
-    public string Description { get => Metadata.Description; set => Metadata.Description = value; }
+    public required string Description { get; set; }
 
     /// <summary>The geographic area the itinerary covers, or <see langword="null"/> when unset.</summary>
-    public string? GeographicArea { get => Metadata.GeographicArea; set => Metadata.GeographicArea = value; }
+    public string? GeographicArea { get; set; }
 
     /// <summary>The itinerary's publication status.</summary>
-    public ItineraryStatus Status { get => Metadata.Status; set => Metadata.Status = value; }
+    public required ItineraryStatus Status { get; set; }
 
-    /// <summary>Whether the itinerary accepts stops that charge a fee.</summary>
-    public bool AcceptsEconomicStops { get => Metadata.AcceptsEconomicStops; set => Metadata.AcceptsEconomicStops = value; }
+    /// <summary>Whether economic operators can propose optional experiences.</summary>
+    public bool AcceptsEconomicStops { get; set; }
+
+    /// <summary>The customization flag stored with the itinerary.</summary>
+    [JsonIgnore]
+    public bool IsCustomizable { get; set; }
 
     /// <summary>The identifier of the user who created the itinerary, or <see langword="null"/> when unset.</summary>
-    public Guid? CreatedBy { get => Metadata.CreatedBy; set => Metadata.CreatedBy = value; }
+    public Guid? CreatedBy { get; set; }
 
     /// <summary>The identifier of the user who last updated the itinerary, or <see langword="null"/> when unset.</summary>
-    public Guid? UpdatedBy { get => Metadata.UpdatedBy; set => Metadata.UpdatedBy = value; }
+    public Guid? UpdatedBy { get; set; }
 
     /// <summary>When the itinerary was created, or <see langword="null"/> when unset.</summary>
-    public DateTime? CreatedAt { get => Metadata.CreatedAt; set => Metadata.CreatedAt = value; }
+    public DateTime? CreatedAt { get; set; }
 
     /// <summary>When the itinerary was last updated, or <see langword="null"/> when unset.</summary>
-    public DateTime? UpdatedAt { get => Metadata.UpdatedAt; set => Metadata.UpdatedAt = value; }
+    public DateTime? UpdatedAt { get; set; }
 
-    /// <summary>The itinerary's stops in visit order. Supposedly ordered by sequence of travel.</summary>
-    public List<Stop> Stops { get; set; }
+    /// <summary>The itinerary's stops in visit order.</summary>
+    public List<Stop> Stops { get; set; } = [];
 
     /// <summary>
     /// Returns the consecutive segments between the itinerary's stops.
     /// </summary>
     /// <returns>One segment per adjacent pair of stops, ordered by visit order.</returns>
     public IReadOnlyList<Segment> GetSegments() =>
-        Stops.Zip(Stops.Skip(1), (departure, arrival) => (departure, arrival))
-             .Select((pair, index) => new Segment(Id, pair.departure.Id, pair.arrival.Id, index + 1))
+        Stops.Zip(Stops.Skip(1))
+             .Select((pair, index) => new Segment(Id, pair.First.Id, pair.Second.Id, index + 1))
              .ToArray();
 
     /// <summary>
@@ -94,24 +91,9 @@ public class Itinerary : IDataModel
         return Stops[index].Equals(stop);
     }
 
-    /// <summary>
-    /// 
-    /// </summary>
-    /// <returns></returns>
-    public List<Stop> GetApprovedStops()
-        {
-            List<Stop> listToReturn = [];
-            for (int i = 0; i < Stops.Count; i++)
-            {
-                Stop selectedStop = Stops[i];
-
-                if (selectedStop.Status == PublicationStatusEnum.Accepted.ToString())
-                {
-                    listToReturn.Add(selectedStop);
-                }
-            }
-            return listToReturn;
-        }
+    /// <summary>Returns accepted stops in visit order.</summary>
+    public List<Stop> GetApprovedStops() =>
+        Stops.Where(stop => stop.Status == nameof(PublicationStatusEnum.Accepted)).ToList();
 
     /// <inheritdoc/>
     public JsonObject GetJSONData() => IDataModel.Serialize(this);

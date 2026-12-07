@@ -52,10 +52,7 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource)
             WHERE p.operator_id = @actor ORDER BY p.updated_at DESC, p.id
             """);
         command.Parameters.AddWithValue("actor", actor);
-        await using var reader = await command.ExecuteReaderAsync(ct);
-        var proposals = new List<EconomicStopProposal>();
-        while (await reader.ReadAsync(ct)) proposals.Add(ReadProposal(reader));
-        return proposals;
+        return await ReadProposalsAsync(command, ct) ?? [];
     }
 
     public async Task<IReadOnlyList<EconomicStopProposalHistoryEntry>?> GetHistoryAsync(
@@ -160,15 +157,7 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource)
             """);
         command.Parameters.AddWithValue("id", id);
         command.Parameters.AddWithValue("editor", editor);
-        await using var reader = await command.ExecuteReaderAsync(ct);
-        if (!await reader.ReadAsync(ct)) return null;
-
-        var proposals = new List<EconomicStopProposal>();
-        do
-        {
-            if (!reader.IsDBNull(0)) proposals.Add(ReadProposal(reader));
-        } while (await reader.ReadAsync(ct));
-        return proposals;
+        return await ReadProposalsAsync(command, ct);
     }
 
     public async Task<IReadOnlyList<EconomicStopVariant>> GetPublicVariantsAsync(Guid id, CancellationToken ct)
@@ -274,12 +263,19 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource)
         if (open is null) return ProposalWriteResult.NotFound;
         if (approve && !open.Value) return ProposalWriteResult.Closed;
 
+        // A rejection and its inbox message share the same write.
         await using var update = new NpgsqlCommand($"""
-            UPDATE fyi.economic_stop_proposal p
-            SET status = @status, reviewed_by = @editor, reviewed_at = now(), rejection_reason = @reason
-            WHERE p.id = @proposal AND p.itinerary_id = @id AND p.status = 'pending' AND p.revision = @revision
-              AND (NOT @approve OR {SegmentExists})
-            RETURNING p.operator_id
+            WITH reviewed AS (
+                UPDATE fyi.economic_stop_proposal p
+                SET status = @status, reviewed_by = @editor, reviewed_at = now(), rejection_reason = @reason
+                WHERE p.id = @proposal AND p.itinerary_id = @id AND p.status = 'pending' AND p.revision = @revision
+                  AND (NOT @approve OR {SegmentExists})
+                RETURNING p.operator_id, p.itinerary_id, p.id
+            ), notified AS (
+                INSERT INTO fyi.itinerary_notification (operator_id, itinerary_id, proposal_id, matching_caps)
+                SELECT operator_id, itinerary_id, id, ARRAY[]::integer[] FROM reviewed WHERE NOT @approve
+            )
+            SELECT EXISTS (SELECT 1 FROM reviewed)
             """, connection, transaction);
         update.Parameters.AddWithValue("id", id);
         update.Parameters.AddWithValue("proposal", proposalId);
@@ -288,20 +284,7 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource)
         update.Parameters.AddWithValue("approve", approve);
         update.Parameters.AddWithValue("reason", NpgsqlDbType.Text, (object?)rejectionReason ?? DBNull.Value);
         update.Parameters.AddWithValue("status", approve ? "approved" : "rejected");
-        if (await update.ExecuteScalarAsync(ct) is not Guid operatorId) return ProposalWriteResult.Changed;
-
-        if (!approve)
-        {
-            // Review messages are delivered to the submitter independently of itinerary opportunity alerts.
-            await using var notify = new NpgsqlCommand("""
-                INSERT INTO fyi.itinerary_notification (operator_id, itinerary_id, proposal_id, matching_caps)
-                VALUES (@operator, @itinerary, @proposal, '{}')
-                """, connection, transaction);
-            notify.Parameters.AddWithValue("operator", operatorId);
-            notify.Parameters.AddWithValue("itinerary", id);
-            notify.Parameters.AddWithValue("proposal", proposalId);
-            await notify.ExecuteNonQueryAsync(ct);
-        }
+        if (await update.ExecuteScalarAsync(ct) is not true) return ProposalWriteResult.Changed;
         await transaction.CommitAsync(ct);
         return ProposalWriteResult.Saved;
     }
@@ -353,6 +336,20 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource)
 
     private static string? ReadText(NpgsqlDataReader reader, int index) =>
         reader.IsDBNull(index) ? null : reader.GetString(index);
+
+    private static async Task<IReadOnlyList<EconomicStopProposal>?> ReadProposalsAsync(
+        NpgsqlCommand command, CancellationToken ct)
+    {
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct)) return null;
+
+        var proposals = new List<EconomicStopProposal>();
+        do
+        {
+            if (!reader.IsDBNull(0)) proposals.Add(ReadProposal(reader));
+        } while (await reader.ReadAsync(ct));
+        return proposals;
+    }
 
     private static EconomicStopProposal ReadProposal(NpgsqlDataReader reader) => new(
         ReadVariant(reader), reader.GetGuid(8), reader.GetString(9), reader.GetString(10), reader.GetString(11),

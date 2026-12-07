@@ -37,6 +37,7 @@ public sealed class SessionController(SecurityManager security) : ControllerBase
     /// <returns>The session identity, or 401 when no user is signed in.</returns>
     [HttpGet]
     [Authorize]
+    [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
     public IActionResult Current() => Ok(Describe(User));
 
     private static object Describe(ClaimsPrincipal actor) => new

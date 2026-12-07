@@ -20,11 +20,6 @@ namespace tests.dataModelsTests
             Assert.AreEqual(departureStop.Id, testedSegment.DepartureStopId);
             Assert.AreEqual(arrivalStop.Id, testedSegment.ArrivalStopId);
             Assert.AreEqual(order, testedSegment.Order);
-
-            // TODO: implement JSON generation tests
-
-            // TODO: make this test work
-            // Assert.IsNull(new Segment(-1, departureStop, departureStop, -1));
         }
     }
 }

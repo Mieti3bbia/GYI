@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -27,7 +28,7 @@ function amount(control: AbstractControl<number | null>) {
 }
 
 @Component({
-  imports: [ReactiveFormsModule, RouteMap, RouterLink],
+  imports: [ReactiveFormsModule, NgTemplateOutlet, RouteMap, RouterLink],
   templateUrl: './operator-dashboard.html',
   styleUrl: './operator-dashboard.css',
 })
@@ -79,12 +80,7 @@ export class OperatorDashboard {
       return detail.segments.map((segment) => {
         const departureName = names.get(segment.departureStopId) ?? 'Partenza';
         const arrivalName = names.get(segment.arrivalStopId) ?? 'Arrivo';
-        return {
-          ...segment,
-          departureName,
-          arrivalName,
-          label: `${departureName} → ${arrivalName}`,
-        };
+        return { ...segment, departureName, arrivalName };
       });
     }
 
@@ -97,7 +93,6 @@ export class OperatorDashboard {
         arrivalStopId: stop.arrivalStopId,
         departureName,
         arrivalName,
-        label: `${departureName} → ${arrivalName}`,
       },
     ];
   });
@@ -140,9 +135,9 @@ export class OperatorDashboard {
     timeStyle: 'medium',
   });
   protected readonly inbox = signal<OperatorInbox | null>(null);
-  protected readonly inboxLoading = signal(false);
-  protected readonly inboxSaving = signal(false);
-  protected readonly inboxBusy = computed(() => this.inboxLoading() || this.inboxSaving());
+  private readonly inboxRequest = signal<'loading' | 'saving' | null>(null);
+  protected readonly inboxLoading = computed(() => this.inboxRequest() === 'loading');
+  protected readonly inboxBusy = computed(() => this.inboxRequest() !== null);
   protected readonly inboxLoadError = signal(false);
   protected readonly inboxError = signal<string | null>(null);
   protected readonly unreadCount = computed(
@@ -212,13 +207,13 @@ export class OperatorDashboard {
 
   protected loadInbox(): void {
     if (this.inboxBusy()) return;
-    this.inboxLoading.set(true);
+    this.inboxRequest.set('loading');
     this.inboxLoadError.set(false);
     this.api
       .operatorInbox()
       .pipe(
         takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.inboxLoading.set(false)),
+        finalize(() => this.inboxRequest.set(null)),
       )
       .subscribe({
         next: (inbox) => this.inbox.set(inbox),
@@ -283,11 +278,11 @@ export class OperatorDashboard {
   ): void {
     if (this.inboxBusy() || !this.inbox()) return;
     this.inboxError.set(null);
-    this.inboxSaving.set(true);
+    this.inboxRequest.set('saving');
     request
       .pipe(
         takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.inboxSaving.set(false)),
+        finalize(() => this.inboxRequest.set(null)),
       )
       .subscribe({
         next: () => this.inbox.update((inbox) => (inbox ? update(inbox) : inbox)),
@@ -336,25 +331,17 @@ export class OperatorDashboard {
   protected withdraw(dialog: HTMLDialogElement): void {
     const proposal = this.withdrawal();
     if (!proposal || this.saving() || this.loading()) return;
-    this.saving.set(true);
     this.withdrawalError.set(null);
     this.withdrawalNotice.set(null);
-    this.api
-      .withdrawProposal(proposal.stop.id)
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.saving.set(false)),
-      )
-      .subscribe({
-        next: () => {
-          if (this.editing()?.stop.id === proposal.stop.id) this.cancelEdit();
-          this.withdrawalNotice.set(`«${proposal.stop.name}» ritirata.`);
-          dialog.close();
-          this.refresh();
-        },
-        error: (error: HttpErrorResponse) =>
-          this.withdrawalError.set(error.error?.detail ?? 'Impossibile ritirare la proposta.'),
-      });
+    this.writeProposal(this.api.withdrawProposal(proposal.stop.id), {
+      next: () => {
+        if (this.editing()?.stop.id === proposal.stop.id) this.cancelEdit();
+        this.withdrawalNotice.set(`«${proposal.stop.name}» ritirata.`);
+        dialog.close();
+      },
+      error: (error) =>
+        this.withdrawalError.set(error.error?.detail ?? 'Impossibile ritirare la proposta.'),
+    });
   }
 
   protected showHistory(proposal: EconomicStopProposal, dialog: HTMLDialogElement): void {
@@ -395,7 +382,6 @@ export class OperatorDashboard {
     )
       return;
 
-    this.saving.set(true);
     this.saved.set(null);
     this.saveError.set(null);
     const input: EconomicStopInput = {
@@ -408,9 +394,35 @@ export class OperatorDashboard {
       longitude,
       price,
     };
-    const request: Observable<unknown> = editing
+    const request = editing
       ? this.api.reviseProposal(editing.stop.id, input, editing.revision)
       : this.api.submitProposal(input);
+    this.writeProposal(request, {
+      next: () => {
+        if (editing) this.cancelEdit();
+        else this.form.reset();
+        this.saved.set(
+          editing
+            ? 'Modifica inviata e in attesa di approvazione.'
+            : 'Proposta inviata e in attesa di approvazione.',
+        );
+      },
+      error: (error) => {
+        const fields = error.error?.errors as Record<string, string[]> | undefined;
+        this.saveError.set(
+          Object.values(fields ?? {})[0]?.[0] ??
+            error.error?.detail ??
+            (editing ? 'Impossibile salvare la modifica.' : 'Impossibile inviare la proposta.'),
+        );
+      },
+    });
+  }
+
+  private writeProposal(
+    request: Observable<unknown>,
+    observer: { next: () => void; error: (error: HttpErrorResponse) => void },
+  ): void {
+    this.saving.set(true);
     request
       .pipe(
         takeUntilDestroyed(this.destroyRef),
@@ -418,23 +430,10 @@ export class OperatorDashboard {
       )
       .subscribe({
         next: () => {
-          if (editing) this.cancelEdit();
-          else this.form.reset();
-          this.saved.set(
-            editing
-              ? 'Modifica inviata e in attesa di approvazione.'
-              : 'Proposta inviata e in attesa di approvazione.',
-          );
+          observer.next();
           this.refresh();
         },
-        error: (error: HttpErrorResponse) => {
-          const fields = error.error?.errors as Record<string, string[]> | undefined;
-          this.saveError.set(
-            Object.values(fields ?? {})[0]?.[0] ??
-              error.error?.detail ??
-              (editing ? 'Impossibile salvare la modifica.' : 'Impossibile inviare la proposta.'),
-          );
-        },
+        error: observer.error,
       });
   }
 

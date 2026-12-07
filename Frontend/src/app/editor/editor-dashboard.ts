@@ -132,9 +132,7 @@ export class EditorDashboard {
         map((params) => params.get('id')),
         distinctUntilChanged(),
         switchMap((id) => {
-          this.activeTab.set('itineraries');
-          this.editing.set(false);
-          this.stopFormOpen.set(false);
+          this.resetEdit();
           this.saved.set(false);
           this.confirmError.set(null);
           this.participationError.set(null);
@@ -237,9 +235,9 @@ export class EditorDashboard {
     this.activeTab.set('create');
   }
 
-  protected canSaveItinerary(): boolean {
+  protected canSaveItinerary(requiresConfirmation: boolean): boolean {
     if (this.selectedStops().length < 2) return false;
-    if (!this.publishedEdit() || this.needsConfirmation()) return true;
+    if (!this.publishedEdit() || requiresConfirmation) return true;
     const original = this.detail();
     return this.participationOpen.value !== original?.acceptsEconomicStops;
   }
@@ -264,19 +262,24 @@ export class EditorDashboard {
     if (validateFields) this.form.markAllAsTouched();
     this.saveError.set(null);
     this.stopError.set(null);
-    if ((validateFields && this.form.invalid) || !this.canSaveItinerary()) return;
+    if (
+      (validateFields && this.form.invalid) ||
+      !this.canSaveItinerary(this.routeChanged() || fieldsChanged)
+    )
+      return;
     this.participationError.set(null);
     const participation = { acceptsEconomicStops: this.participationOpen.value };
 
     const id = this.editing() ? this.detailId() : null;
     const fields = this.form.getRawValue();
     const stops = this.selectedStops().map((stop) => stop.change ?? { stopId: stop.id });
+    const submission = { ...fields, stops, participation };
     const request: Observable<ItinerarySummary | null> = id
       ? (published
           ? this.api.proposeRevision(id, stops, participation, fieldsChanged ? fields : undefined)
-          : this.api.update(id, { ...fields, stops, participation })
+          : this.api.update(id, submission)
         ).pipe(map(() => null))
-      : this.api.create({ ...fields, stops, participation });
+      : this.api.create(submission);
     this.performWrite(request, {
       next: (draft) => {
         if (draft) {
@@ -322,6 +325,10 @@ export class EditorDashboard {
       void this.router.navigate(['/editor', id], { replaceUrl: true });
       return;
     }
+    this.resetEdit();
+  }
+
+  private resetEdit(): void {
     this.activeTab.set('itineraries');
     this.editing.set(false);
     this.stopFormOpen.set(false);
@@ -424,15 +431,18 @@ export class EditorDashboard {
   private showSaveErrors(response: HttpErrorResponse): void {
     const errors = response.error?.errors;
     const keys = Object.keys(errors ?? {});
-    const stopKey = keys.find((key) => /^(stopIds|stops)/i.test(key));
-    const stopMessage = stopKey ? errors[stopKey]?.[0] : null;
-    if (typeof stopMessage === 'string') this.stopError.set(stopMessage);
-    let hasFieldError = typeof stopMessage === 'string';
-    const participationKey = keys.find((key) => /^participation\./i.test(key));
-    const participationMessage = participationKey ? errors[participationKey]?.[0] : null;
-    if (typeof participationMessage === 'string') {
-      this.participationError.set(participationMessage);
-      hasFieldError = true;
+    let hasFieldError = false;
+    const groupedErrors = [
+      { pattern: /^(stopIds|stops)/i, target: this.stopError },
+      { pattern: /^participation\./i, target: this.participationError },
+    ];
+    for (const { pattern, target } of groupedErrors) {
+      const key = keys.find((key) => pattern.test(key));
+      const message = key ? errors[key]?.[0] : null;
+      if (typeof message === 'string') {
+        target.set(message);
+        hasFieldError = true;
+      }
     }
     for (const { key } of this.fields) {
       const message = errors?.[key]?.[0];

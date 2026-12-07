@@ -112,6 +112,8 @@
           </section>
         </div>
       } @else if (tab === 'create' || editing()) {
+        @let published = publishedEdit();
+        @let requiresConfirmation = needsConfirmation();
         <div class="editor-layout">
           <section class="panel" aria-labelledby="edit-fields">
             <h2 id="edit-fields">Dati e tappe</h2>
@@ -147,12 +149,12 @@
                 <fieldset class="participation">
                   <legend>Partecipazione degli operatori economici</legend>
                   <ng-container *ngTemplateOutlet="participationFields" />
-                  @if (participationOpen.value && (!publishedEdit() || needsConfirmation())) {
+                  @if (participationOpen.value && (!published || requiresConfirmation)) {
                     <p>Le proposte potranno essere inviate dalla pubblicazione dell’itinerario.</p>
                   }
                 </fieldset>
                 <app-stop-picker
-                  [allowEditExisting]="!publishedEdit()"
+                  [allowEditExisting]="!published"
                   [selected]="selectedStops()"
                   (selectedChange)="changeStops($event)"
                   [editing]="stopFormOpen()"
@@ -162,15 +164,18 @@
                 @if (saveError(); as error) {
                   <p class="error" role="alert">{{ error }}</p>
                 }
-                @if (publishedEdit() && needsConfirmation()) {
+                @if (published && requiresConfirmation) {
                   <p>L’itinerario tornerà in bozza fino a una nuova conferma.</p>
                 }
                 <div class="actions">
-                  <button type="submit" [disabled]="stopFormOpen() || !canSaveItinerary()">
+                  <button
+                    type="submit"
+                    [disabled]="stopFormOpen() || !canSaveItinerary(requiresConfirmation)"
+                  >
                     {{
                       saving()
                         ? 'Salvataggio…'
-                        : publishedEdit() && needsConfirmation()
+                        : published && requiresConfirmation
                           ? 'Proponi modifica'
                           : editing()
                             ? 'Salva modifiche'
@@ -381,7 +386,7 @@
 
   <dialog
     #deleteDialog
-    class="delete-dialog"
+    class="modal-dialog delete-dialog"
     aria-labelledby="delete-title"
     aria-describedby="delete-description"
     (cancel)="saving() ? $event.preventDefault() : null"

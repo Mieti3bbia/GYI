@@ -29,9 +29,12 @@ export class DemoSession {
   }
 
   restore() {
-    return this.http
-      .get<SessionIdentity>('/api/session')
-      .pipe(tap((identity) => (this.identity = identity)));
+    return this.http.get<SessionIdentity>('/api/session').pipe(
+      tap({
+        next: (identity) => (this.identity = identity),
+        error: () => (this.identity = null),
+      }),
+    );
   }
 
   logout() {
@@ -40,17 +43,17 @@ export class DemoSession {
 }
 
 const requireRole =
-  (role: Role): CanActivateFn =>
+  (role: Role, revalidate = false): CanActivateFn =>
   () => {
     const session = inject(DemoSession);
     const router = inject(Router);
     const home = router.createUrlTree(['/home']);
-    if (session.id) return session.role === role ? true : home;
+    if (!revalidate && session.id) return session.role === role ? true : home;
     return session.restore().pipe(
-      map((identity) => (identity.role === role ? true : home)),
+      map((identity) => (identity.id && identity.role === role ? true : home)),
       catchError(() => of(home)),
     );
   };
 
 export const editorGuard = requireRole('Editor');
-export const operatorGuard = requireRole('EconomicOperator');
+export const operatorGuard = requireRole('EconomicOperator', true);

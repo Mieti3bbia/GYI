@@ -62,14 +62,19 @@ export class RouteMap {
   private readonly route = layerGroup();
   private readonly proposalLayer = layerGroup();
   private readonly markers = new Map<string, Marker>();
+  private readonly locatedStops = computed(() =>
+    this.stops().map((stop) => ({ stop, point: position(stop) })),
+  );
+  private readonly proposedPoint = computed(() => {
+    const proposal = this.proposedStop();
+    return proposal && position(proposal);
+  });
   private readonly segmentPoints = computed(() => {
     const segment = this.focusedSegment();
     if (!segment) return null;
-    const stops = this.stops();
-    const departure = stops.find(({ id }) => id === segment.departureStopId);
-    const arrival = stops.find(({ id }) => id === segment.arrivalStopId);
-    const from = departure && position(departure);
-    const to = arrival && position(arrival);
+    const stops = this.locatedStops();
+    const from = stops.find(({ stop }) => stop.id === segment.departureStopId)?.point;
+    const to = stops.find(({ stop }) => stop.id === segment.arrivalStopId)?.point;
     return from && to ? [from, to] : null;
   });
   protected readonly tilesUnavailable = signal(false);
@@ -126,7 +131,7 @@ export class RouteMap {
 
     effect(() => {
       const instance = this.instance();
-      const stops = this.stops();
+      const stops = this.locatedStops();
       const segment = this.focusedSegment();
       const segmentPoints = this.segmentPoints();
       if (!instance) return;
@@ -134,10 +139,9 @@ export class RouteMap {
       this.route.clearLayers();
       this.markers.clear();
 
-      const points = stops.map(position);
       const legs: LatLngTuple[][] = [];
-      points.forEach((point, index) => {
-        const next = points[index + 1];
+      stops.forEach(({ point }, index) => {
+        const next = stops[index + 1]?.point;
         if (point && next) legs.push([point, next]);
       });
       if (legs.length) {
@@ -161,8 +165,7 @@ export class RouteMap {
       }
 
       let fixedNumber = 0;
-      points.forEach((point, index) => {
-        const stop = stops[index];
+      stops.forEach(({ stop, point }) => {
         const number = stop.optional ? '+' : String(++fixedNumber);
         if (!point) return;
         const label = document.createElement('span');
@@ -199,7 +202,7 @@ export class RouteMap {
       const instance = this.instance();
       const segment = this.segmentPoints();
       const proposal = this.proposedStop();
-      const point = proposal && position(proposal);
+      const point = this.proposedPoint();
       this.proposalLayer.clearLayers();
       if (!instance || !segment || !proposal || !point) return;
 
@@ -246,8 +249,7 @@ export class RouteMap {
     const instance = this.instance();
     if (!instance) return;
     const segment = this.segmentPoints();
-    const proposal = this.proposedStop();
-    const point = proposal && position(proposal);
+    const point = this.proposedPoint();
     const points = segment
       ? [...segment, ...(point ? [point] : [])]
       : Array.from(this.markers.values(), (pin) => pin.getLatLng());

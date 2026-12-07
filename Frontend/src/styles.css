@@ -26,19 +26,11 @@ h2 {
   font-size: 1.25rem;
 }
 
-.shell {
-  width: min(100% - 2rem, 48rem);
-  margin: 2rem auto;
-}
-.dashboard,
 .panel,
 form,
 fieldset {
   display: grid;
   gap: 1rem;
-}
-.dashboard > button {
-  justify-self: start;
 }
 .panel {
   padding: clamp(1rem, 4vw, 1.5rem);
@@ -129,32 +121,33 @@ button:disabled {
   font-size: 0.75rem;
   font-weight: 700;
 }
-.route-summary,
-.inbox-dialog,
-.operator-dialog {
-  width: min(100% - 2rem, 54rem);
+.modal-dialog {
+  width: min(100% - 2rem, var(--dialog-width, 35rem));
   max-height: calc(100dvh - 2rem);
   padding: clamp(1rem, 3vw, 1.5rem);
   border: 1px solid #cbdad2;
   border-radius: 1rem;
   color: #182b25;
   background: #fffef9;
-  overflow: auto;
 }
 .route-summary,
+.inbox-dialog,
 .operator-dialog {
-  width: min(100% - 2rem, 35rem);
+  overflow: auto;
 }
-.route-summary[open],
-.inbox-dialog[open],
-.operator-dialog[open] {
+.inbox-dialog {
+  --dialog-width: 54rem;
+}
+.modal-dialog[open] {
   display: grid;
-  gap: 1rem;
+  gap: var(--dialog-gap, 1rem);
 }
-.route-summary::backdrop,
-.inbox-dialog::backdrop,
-.operator-dialog::backdrop {
+.modal-dialog::backdrop,
+.login-dialog::backdrop {
   background: #122b23a6;
+}
+.review-message {
+  white-space: pre-wrap;
 }
 .summary-trigger {
   justify-self: start;

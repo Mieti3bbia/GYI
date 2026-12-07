@@ -29,8 +29,7 @@ public sealed class ItinerariesController(PostgresDBService database, EconomicSt
         ValidateItinerary(input.Title, input.Theme, input.Description, input.GeographicArea);
         if (input.Stops is not null && input.StopIds is not null)
             ModelState.AddModelError("stops", "Invia una sola selezione di tappe.");
-        var stops = input.Stops ?? CatalogSelection(input.StopIds ?? []);
-        ValidateSelection(stops);
+        var stops = ReadSelection(input.Stops ?? CatalogSelection(input.StopIds ?? []));
         if (!ModelState.IsValid)
         {
             return ValidationProblem(ModelState);
@@ -38,7 +37,7 @@ public sealed class ItinerariesController(PostgresDBService database, EconomicSt
 
         var fields = new ItineraryFields(input.Title!, input.Theme!, input.Description!, input.GeographicArea!);
         var (result, id) = await database.CreateItineraryAsync(security.AuthorizeEditor(), fields,
-            stops.Select(stop => stop!).ToArray(), input.Participation?.AcceptsEconomicStops ?? false, ct);
+            stops, input.Participation?.AcceptsEconomicStops ?? false, ct);
         return result == ItineraryWriteResult.Saved
             ? CreatedAtAction(nameof(Detail), new { id }, new ItinerarySummary(id, fields.Title, ItineraryStatus.Pending))
             : WriteResponse(result);
@@ -108,7 +107,7 @@ public sealed class ItinerariesController(PostgresDBService database, EconomicSt
     public async Task<IActionResult> Update(Guid id, UpdateDraft input, CancellationToken ct)
     {
         ValidateItinerary(input.Title, input.Theme, input.Description, input.GeographicArea);
-        ValidateSelection(input.Stops);
+        var stops = ReadSelection(input.Stops);
         if (!ModelState.IsValid)
         {
             return ValidationProblem(ModelState);
@@ -116,7 +115,7 @@ public sealed class ItinerariesController(PostgresDBService database, EconomicSt
 
         var draftFields = new ItineraryFields(input.Title!, input.Theme!, input.Description!, input.GeographicArea!);
         var result = await database.UpdateDraftAsync(security.AuthorizeEditor(), id,
-            input.Stops.Select(stop => stop!).ToArray(), draftFields, input.Participation?.AcceptsEconomicStops, ct);
+            stops, draftFields, input.Participation?.AcceptsEconomicStops, ct);
         return WriteResponse(result);
     }
 
@@ -126,13 +125,13 @@ public sealed class ItinerariesController(PostgresDBService database, EconomicSt
     [HttpPut("{id:guid}/revision")]
     public async Task<IActionResult> ProposeRevision(Guid id, RevisePublishedItinerary input, CancellationToken ct)
     {
-        ValidateSelection(input.Stops);
+        var stops = ReadSelection(input.Stops);
         if (input.Fields is { } fields)
             ValidateItinerary(fields.Title, fields.Theme, fields.Description, fields.GeographicArea);
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
         var result = await database.ProposeRevisionAsync(security.AuthorizeEditor(), id,
-            input.Stops.Select(stop => stop!).ToArray(), input.Fields, input.Participation?.AcceptsEconomicStops, ct);
+            stops, input.Fields, input.Participation?.AcceptsEconomicStops, ct);
         return WriteResponse(result);
     }
 
@@ -225,18 +224,24 @@ public sealed class ItinerariesController(PostgresDBService database, EconomicSt
         StopInputValidation.ValidateText(ModelState, "geographicArea", geographicArea);
     }
 
-    private void ValidateSelection(DraftStopChange?[] stops)
+    private DraftStopChange[] ReadSelection(DraftStopChange?[] stops)
     {
         ValidateMinimumStops(stops.Length);
+        var selection = new DraftStopChange[stops.Length];
         for (var index = 0; index < stops.Length; index++)
         {
             var stop = stops[index];
             var field = $"stops[{index}]";
             if (stop is null || (stop.StopId is null && stop.Details is null))
+            {
                 ModelState.AddModelError(field, "Seleziona una tappa o inserisci i suoi dati.");
-            else if (stop.Details is { } details)
+                continue;
+            }
+            if (stop.Details is { } details)
                 StopInputValidation.Validate(ModelState, details, field + ".");
+            selection[index] = stop;
         }
+        return selection;
     }
 
     private void ValidateMinimumStops(int count)

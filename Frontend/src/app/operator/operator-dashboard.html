@@ -17,9 +17,7 @@
     <a routerLink="/home" class="operator-brand">
       <img src="gyi-mark.png" width="32" height="32" alt="" /> GYI.
     </a>
-    <button class="secondary" type="button" [disabled]="saving()" (click)="logout()">
-      Esci
-    </button>
+    <button class="secondary" type="button" [disabled]="saving()" (click)="logout()">Esci</button>
   </header>
 
   <main class="operator-width">
@@ -89,7 +87,7 @@
                       [value]="segment.order"
                       [selected]="segment.order.toString() === segmentOrder()"
                     >
-                      {{ segment.label }}
+                      {{ segment.departureName }} → {{ segment.arrivalName }}
                     </option>
                   }
                 </select>
@@ -269,20 +267,9 @@
                 {{ proposal.itineraryTitle }} · {{ proposal.departureName }} →
                 {{ proposal.arrivalName }}
               </p>
-              <p>{{ proposal.stop.description }}</p>
-              <p>
-                Latitudine {{ proposal.stop.latitude }}, longitudine {{ proposal.stop.longitude }}
-              </p>
-              <p>
-                {{
-                  proposal.stop.price === 0
-                    ? 'Gratuita'
-                    : euros.format(proposal.stop.price) + ' a persona'
-                }}
-              </p>
-              @if (proposal.rejectionReason; as reason) {
-                <p class="review-message"><strong>Motivazione del rifiuto</strong> {{ reason }}</p>
-              }
+              <ng-container
+                *ngTemplateOutlet="experienceDetails; context: { $implicit: proposal }"
+              />
               <div class="row">
                 <p class="proposal-status" [attr.data-status]="proposal.status">
                   {{ status[proposal.status] }}
@@ -330,7 +317,7 @@
 
   <dialog
     #withdrawDialog
-    class="operator-dialog withdrawal-dialog"
+    class="modal-dialog operator-dialog withdrawal-dialog"
     aria-labelledby="withdraw-title"
     (cancel)="saving() ? $event.preventDefault() : null"
     (close)="withdrawDialog.open ? null : withdrawal.set(null)"
@@ -365,7 +352,7 @@
 
   <dialog
     #historyDialog
-    class="operator-dialog history-dialog"
+    class="modal-dialog operator-dialog history-dialog"
     aria-labelledby="history-title"
     (close)="historyDialog.open ? null : history.set(null)"
   >
@@ -393,18 +380,7 @@
                 <strong>{{ entry.stop.name }}</strong> · Versione {{ entry.revision }}
               </p>
               <p>{{ entry.departureName }} → {{ entry.arrivalName }}</p>
-              <p>{{ entry.stop.description }}</p>
-              <p>Latitudine {{ entry.stop.latitude }}, longitudine {{ entry.stop.longitude }}</p>
-              <p>
-                {{
-                  entry.stop.price === 0
-                    ? 'Gratuita'
-                    : euros.format(entry.stop.price) + ' a persona'
-                }}
-              </p>
-              @if (entry.rejectionReason; as reason) {
-                <p class="review-message"><strong>Motivazione del rifiuto</strong> {{ reason }}</p>
-              }
+              <ng-container *ngTemplateOutlet="experienceDetails; context: { $implicit: entry }" />
             </li>
           }
         </ol>
@@ -419,7 +395,7 @@
   <dialog
     #inboxDialog
     id="operator-inbox"
-    class="inbox-dialog"
+    class="modal-dialog inbox-dialog"
     aria-labelledby="operator-inbox-title"
   >
     <div class="row">
@@ -569,3 +545,12 @@
     </div>
   </dialog>
 </div>
+
+<ng-template #experienceDetails let-entry>
+  <p>{{ entry.stop.description }}</p>
+  <p>Latitudine {{ entry.stop.latitude }}, longitudine {{ entry.stop.longitude }}</p>
+  <p>{{ entry.stop.price === 0 ? 'Gratuita' : euros.format(entry.stop.price) + ' a persona' }}</p>
+  @if (entry.rejectionReason; as reason) {
+    <p class="review-message"><strong>Motivazione del rifiuto</strong> {{ reason }}</p>
+  }
+</ng-template>

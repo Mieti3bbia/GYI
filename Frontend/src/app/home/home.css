@@ -245,10 +245,6 @@
   background: var(--card);
 }
 
-.login-dialog::backdrop {
-  background: #122b23a6;
-}
-
 .login-dialog form {
   margin-top: 1.15rem;
 }

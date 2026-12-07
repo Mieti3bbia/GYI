@@ -1,108 +1,77 @@
 using GYI.src.dataModels;
 using GYI.src.enumerations;
 
-namespace tests.dataModelsTests
+namespace tests.dataModelsTests;
+
+[TestClass]
+public sealed class ItineraryTests
 {
-    [TestClass]
-    public sealed class ItineraryTests
+    [TestMethod]
+    public void CreatesAnItineraryWithIndependentStopOrder()
     {
-        [TestMethod]
-        public void TestItineraryFactory()
-        {
-            Itinerary testedItinerary = new(new FYI.DataModels.Entities.Itinerary
-                {
-                    Id = TestSampleFactory.sampleItineraryID,
-                    Title = TestSampleFactory.sampleItineraryTitle,
-                    Description = TestSampleFactory.sampleItineraryDescription,
-                    Theme = TestSampleFactory.sampleItineraryTheme,
-                    GeographicArea = TestSampleFactory.sampleItineraryGeographicArea,
-                    Status = TestSampleFactory.sampleItineraryStatus,
-                    CreatedBy = TestSampleFactory.sampleItineraryCreatedBy,
-                    UpdatedBy = TestSampleFactory.sampleItineraryUpdatedBy,
-                    CreatedAt = TestSampleFactory.sampleItineraryCreatedAt,
-                    UpdatedAt = TestSampleFactory.sampleItineraryUpdatedAt,
-                    AcceptsEconomicStops = TestSampleFactory.sampleItineraryAcceptsEconomicStops, 
-                    IsCustomizable = TestSampleFactory.sampleItineraryIsCustomizable
-                }, 
-                TestSampleFactory.sampleItineraryOrderedStopsList
-            );
-            TestItineraryParameters(testedItinerary);
-        }
+        var itinerary = TestSampleFactory.CreateSampleItinerary();
+        var another = TestSampleFactory.CreateSampleItinerary();
+        string[] expectedStops = ["stop_ID0", "stop_ID1", "stop_ID2", "stop_ID3", "stop_ID4"];
 
-        [TestMethod]
-        public void TestItineraryCreation()
-        {
-            Itinerary testedItinerary = TestSampleFactory.CreateSampleItinerary();
-            TestItineraryParameters(testedItinerary);
+        Assert.AreEqual(ItineraryStatus.Confirmed, itinerary.Status);
+        Assert.IsTrue(itinerary.AcceptsEconomicStops);
+        Assert.AreNotSame(itinerary.Stops, another.Stops);
+        CollectionAssert.AreEqual(
+            expectedStops,
+            itinerary.Stops.Select(stop => stop.Name).ToArray());
+    }
 
-            //TODO: implement JSON generation tests
-        }
+    [TestMethod]
+    public void SerializesItineraryMetadataWithoutTheStoredCustomizationFlag()
+    {
+        var itinerary = TestSampleFactory.CreateSampleItinerary();
+        var json = itinerary.GetJSONData();
 
-        [TestMethod]
-        public void TestItineraryStopLogic()
-        {
-            Itinerary testedItinerary = TestSampleFactory.CreateSampleItinerary();
-            Itinerary checkItinerary = TestSampleFactory.CreateSampleItinerary();
-            checkItinerary.Id = Guid.Parse("00000000-0000-0000-0000-000000000066");
-            checkItinerary.Title = "Lignano 'n' Pio (edited)";
-            Stop stop99 = TestSampleFactory.CreateSampleStop();
-            stop99.Id = Guid.Parse("00000000-0000-0000-0000-000000000999");
-            stop99.Name = "stop_ID999";
+        Assert.IsTrue(itinerary.IsCustomizable);
+        Assert.IsFalse(json.ContainsKey("isCustomizable"));
+        Assert.AreEqual("Lignano 'n' Pio", json["title"]?.GetValue<string>());
+        Assert.AreEqual("Cultural", json["theme"]?.GetValue<string>());
+        Assert.AreEqual("Liguria", json["geographicArea"]?.GetValue<string>());
+        Assert.AreEqual("confirmed", json["status"]?.GetValue<string>());
+    }
 
-            // check approved stops recognition
-            Assert.HasCount(TestSampleFactory.sampleItineraryListApprovedCount, testedItinerary.GetApprovedStops());
+    [TestMethod]
+    public void InsertsAnOptionalStopInVisitOrder()
+    {
+        var itinerary = TestSampleFactory.CreateSampleItinerary();
+        var optional = TestSampleFactory.CreateSampleStop();
+        var originalStops = itinerary.Stops.ToArray();
 
-            // check itineraries equalities, stop insertion and getter
-            Assert.AreEqual(checkItinerary, testedItinerary); // only the orderedStopsList establishes equality.
-            Assert.IsFalse(testedItinerary.AddFacultativeStop(stop99)); // false with fixed stop
-            Assert.AreEqual(checkItinerary, testedItinerary);
+        Assert.HasCount(3, itinerary.GetApprovedStops());
+        Assert.IsFalse(itinerary.AddFacultativeStop(optional));
+        CollectionAssert.AreEqual(originalStops, itinerary.Stops);
 
-            stop99.IsFixed = false;
-            Stop sampleStop = TestSampleFactory.CreateSampleStop();
-            sampleStop.IsFixed = false;
-            sampleStop.Id = Guid.Parse("00000000-0000-0000-0000-000000000012");
-            Assert.IsTrue(testedItinerary.AddFacultativeStop(stop99)); // true with facultative stop
-            Assert.IsTrue(testedItinerary.AddFacultativeStop(sampleStop, 1));
-            Assert.IsTrue(testedItinerary.AddFacultativeStop(stop99, 1));
-            Assert.AreEqual(stop99, testedItinerary.Stops[1]);
-            Assert.AreEqual(sampleStop, testedItinerary.Stops[2]);
-            Assert.AreEqual(stop99, testedItinerary.Stops.Last());
-            Assert.AreNotEqual(checkItinerary, testedItinerary); // added new stops, so the itineraries are no longer equal
-        }
+        optional.IsFixed = false;
+        Assert.IsTrue(itinerary.AddFacultativeStop(optional));
+        Assert.IsFalse(itinerary.AddFacultativeStop(optional));
 
-        [TestMethod]
-        public void TestSegmentsGeneration()
-        {
-            Itinerary testedItinerary = TestSampleFactory.CreateSampleItinerary();
-            IReadOnlyList<Segment> testedSegmentList = testedItinerary.GetSegments();
-            IReadOnlyList<Segment> sampleSegmentList = TestSampleFactory.sampleSegmentList;
+        var another = TestSampleFactory.CreateSampleStop();
+        another.IsFixed = false;
+        Assert.IsTrue(itinerary.AddFacultativeStop(another, 1));
+        Assert.IsTrue(itinerary.AddFacultativeStop(optional, 1));
+        Assert.AreSame(optional, itinerary.Stops[1]);
+        Assert.AreSame(another, itinerary.Stops[2]);
+        Assert.AreSame(optional, itinerary.Stops[^1]);
+    }
 
-            Assert.HasCount(sampleSegmentList.Count, testedSegmentList);
-            for (int i = 0; i < testedSegmentList.Count; i++)
-            {
-                Assert.AreEqual(sampleSegmentList[i], testedSegmentList[i]);
-            }
-        }
+    [TestMethod]
+    public void BuildsOneBasedSegmentsForEveryAdjacentStop()
+    {
+        var itinerary = TestSampleFactory.CreateSampleItinerary();
+        var stops = itinerary.Stops;
+        Segment[] expected =
+        [
+            new(itinerary.Id, stops[0].Id, stops[1].Id, 1),
+            new(itinerary.Id, stops[1].Id, stops[2].Id, 2),
+            new(itinerary.Id, stops[2].Id, stops[3].Id, 3),
+            new(itinerary.Id, stops[3].Id, stops[4].Id, 4)
+        ];
 
-
-        private static void TestItineraryParameters(Itinerary testedItinerary)
-        {
-            Assert.IsNotNull(testedItinerary);
-            if (testedItinerary is not null)
-            {
-                Assert.AreEqual(TestSampleFactory.sampleItineraryID, testedItinerary.Id);
-                Assert.AreEqual(TestSampleFactory.sampleItineraryTitle, testedItinerary.Title);
-                Assert.AreEqual(TestSampleFactory.sampleItineraryDescription, testedItinerary.Description);
-                Assert.AreEqual(TestSampleFactory.sampleItineraryTheme, testedItinerary.Theme);
-                Assert.AreEqual(TestSampleFactory.sampleItineraryGeographicArea, testedItinerary.GeographicArea);
-                Assert.AreEqual(TestSampleFactory.sampleItineraryStatus, testedItinerary.Status);
-                Assert.AreEqual(TestSampleFactory.sampleItineraryCreatedBy, testedItinerary.CreatedBy);
-                Assert.AreEqual(TestSampleFactory.sampleItineraryUpdatedBy, testedItinerary.UpdatedBy);
-                Assert.AreEqual(TestSampleFactory.sampleItineraryCreatedAt, testedItinerary.CreatedAt);
-                Assert.AreEqual(TestSampleFactory.sampleItineraryUpdatedAt, testedItinerary.UpdatedAt);
-                Assert.AreEqual(TestSampleFactory.sampleItineraryAcceptsEconomicStops, testedItinerary.AcceptsEconomicStops);
-                Assert.AreEqual(TestSampleFactory.sampleItineraryOrderedStopsList, testedItinerary.Stops);
-            }
-        }
+        CollectionAssert.AreEqual(expected, itinerary.GetSegments().ToArray());
     }
 }

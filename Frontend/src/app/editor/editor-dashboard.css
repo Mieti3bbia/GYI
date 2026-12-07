@@ -222,16 +222,11 @@ h1 {
 }
 
 .delete-dialog {
-  width: min(100% - 2rem, 28rem);
-  max-height: calc(100dvh - 2rem);
+  --dialog-width: 28rem;
+  --dialog-gap: 0.85rem;
   padding: 1.35rem;
   color: var(--editor-ink);
   overflow-wrap: anywhere;
-}
-
-.delete-dialog[open] {
-  display: grid;
-  gap: 0.85rem;
 }
 
 .delete-dialog::backdrop {

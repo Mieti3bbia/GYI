@@ -36,10 +36,9 @@ export class Home {
   protected readonly catalogError = signal(false);
   protected readonly loadingDetail = signal(false);
   protected readonly detailError = signal(false);
-  protected readonly route = computed(() => {
+  private readonly legs = computed(() => {
     const detail = this.itinerary();
     if (!detail) return [];
-    const selection = this.selectedVariants();
     const variantsByDeparture = new Map<string, EconomicStop[]>();
     for (const variant of detail.variants ?? []) {
       const variants = variantsByDeparture.get(variant.departureStopId);
@@ -52,9 +51,15 @@ export class Home {
         variantsByDeparture
           .get(stop.id)
           ?.filter(({ arrivalStopId }) => arrivalStopId === next?.id) ?? [];
-      const selected = variants.filter(({ id }) => selection.has(id));
-      return { stop, next, variants, selected };
+      return { stop, next, variants };
     });
+  });
+  protected readonly route = computed(() => {
+    const selection = this.selectedVariants();
+    return this.legs().map((leg) => ({
+      ...leg,
+      selected: leg.variants.filter(({ id }) => selection.has(id)),
+    }));
   });
   protected readonly mappedStops = computed(() =>
     this.route().flatMap(({ stop, selected }) => [
@@ -71,6 +76,10 @@ export class Home {
     return { total, average: selected.length ? averagePaid : null };
   });
   protected readonly euros = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
+
+  protected experiencePrice(price: number): string {
+    return price === 0 ? 'Gratuita' : this.euros.format(price) + ' a persona';
+  }
 
   constructor() {
     this.detailRequests

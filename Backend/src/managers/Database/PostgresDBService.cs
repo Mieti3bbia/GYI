@@ -3,8 +3,6 @@ using GYI.src.enumerations;
 using Npgsql;
 using NpgsqlTypes;
 using System.Globalization;
-using ItineraryEntity = FYI.DataModels.Entities.Itinerary;
-using StopEntity = FYI.DataModels.Entities.Stop;
 
 namespace FYI.Managers.Database;
 
@@ -12,7 +10,7 @@ namespace FYI.Managers.Database;
 /// Stores itineraries and catalog stops in the <c>fyi</c> schema.
 /// </summary>
 /// <remarks>
-/// Queries map snake_case columns to entity properties explicitly and treat fixed stops as
+/// Queries map database columns to model properties explicitly and treat fixed stops as
 /// selectable only while they remain accepted, well formed, and within valid coordinate bounds.
 /// </remarks>
 public sealed class PostgresDBService(NpgsqlDataSource dataSource)
@@ -88,6 +86,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource)
 
     public async Task<Itinerary?> GetItineraryAsync(Guid? editor, Guid id, CancellationToken ct)
     {
+        const int stopColumn = 11;
         await using var command = dataSource.CreateCommand($"""
             SELECT i.title, i.theme, i.description, i.geographic_area, i.is_customizable, i.created_at,
                    i.updated_by, i.updated_at, i.status, i.created_by,
@@ -107,7 +106,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource)
             return null;
         }
 
-        var metadata = new ItineraryEntity
+        var itinerary = new Itinerary
         {
             Id = id,
             Title = reader.GetString(0),
@@ -122,16 +121,15 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource)
             CreatedBy = ReadNullable<Guid>(reader, 9),
             AcceptsEconomicStops = reader.GetBoolean(10)
         };
-        var stops = new List<Stop>();
         do
         {
-            if (!reader.IsDBNull(11))
+            if (!reader.IsDBNull(stopColumn))
             {
-                stops.Add(ReadStop(reader, 11));
+                itinerary.Stops.Add(ReadStop(reader, stopColumn));
             }
         } while (await reader.ReadAsync(ct));
 
-        return new Itinerary(metadata, stops);
+        return itinerary;
     }
 
     public async Task<ItineraryWriteResult> DeleteItineraryAsync(Guid editor, Guid id, CancellationToken ct)
@@ -227,26 +225,11 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource)
             if (result != ItineraryWriteResult.Saved) return result;
         }
 
-        await using var update = new NpgsqlCommand($"""
-            UPDATE fyi.itinerary SET {(fieldsChanged ? ItineraryFieldsAssignment : "")}
-                status = @status, accepts_economic_stops = @accepts,
-                updated_by = @editor, updated_at = CURRENT_TIMESTAMP AT TIME ZONE 'UTC'
-            WHERE id = @id
-            """, connection, transaction);
-        update.Parameters.AddWithValue("editor", editor);
-        update.Parameters.AddWithValue("status", routeChanged || fieldsChanged ? Pending : Confirmed);
-        update.Parameters.AddWithValue("accepts", acceptsEconomicStops ?? (!routeChanged && wasOpen));
-        update.Parameters.AddWithValue("id", id);
-        if (fieldsChanged && fields is not null)
-            AddItineraryFields(update, fields);
-        try
-        {
-            await update.ExecuteNonQueryAsync(ct);
-        }
-        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation)
-        {
-            return ItineraryWriteResult.TitleConflict;
-        }
+        var status = routeChanged || fieldsChanged ? Pending : Confirmed;
+        var accepts = acceptsEconomicStops ?? (!routeChanged && wasOpen);
+        var update = await UpdateItineraryAsync(connection, transaction, id, editor,
+            fieldsChanged ? fields : null, accepts, status, ct);
+        if (update != ItineraryWriteResult.Saved) return update;
         await transaction.CommitAsync(ct);
         return ItineraryWriteResult.Saved;
     }
@@ -292,33 +275,43 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource)
         if (HasDuplicateStopIds(stops)) return ItineraryWriteResult.DuplicateStops;
         await using var connection = await dataSource.OpenConnectionAsync(ct);
         await using var transaction = await connection.BeginTransactionAsync(ct);
-        await using var update = new NpgsqlCommand($"""
-            UPDATE fyi.itinerary
-            SET {(fields is null ? "" : ItineraryFieldsAssignment)}
-                accepts_economic_stops = coalesce(@accepts, accepts_economic_stops),
-                updated_by = @editor, updated_at = CURRENT_TIMESTAMP AT TIME ZONE 'UTC'
-            WHERE id = @id AND created_by = @editor AND status = @pending
-            """, connection, transaction);
-        AddEditorScope(update, editor);
-        update.Parameters.AddWithValue("id", id);
-        update.Parameters.AddWithValue("accepts", NpgsqlDbType.Boolean, (object?)acceptsEconomicStops ?? DBNull.Value);
-        if (fields is not null) AddItineraryFields(update, fields);
-        try
-        {
-            if (await update.ExecuteNonQueryAsync(ct) == 0)
-            {
-                return ItineraryWriteResult.NotFound;
-            }
-        }
-        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation)
-        {
-            return ItineraryWriteResult.TitleConflict;
-        }
+        var update = await UpdateItineraryAsync(connection, transaction, id, editor,
+            fields, acceptsEconomicStops, revisedStatus: null, ct);
+        if (update != ItineraryWriteResult.Saved) return update;
 
         var selection = await WriteStopsAsync(connection, transaction, id, editor, stops, ct);
         if (selection != ItineraryWriteResult.Saved) return selection;
         await transaction.CommitAsync(ct);
         return ItineraryWriteResult.Saved;
+    }
+
+    private static async Task<ItineraryWriteResult> UpdateItineraryAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, Guid id, Guid editor,
+        ItineraryFields? fields, bool? acceptsEconomicStops, string? revisedStatus, CancellationToken ct)
+    {
+        var statusAssignment = revisedStatus is null ? "" : "status = @revisedStatus,";
+        await using var update = new NpgsqlCommand($"""
+            UPDATE fyi.itinerary
+            SET {(fields is null ? "" : ItineraryFieldsAssignment)} {statusAssignment}
+                accepts_economic_stops = coalesce(@accepts, accepts_economic_stops),
+                updated_by = @editor, updated_at = CURRENT_TIMESTAMP AT TIME ZONE 'UTC'
+            WHERE id = @id AND created_by = @editor AND status = @currentStatus
+            """, connection, transaction);
+        update.Parameters.AddWithValue("id", id);
+        update.Parameters.AddWithValue("editor", editor);
+        update.Parameters.AddWithValue("currentStatus", revisedStatus is null ? Pending : Confirmed);
+        update.Parameters.AddWithValue("accepts", NpgsqlDbType.Boolean, (object?)acceptsEconomicStops ?? DBNull.Value);
+        if (revisedStatus is not null) update.Parameters.AddWithValue("revisedStatus", revisedStatus);
+        if (fields is not null) AddItineraryFields(update, fields);
+        try
+        {
+            return await update.ExecuteNonQueryAsync(ct) == 0
+                ? ItineraryWriteResult.NotFound : ItineraryWriteResult.Saved;
+        }
+        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            return ItineraryWriteResult.TitleConflict;
+        }
     }
 
     private static async Task<ItineraryWriteResult> WriteStopsAsync(
@@ -467,26 +460,26 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource)
         return stops.Any(stop => stop.StopId is Guid id && !ids.Add(id));
     }
 
-    private static Stop ReadStop(NpgsqlDataReader reader, int offset) => new(new StopEntity
+    private static Stop ReadStop(NpgsqlDataReader reader, int offset) => new()
     {
         Id = reader.GetGuid(offset),
         Name = reader.GetString(offset + 1),
         Description = reader.GetString(offset + 2),
-        CoordinateY = reader.GetDecimal(offset + 3),
-        CoordinateX = reader.GetDecimal(offset + 4),
+        Latitude = reader.GetDecimal(offset + 3),
+        Longitude = reader.GetDecimal(offset + 4),
         Municipality = ReadText(reader, offset + 5),
         Province = ReadText(reader, offset + 6),
         SourceUrl = ReadText(reader, offset + 7),
         Status = reader.GetString(offset + 8),
         IsFixed = reader.GetBoolean(offset + 9),
-        Cap = reader.GetDecimal(offset + 10),
+        NumericCap = reader.GetDecimal(offset + 10),
         Price = reader.GetDecimal(offset + 11),
         ProposedBy = ReadNullable<Guid>(reader, offset + 12),
         CreatedAt = ReadNullable<DateTime>(reader, offset + 13),
         UpdatedAt = ReadNullable<DateTime>(reader, offset + 14),
         ApprovedBy = ReadNullable<Guid>(reader, offset + 15),
         ApprovedAt = ReadNullable<DateTime>(reader, offset + 16)
-    });
+    };
 
     private static string? ReadText(NpgsqlDataReader reader, int column) =>
         reader.IsDBNull(column) ? null : reader.GetString(column);

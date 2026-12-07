@@ -1,6 +1,6 @@
 <div class="row">
   <h3>Proposte degli operatori</h3>
-  <button type="button" class="secondary" [disabled]="working() || busy()" (click)="load()">
+  <button type="button" class="secondary" [disabled]="blocked()" (click)="load()">
     Aggiorna proposte
   </button>
 </div>
@@ -44,7 +44,7 @@
                 <button
                   type="button"
                   class="approve"
-                  [disabled]="working() || busy() || !open()"
+                  [disabled]="blocked() || !open()"
                   [attr.aria-label]="'Approva ' + proposal.stop.name"
                   (click)="approve(proposal)"
                 >
@@ -53,7 +53,7 @@
                 <button
                   type="button"
                   class="decline"
-                  [disabled]="working() || busy()"
+                  [disabled]="blocked()"
                   [attr.aria-label]="'Rifiuta ' + proposal.stop.name"
                   (click)="requestRejection(proposal, rejectDialog)"
                 >
@@ -64,7 +64,7 @@
               <button
                 type="button"
                 class="remove"
-                [disabled]="working() || busy()"
+                [disabled]="blocked()"
                 [attr.aria-label]="'Rimuovi tappa economica ' + proposal.stop.name"
                 (click)="requestRemoval(proposal, removalDialog)"
               >
@@ -92,7 +92,7 @@
 
 <dialog
   #removalDialog
-  class="proposal-dialog removal-dialog"
+  class="modal-dialog proposal-dialog removal-dialog"
   aria-labelledby="remove-economic-title"
   aria-describedby="remove-economic-description"
   (cancel)="working() ? $event.preventDefault() : null"
@@ -130,7 +130,7 @@
 
 <dialog
   #rejectDialog
-  class="proposal-dialog rejection-dialog"
+  class="modal-dialog proposal-dialog rejection-dialog"
   aria-labelledby="reject-economic-title"
   (cancel)="working() ? $event.preventDefault() : null"
   (close)="rejectDialog.open ? null : resetRejection()"
@@ -163,7 +163,7 @@
       <button
         type="submit"
         class="remove-confirm"
-        [disabled]="working() || busy() || !rejectionReason().trim()"
+        [disabled]="blocked() || !rejectionReason().trim()"
       >
         Rifiuta e invia
       </button>

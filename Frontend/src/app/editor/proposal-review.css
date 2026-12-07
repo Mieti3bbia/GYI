@@ -154,19 +154,12 @@ details p {
 }
 
 .proposal-dialog {
-  width: min(100% - 2rem, 27rem);
-  max-height: calc(100dvh - 2rem);
+  --dialog-width: 27rem;
+  --dialog-gap: 0.8rem;
   padding: 1.3rem;
   overflow-wrap: anywhere;
   border: 1px solid #ebc4ba;
-  border-radius: 1rem;
   color: inherit;
-  background: #fffef9;
-}
-
-.proposal-dialog[open] {
-  display: grid;
-  gap: 0.8rem;
 }
 
 .proposal-dialog::backdrop {
@@ -175,8 +168,4 @@ details p {
 
 .proposal-dialog .actions {
   justify-content: flex-end;
-}
-
-.review-message {
-  white-space: pre-wrap;
 }

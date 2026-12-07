@@ -4,3 +4,5 @@
 appsettings.Development.json
 bin/
 obj/
+TestResults/
+*.DotSettings.user

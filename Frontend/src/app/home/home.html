@@ -118,11 +118,7 @@
                                   <span>
                                     <strong>{{ variant.name }}</strong>
                                     <small>{{ variant.description }}</small>
-                                    <small>{{
-                                      variant.price === 0
-                                        ? 'Gratuita'
-                                        : euros.format(variant.price) + ' a persona'
-                                    }}</small>
+                                    <small>{{ experiencePrice(variant.price) }}</small>
                                   </span>
                                 </label>
                                 @if (leg.selected.length > 1 && position >= 0) {
@@ -173,7 +169,7 @@
                   <dialog
                     #summaryDialog
                     id="route-summary"
-                    class="route-summary"
+                    class="modal-dialog route-summary"
                     aria-labelledby="route-summary-title"
                   >
                     <header class="row">
@@ -205,11 +201,7 @@
                               @for (variant of leg.selected; track variant.id) {
                                 <li>
                                   <span>{{ variant.name }}</span>
-                                  <small>{{
-                                    variant.price === 0
-                                      ? 'Gratuita'
-                                      : euros.format(variant.price) + ' a persona'
-                                  }}</small>
+                                  <small>{{ experiencePrice(variant.price) }}</small>
                                 </li>
                               }
                             </ol>

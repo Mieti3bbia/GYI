@@ -41,6 +41,7 @@ export class ProposalReview {
     this.proposals().some(({ status }) => status === 'pending'),
   );
   protected readonly working = signal(false);
+  protected readonly blocked = computed(() => this.working() || this.busy());
   protected readonly error = signal<string | null>(null);
   protected readonly removalTarget = signal<EconomicStopProposal | null>(null);
   protected readonly removalNotice = signal('');
@@ -50,23 +51,15 @@ export class ProposalReview {
   protected readonly euros = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
 
   protected load(): void {
-    if (this.working() || this.busy()) return;
-    this.error.set(null);
-    this.working.set(true);
-    this.api
-      .itineraryProposals(this.itineraryId())
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.working.set(false)),
-      )
-      .subscribe({
-        next: (proposals) => this.proposals.set(proposals),
-        error: () => this.error.set('Impossibile caricare le proposte.'),
-      });
+    if (this.blocked()) return;
+    this.perform(this.api.itineraryProposals(this.itineraryId()), {
+      next: (proposals) => this.proposals.set(proposals),
+      error: () => this.error.set('Impossibile caricare le proposte.'),
+    });
   }
 
   protected approve(proposal: EconomicStopProposal): void {
-    if (this.working() || this.busy() || proposal.status !== 'pending' || !this.open()) return;
+    if (this.blocked() || proposal.status !== 'pending' || !this.open()) return;
     this.saveStatus(
       proposal.stop.id,
       { status: 'approved' },
@@ -79,7 +72,7 @@ export class ProposalReview {
   }
 
   protected requestRejection(proposal: EconomicStopProposal, dialog: HTMLDialogElement): void {
-    if (this.working() || this.busy() || proposal.status !== 'pending') return;
+    if (this.blocked() || proposal.status !== 'pending') return;
     this.error.set(null);
     this.rejectionReason.set('');
     this.rejectionTarget.set(proposal);
@@ -94,7 +87,7 @@ export class ProposalReview {
   protected reject(dialog: HTMLDialogElement): void {
     const proposal = this.rejectionTarget();
     const reason = this.rejectionReason().trim();
-    if (!proposal || !reason || this.working() || this.busy()) return;
+    if (!proposal || !reason || this.blocked()) return;
     this.saveStatus(
       proposal.stop.id,
       { status: 'rejected', rejectionReason: reason },
@@ -109,7 +102,7 @@ export class ProposalReview {
   }
 
   protected requestRemoval(proposal: EconomicStopProposal, dialog: HTMLDialogElement): void {
-    if (this.working() || this.busy() || proposal.status !== 'approved') return;
+    if (this.blocked() || proposal.status !== 'approved') return;
     this.error.set(null);
     this.removalNotice.set('');
     this.removalTarget.set(proposal);
@@ -123,7 +116,7 @@ export class ProposalReview {
 
   protected remove(dialog: HTMLDialogElement): void {
     const proposal = this.removalTarget();
-    if (!proposal || this.working() || this.busy()) return;
+    if (!proposal || this.blocked()) return;
     this.saveStatus(
       proposal.stop.id,
       { status: 'removed' },
@@ -143,6 +136,21 @@ export class ProposalReview {
     fallbackError: string,
     saved?: () => void,
   ): void {
+    this.perform(request, {
+      next: () => {
+        this.proposals.update((items) =>
+          items.map((item) => (item.stop.id === proposalId ? { ...item, ...changes } : item)),
+        );
+        saved?.();
+      },
+      error: (error) => this.error.set(error.error?.detail ?? fallbackError),
+    });
+  }
+
+  private perform<T>(
+    request: Observable<T>,
+    observer: { next: (result: T) => void; error: (error: HttpErrorResponse) => void },
+  ): void {
     this.error.set(null);
     this.working.set(true);
     request
@@ -150,14 +158,6 @@ export class ProposalReview {
         takeUntilDestroyed(this.destroyRef),
         finalize(() => this.working.set(false)),
       )
-      .subscribe({
-        next: () => {
-          this.proposals.update((items) =>
-            items.map((item) => (item.stop.id === proposalId ? { ...item, ...changes } : item)),
-          );
-          saved?.();
-        },
-        error: (error: HttpErrorResponse) => this.error.set(error.error?.detail ?? fallbackError),
-      });
+      .subscribe(observer);
   }
 }

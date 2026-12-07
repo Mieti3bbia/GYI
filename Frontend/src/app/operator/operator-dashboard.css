@@ -198,9 +198,6 @@ select {
   padding: 0.75rem;
   background: #fff;
 }
-.review-message {
-  white-space: pre-wrap;
-}
 .proposal-status {
   padding: 0.15rem 0.6rem;
   border-radius: 1rem;

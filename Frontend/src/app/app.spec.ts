@@ -18,6 +18,20 @@ async function loginEditor(): Promise<string> {
   return (await response).id;
 }
 
+const operatorIdentity = { id: 'operator', role: 'EconomicOperator' };
+
+function expectSessionCheck(http: HttpTestingController) {
+  return vi.waitFor(() => http.expectOne({ method: 'GET', url: '/api/session' }));
+}
+
+async function openOperator(http: HttpTestingController): Promise<RouterTestingHarness> {
+  const harness = await RouterTestingHarness.create();
+  const navigation = harness.navigateByUrl('/operatore');
+  (await expectSessionCheck(http)).flush(operatorIdentity);
+  await navigation;
+  return harness;
+}
+
 const stopMetadata = {
   cap: '00144',
   price: 8.5,
@@ -309,6 +323,35 @@ describe('App', () => {
     http.expectNone(() => true);
   });
 
+  it.each([
+    { visitor: 'a guest', cachedOperator: false, editorSession: false },
+    { visitor: 'an editor', cachedOperator: false, editorSession: true },
+    { visitor: 'an operator with an expired session', cachedOperator: true, editorSession: false },
+  ])(
+    'redirects $visitor away from the operator route',
+    async ({ cachedOperator, editorSession }) => {
+      const http = TestBed.inject(HttpTestingController);
+      const session = TestBed.inject(DemoSession);
+      if (cachedOperator) {
+        const login = firstValueFrom(session.login('economicoperator', 'economicoperator'));
+        http.expectOne({ method: 'POST', url: '/api/session' }).flush(operatorIdentity);
+        await login;
+      }
+
+      const harness = await RouterTestingHarness.create();
+      const navigation = harness.navigateByUrl('/operatore');
+      const check = await expectSessionCheck(http);
+      if (editorSession) check.flush({ id: 'editor', role: 'Editor' });
+      else check.flush(null, { status: 401, statusText: 'Unauthorized' });
+      await navigation;
+
+      http.expectOne('/api/itineraries/public').flush([]);
+      http.expectNone((request) => request.url.startsWith('/api/economic-stops'));
+      expect(TestBed.inject(Router).url).toBe('/home');
+      expect(session.id).toBe(editorSession ? 'editor' : null);
+    },
+  );
+
   it('routes an economic operator to the proposal form and submits the chosen segment', async () => {
     const harness = await RouterTestingHarness.create('/home');
     const http = TestBed.inject(HttpTestingController);
@@ -323,9 +366,8 @@ describe('App', () => {
     fill('username', 'economicoperator');
     fill('password', 'economicoperator');
     harness.routeNativeElement!.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
-    http
-      .expectOne({ method: 'POST', url: '/api/session' })
-      .flush({ id: 'operator', role: 'EconomicOperator' });
+    http.expectOne({ method: 'POST', url: '/api/session' }).flush(operatorIdentity);
+    (await expectSessionCheck(http)).flush(operatorIdentity);
     await harness.fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe('/operatore');
 
@@ -385,14 +427,7 @@ describe('App', () => {
 
   it('lets an operator revise an approved proposal, withdraw it and inspect its history', async () => {
     const http = TestBed.inject(HttpTestingController);
-    const session = firstValueFrom(
-      TestBed.inject(DemoSession).login('economicoperator', 'economicoperator'),
-    );
-    http
-      .expectOne({ method: 'POST', url: '/api/session' })
-      .flush({ id: 'operator', role: 'EconomicOperator' });
-    await session;
-    const harness = await RouterTestingHarness.create('/operatore');
+    const harness = await openOperator(http);
     const approved = { ...pendingExperience, status: 'approved', revision: 2 };
     const other = {
       ...pendingExperience,
@@ -516,14 +551,7 @@ describe('App', () => {
 
   it('opens the operator inbox from the header and shows itinerary and rejection notifications', async () => {
     const http = TestBed.inject(HttpTestingController);
-    const session = firstValueFrom(
-      TestBed.inject(DemoSession).login('economicoperator', 'economicoperator'),
-    );
-    http
-      .expectOne({ method: 'POST', url: '/api/session' })
-      .flush({ id: 'operator', role: 'EconomicOperator' });
-    await session;
-    const harness = await RouterTestingHarness.create('/operatore');
+    const harness = await openOperator(http);
     const inboxApi = '/api/economic-stops/notifications';
     const inbox = {
       notificationsEnabled: true,

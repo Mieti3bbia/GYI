@@ -81,15 +81,18 @@ export class StopPicker implements OnInit {
           italian.compare(a.stop.municipality ?? '', b.stop.municipality ?? ''),
       ),
   );
-  protected readonly matches = computed(() => {
-    const selectedIds = new Set(this.selected().map((stop) => stop.id));
+  private readonly searchResults = computed(() => {
     const query = searchText(this.query());
     const terms = query ? query.split(' ') : [];
-    const matches = this.indexedCatalog().filter(
-      (row) => !selectedIds.has(row.stop.id) && terms.every((term) => row.text.includes(term)),
+    const matches = this.indexedCatalog().filter(({ text }) =>
+      terms.every((term) => text.includes(term)),
     );
     if (query) matches.sort((a, b) => nameMatch(b.name, query) - nameMatch(a.name, query));
     return matches.map(({ stop }) => stop);
+  });
+  protected readonly matches = computed(() => {
+    const selectedIds = new Set(this.selected().map(({ id }) => id));
+    return this.searchResults().filter(({ id }) => !selectedIds.has(id));
   });
   protected readonly shown = computed(() => this.matches().slice(0, this.visibleCount()));
 
