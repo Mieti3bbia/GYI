@@ -128,6 +128,7 @@ public sealed class SessionTests : ApiTest
     [DataRow("GET", Proposals + "/open", "editor")]
     [DataRow("GET", Proposals + "/mine", "editor")]
     [DataRow("POST", Proposals, "editor")]
+    [DataRow("POST", Proposals + "/mine/" + Missing + "/resubmit", "editor")]
     [DataRow("PUT", Proposals + "/mine/" + Missing, "editor")]
     [DataRow("DELETE", Proposals + "/mine/" + Missing, "editor")]
     [DataRow("GET", Proposals + "/mine/" + Missing + "/history", "editor")]

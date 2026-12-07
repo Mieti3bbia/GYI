@@ -333,35 +333,20 @@
                 </button>
               </div>
             } @else {
-              <form
-                class="participation"
-                novalidate
-                (submit)="$event.preventDefault(); saveParticipation(itinerary)"
-              >
-                <fieldset
-                  [disabled]="
-                    saving() || (itinerary.stops.length < 2 && !itinerary.acceptsEconomicStops)
-                  "
-                >
-                  <legend>Partecipazione degli operatori economici</legend>
-                  <p>
-                    Stato attuale
-                    <strong>{{ itinerary.acceptsEconomicStops ? 'Aperta' : 'Chiusa' }}</strong>
-                  </p>
-                  <ng-container *ngTemplateOutlet="participationFields" />
-                  <div><button type="submit" class="secondary">Salva partecipazione</button></div>
-                </fieldset>
-                @if (itinerary.stops.length < 2) {
-                  <p>Servono almeno due tappe per aprire la partecipazione.</p>
-                }
-              </form>
+              <p class="participation-status">
+                Partecipazione degli operatori economici
+                <strong>{{ itinerary.acceptsEconomicStops ? 'Aperta' : 'Chiusa' }}</strong>
+              </p>
             }
-            <app-proposal-review
-              [itineraryId]="itinerary.id"
-              [open]="itinerary.status === 'confirmed' && itinerary.acceptsEconomicStops"
-              [busy]="saving()"
-              [initialProposals]="itinerary.proposals ?? []"
-            />
+            @if (itinerary.status === 'confirmed' && itinerary.proposals?.length) {
+              <app-proposal-review
+                [itineraryId]="itinerary.id"
+                [open]="itinerary.acceptsEconomicStops"
+                [busy]="saving()"
+                [initialProposals]="itinerary.proposals ?? []"
+                [(preview)]="proposalPreview"
+              />
+            }
             <div class="detail-footer">
               <button
                 type="button"
@@ -378,6 +363,8 @@
             <app-route-map
               [stops]="itinerary.stops"
               [area]="itinerary.geographicArea || 'Italia'"
+              [focusedSegment]="previewSegment()"
+              [proposedStop]="proposalPreview()"
             />
           </section>
         </div>

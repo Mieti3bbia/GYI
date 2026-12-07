@@ -33,11 +33,11 @@
       @let edited = editing();
       <div class="row">
         <h2 id="proposal-title" #proposalHeading tabindex="-1">
-          {{ edited ? 'Modifica esperienza' : 'Proponi un’esperienza' }}
+          {{ resubmitting() ? 'Riproponi esperienza' : edited ? 'Modifica esperienza' : 'Proponi un’esperienza' }}
         </h2>
         @if (edited) {
           <button class="secondary" type="button" [disabled]="saving()" (click)="cancelEdit()">
-            Annulla modifica
+            {{ resubmitting() ? 'Annulla riproposizione' : 'Annulla modifica' }}
           </button>
         }
       </div>
@@ -50,7 +50,13 @@
             <div class="panel segment-fields">
               @if (edited) {
                 <p><strong>Itinerario</strong> · {{ edited.itineraryTitle }}</p>
-                <p>La modifica verrà inviata all’editor per l’approvazione.</p>
+                @if (resubmitting()) {
+                  <p class="review-message">
+                    <strong>Motivazione del rifiuto</strong> {{ edited.rejectionReason }}
+                  </p>
+                } @else {
+                  <p>La modifica verrà inviata all’editor per l’approvazione.</p>
+                }
               } @else {
                 <div class="field">
                   <label for="economic-itinerary">Itinerario aperto</label>
@@ -112,6 +118,7 @@
                 [area]="detail()?.geographicArea || 'Italia'"
                 [focusedSegment]="detail() ? (selectedSegment() ?? null) : null"
                 [proposedStop]="proposedStop()"
+                [allowPlacement]="true"
                 (positionSelected)="setPosition($event)"
               />
               @if (selectedSegment(); as segment) {
@@ -222,7 +229,13 @@
                     saving() || loading() || loadingDetail() || !selectedSegment() || form.invalid
                   "
                 >
-                  {{ saving() ? 'Invio in corso…' : edited ? 'Invia modifica' : 'Invia proposta' }}
+                  @if (saving()) {
+                    Invio in corso…
+                  } @else if (resubmitting()) {
+                    Reinvia proposta
+                  } @else {
+                    {{ edited ? 'Invia modifica' : 'Invia proposta' }}
+                  }
                 </button>
               </div>
             </div>
@@ -256,6 +269,7 @@
       @if (proposals().length) {
         <ol class="proposal-list" aria-label="Proposte dalla più recente per ultimo aggiornamento">
           @for (proposal of proposals(); track proposal.stop.id) {
+            @let resubmissionError = proposal.status === 'rejected' ? resubmissionBlock(proposal) : null;
             <li>
               <div class="row">
                 <strong>{{ proposal.stop.name }}</strong>
@@ -286,6 +300,16 @@
                     >
                       Modifica
                     </button>
+                  } @else if (proposal.status === 'rejected') {
+                    <button
+                      type="button"
+                      class="secondary"
+                      [disabled]="loading() || saving() || !!editing() || !!resubmissionError"
+                      [attr.aria-label]="'Riproponi ' + proposal.stop.name"
+                      (click)="editProposal(proposal, proposalHeading)"
+                    >
+                      Riproponi
+                    </button>
                   }
                   @if (proposal.status !== 'withdrawn') {
                     <button
@@ -307,8 +331,21 @@
                   >
                     Storico
                   </button>
+                  @if (originalProposal(proposal); as original) {
+                    <button
+                      type="button"
+                      class="secondary"
+                      [disabled]="saving()"
+                      (click)="showHistory(original, historyDialog)"
+                    >
+                      Storico della proposta originale
+                    </button>
+                  }
                 </div>
               </div>
+              @if (resubmissionError) {
+                <p>{{ resubmissionError }}</p>
+              }
             </li>
           }
         </ol>

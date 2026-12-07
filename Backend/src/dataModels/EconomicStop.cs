@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace GYI.src.dataModels;
 
 /// <summary>Validated experience details passed to the store for a submission or revision.</summary>
@@ -35,9 +37,11 @@ public sealed record EconomicStopVariant(Guid Id, Guid DepartureStopId, Guid Arr
 /// <param name="RejectionReason">The editor's message when rejected.</param>
 /// <param name="Revision">The content version used when editing or reviewing the proposal.</param>
 /// <param name="UpdatedAt">When the latest change was persisted.</param>
+/// <param name="ResubmittedFromId">The rejected parent proposal for a resubmission.</param>
 public sealed record EconomicStopProposal(EconomicStopVariant Stop, Guid ItineraryId, string ItineraryTitle,
     string DepartureName, string ArrivalName, string Status, string OperatorName, string? RejectionReason,
-    int Revision, DateTime UpdatedAt);
+    int Revision, DateTime UpdatedAt,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ResubmittedFromId = null);
 
 /// <summary>A historical or current state of a proposal as displayed in the operator's history.</summary>
 /// <param name="Stop">The experience data recorded for this entry.</param>

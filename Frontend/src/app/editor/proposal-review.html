@@ -19,9 +19,22 @@
     <h4>{{ group.title }}</h4>
     <ul>
       @for (proposal of group.items; track proposal.stop.id) {
-        <li class="proposal-card" [class.associated]="proposal.status === 'approved'">
+        <li
+          class="proposal-card"
+          [class.associated]="proposal.status === 'approved'"
+          [class.previewed]="preview()?.id === proposal.stop.id"
+        >
           <div class="row proposal-heading">
-            <strong>{{ proposal.stop.name }}</strong>
+            <button
+              type="button"
+              class="secondary proposal-map-button"
+              title="Mostra sulla mappa"
+              [attr.aria-label]="'Mostra sulla mappa: ' + proposal.stop.name"
+              [attr.aria-pressed]="preview()?.id === proposal.stop.id"
+              (click)="togglePreview(proposal.stop)"
+            >
+              {{ proposal.stop.name }}
+            </button>
             <span class="proposal-status" [attr.data-status]="proposal.status">
               {{ status[proposal.status] }}
             </span>

@@ -156,7 +156,7 @@
                   </ol>
                   <output class="route-total">
                     <span>Totale esperienze a persona</span>
-                    <strong>{{ euros.format(costs.total) }}</strong>
+                    <strong>{{ costs.total === 0 ? 'Gratuita' : euros.format(costs.total) }}</strong>
                   </output>
                   <button
                     class="summary-trigger"
@@ -187,7 +187,7 @@
                     </div>
                     <p class="route-total">
                       <span>Totale esperienze a persona</span>
-                      <strong>{{ euros.format(costs.total) }}</strong>
+                      <strong>{{ costs.total === 0 ? 'Gratuita' : euros.format(costs.total) }}</strong>
                     </p>
                     <ol class="summary-stops" aria-label="Tappe in ordine di visita">
                       @for (leg of route(); track leg.stop.id) {

@@ -48,6 +48,16 @@ button {
   gap: 0.3rem 0.65rem;
 }
 
+.proposal-card.previewed {
+  border-color: #3b795f;
+  background: #f0f8f2;
+}
+
+.proposal-map-button {
+  text-align: start;
+  white-space: normal;
+}
+
 .proposal-status {
   padding: 0.16rem 0.55rem;
   border-radius: 1rem;

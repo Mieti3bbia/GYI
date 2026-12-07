@@ -9,9 +9,10 @@ namespace FYI.Managers.Database;
 /// <remarks>
 /// <c>Closed</c> indicates a route that cannot accept the operation. <c>InvalidSegment</c> identifies
 /// an unavailable directed leg. <c>Changed</c> rejects a stale or ineligible proposal state and
-/// <c>Unchanged</c> identifies a revision with identical details.
+/// <c>Unchanged</c> identifies a revision with identical details. Resubmission can also fail
+/// when the source's status or a previous resubmission makes it ineligible.
 /// </remarks>
-public enum ProposalWriteResult { Saved, NotFound, Closed, InvalidSegment, Changed, Unchanged }
+public enum ProposalWriteResult { Saved, NotFound, Closed, InvalidSegment, Changed, Unchanged, NotRejected, AlreadyResubmitted }
 
 /// <summary>Reads and writes proposals, history snapshots, and operator inboxes in PostgreSQL.</summary>
 /// <param name="dataSource">The shared connection pool for the application database.</param>
@@ -22,7 +23,8 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource) : IEconomi
         """;
     private const string ProposalColumns = VariantColumns + """
         , p.itinerary_id, i.title, p.departure_name, p.arrival_name, p.status,
-          concat_ws(' ', submitter.firstname, submitter.lastname), p.rejection_reason, p.revision, p.updated_at
+          concat_ws(' ', submitter.firstname, submitter.lastname), p.rejection_reason, p.revision, p.updated_at,
+          p.resubmitted_from_id
         """;
     private const string SegmentExists = """
         EXISTS (SELECT 1 FROM fyi.itinerary_segments s WHERE s.itinerary_id = p.itinerary_id
@@ -195,24 +197,55 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource) : IEconomi
     }
 
     /// <inheritdoc />
-    public async Task<(ProposalWriteResult Result, Guid? Id)> SubmitAsync(Guid actor, EconomicStopInput input, CancellationToken ct)
+    public Task<(ProposalWriteResult Result, Guid? Id)> SubmitAsync(Guid actor, EconomicStopInput input, CancellationToken ct) =>
+        InsertProposalAsync(actor, input, null, ct);
+
+    /// <inheritdoc />
+    public Task<(ProposalWriteResult Result, Guid? Id)> ResubmitAsync(Guid actor, Guid proposalId,
+        EconomicStopInput input, CancellationToken ct) => InsertProposalAsync(actor, input, proposalId, ct);
+
+    private async Task<(ProposalWriteResult Result, Guid? Id)> InsertProposalAsync(Guid actor, EconomicStopInput input,
+        Guid? sourceId, CancellationToken ct)
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
         await using var transaction = await connection.BeginTransactionAsync(ct);
         var open = await LockParticipationAsync(connection, transaction, input.ItineraryId, null, ct);
         if (open is null) return (ProposalWriteResult.NotFound, null);
+        var alreadyResubmitted = false;
+        if (sourceId is { } source)
+        {
+            // The itinerary lock serializes submissions and reviews before checking the source and its children.
+            await using var original = new NpgsqlCommand("""
+                SELECT p.status, EXISTS (
+                    SELECT 1 FROM fyi.economic_stop_proposal child
+                    WHERE child.resubmitted_from_id = p.id AND child.status <> 'rejected'
+                )
+                FROM fyi.economic_stop_proposal p
+                WHERE p.id = @source AND p.operator_id = @actor AND p.itinerary_id = @id
+                FOR SHARE OF p
+                """, connection, transaction);
+            original.Parameters.AddWithValue("source", source);
+            original.Parameters.AddWithValue("actor", actor);
+            original.Parameters.AddWithValue("id", input.ItineraryId);
+            await using var reader = await original.ExecuteReaderAsync(ct);
+            if (!await reader.ReadAsync(ct)) return (ProposalWriteResult.NotFound, null);
+            if (reader.GetString(0) != "rejected") return (ProposalWriteResult.NotRejected, null);
+            alreadyResubmitted = reader.GetBoolean(1);
+        }
         if (!open.Value) return (ProposalWriteResult.Closed, null);
+        if (alreadyResubmitted) return (ProposalWriteResult.AlreadyResubmitted, null);
 
         await using var insert = new NpgsqlCommand($"""
             INSERT INTO fyi.economic_stop_proposal (itinerary_id, operator_id, departure_stop_id, arrival_stop_id,
-                departure_name, arrival_name, name, description, latitude, longitude, price)
+                departure_name, arrival_name, name, description, latitude, longitude, price, resubmitted_from_id)
             SELECT @id, @actor, @departure, @arrival, segment.departure_name, segment.arrival_name,
-                   @name, @description, @latitude, @longitude, @price
+                   @name, @description, @latitude, @longitude, @price, @source
             FROM ({SelectedSegment}) segment
             RETURNING id
             """, connection, transaction);
         AddStopInput(insert, input);
         insert.Parameters.AddWithValue("actor", actor);
+        insert.Parameters.AddWithValue("source", NpgsqlDbType.Uuid, (object?)sourceId ?? DBNull.Value);
         if (await insert.ExecuteScalarAsync(ct) is not Guid id) return (ProposalWriteResult.InvalidSegment, null);
         await transaction.CommitAsync(ct);
         return (ProposalWriteResult.Saved, id);
@@ -377,5 +410,6 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource) : IEconomi
 
     private static EconomicStopProposal ReadProposal(NpgsqlDataReader reader) => new(
         ReadVariant(reader), reader.GetGuid(8), reader.GetString(9), reader.GetString(10), reader.GetString(11),
-        reader.GetString(12), reader.GetString(13), ReadText(reader, 14), reader.GetInt32(15), reader.GetDateTime(16));
+        reader.GetString(12), reader.GetString(13), ReadText(reader, 14), reader.GetInt32(15), reader.GetDateTime(16),
+        reader.IsDBNull(17) ? null : reader.GetGuid(17));
 }

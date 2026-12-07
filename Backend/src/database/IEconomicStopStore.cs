@@ -76,6 +76,16 @@ public interface IEconomicStopStore
     /// <returns>The write outcome and the new proposal ID when saved.</returns>
     Task<(ProposalWriteResult Result, Guid? Id)> SubmitAsync(Guid actor, EconomicStopInput input, CancellationToken ct);
 
+    /// <summary>Creates a pending proposal linked to an owned rejected proposal on an open itinerary.</summary>
+    /// <remarks>The source stays rejected. Any previous direct resubmission must be rejected before another is allowed.</remarks>
+    /// <param name="actor">The submitting operator's user ID.</param>
+    /// <param name="proposalId">The rejected proposal to resubmit.</param>
+    /// <param name="input">Validated experience details and a directed segment on the same itinerary.</param>
+    /// <param name="ct">Cancels the database operation.</param>
+    /// <returns>The write outcome and the new proposal ID when saved.</returns>
+    Task<(ProposalWriteResult Result, Guid? Id)> ResubmitAsync(Guid actor, Guid proposalId,
+        EconomicStopInput input, CancellationToken ct);
+
     /// <summary>Revises an owned pending or approved proposal and returns it to pending review.</summary>
     /// <param name="actor">The proposing operator's user ID.</param>
     /// <param name="proposalId">The proposal ID.</param>

@@ -137,6 +137,7 @@ ALTER TABLE fyi.economic_stop_proposal
     ADD COLUMN IF NOT EXISTS rejection_reason text,
     ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 1,
     ADD COLUMN IF NOT EXISTS updated_at timestamptz,
+    ADD COLUMN IF NOT EXISTS resubmitted_from_id uuid REFERENCES fyi.economic_stop_proposal (id),
     DROP CONSTRAINT IF EXISTS economic_stop_proposal_status_check,
     ADD CONSTRAINT economic_stop_proposal_status_check
         CHECK (status IN ('pending', 'approved', 'rejected', 'obsolete', 'removed', 'withdrawn'));
@@ -175,6 +176,8 @@ CREATE TRIGGER archive_economic_stop_proposal
 
 CREATE INDEX IF NOT EXISTS economic_stop_proposal_itinerary ON fyi.economic_stop_proposal (itinerary_id);
 CREATE INDEX IF NOT EXISTS economic_stop_proposal_operator ON fyi.economic_stop_proposal (operator_id);
+CREATE INDEX IF NOT EXISTS economic_stop_proposal_resubmitted_from
+    ON fyi.economic_stop_proposal (resubmitted_from_id) WHERE resubmitted_from_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS fyi.economic_operator_cap (
     operator_id uuid NOT NULL REFERENCES fyi.users (id) ON DELETE CASCADE,

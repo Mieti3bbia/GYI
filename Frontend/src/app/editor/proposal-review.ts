@@ -6,11 +6,17 @@ import {
   inject,
   input,
   linkedSignal,
+  model,
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize, type Observable } from 'rxjs';
-import { EconomicStopProposal, ItinerariesApi, proposalStatus } from '../api/itineraries-api';
+import {
+  EconomicStop,
+  EconomicStopProposal,
+  ItinerariesApi,
+  proposalStatus,
+} from '../api/itineraries-api';
 
 /** Presents an itinerary's moderation queue, associated experiences, and decisions already recorded. */
 @Component({
@@ -23,6 +29,7 @@ export class ProposalReview {
   readonly open = input.required<boolean>();
   readonly busy = input(false);
   readonly initialProposals = input.required<readonly EconomicStopProposal[]>();
+  readonly preview = model<EconomicStop | null>(null);
 
   private readonly api = inject(ItinerariesApi);
   private readonly destroyRef = inject(DestroyRef);
@@ -52,10 +59,20 @@ export class ProposalReview {
   protected readonly status = proposalStatus;
   protected readonly euros = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
 
+  protected togglePreview(stop: EconomicStop): void {
+    this.preview.update((current) => (current?.id === stop.id ? null : stop));
+  }
+
   protected load(): void {
     if (this.blocked()) return;
     this.perform(this.api.itineraryProposals(this.itineraryId()), {
-      next: (proposals) => this.proposals.set(proposals),
+      next: (proposals) => {
+        this.proposals.set(proposals);
+        const selected = this.preview();
+        if (selected) {
+          this.preview.set(proposals.find(({ stop }) => stop.id === selected.id)?.stop ?? null);
+        }
+      },
       error: () => this.error.set('Impossibile caricare le proposte.'),
     });
   }

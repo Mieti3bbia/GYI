@@ -74,10 +74,18 @@ export class OperatorDashboard {
   protected readonly detail = signal<ItineraryDetail | null>(null);
   protected readonly segmentOrder = signal('');
   protected readonly editing = signal<EconomicStopProposal | null>(null);
+  protected readonly resubmitting = computed(() => this.editing()?.status === 'rejected');
+  private readonly resubmissionsAwaitingRejection = computed(() => {
+    const sources = new Set<string>();
+    for (const { status, resubmittedFromId } of this.proposals()) {
+      if (resubmittedFromId && status !== 'rejected') sources.add(resubmittedFromId);
+    }
+    return sources;
+  });
   protected readonly segments = computed(() => {
     const detail = this.detail();
     const editing = this.editing();
-    if (detail && (detail.acceptsEconomicStops || editing)) {
+    if (detail && (detail.acceptsEconomicStops || (editing && !this.resubmitting()))) {
       const names = new Map(detail.stops.map(({ id, name }) => [id, name]));
       return detail.segments.map((segment) => {
         const departureName = names.get(segment.departureStopId) ?? 'Partenza';
@@ -86,7 +94,7 @@ export class OperatorDashboard {
       });
     }
 
-    if (!editing) return [];
+    if (!editing || this.resubmitting()) return [];
     // Use the recorded segment when an existing proposal's public route is unavailable.
     const { stop, departureName, arrivalName } = editing;
     return [
@@ -164,7 +172,9 @@ export class OperatorDashboard {
         this.loadingDetail.set(false);
         this.detail.set(detail);
         const editing = this.editing();
-        if (editing) {
+        if (this.resubmitting() && (!detail?.acceptsEconomicStops || !detail.segments.length)) {
+          this.detailError.set('L’itinerario non è più disponibile per nuove proposte.');
+        } else if (editing) {
           const current = this.segments().find(
             ({ departureStopId, arrivalStopId }) =>
               departureStopId === editing.stop.departureStopId &&
@@ -307,8 +317,29 @@ export class OperatorDashboard {
     return proposal.status === 'pending' || proposal.status === 'approved';
   }
 
+  /** Uses the current list for immediate feedback while the API rechecks eligibility on submission. */
+  protected resubmissionBlock(proposal: EconomicStopProposal): string | null {
+    if (!this.itineraries().some(({ id }) => id === proposal.itineraryId)) {
+      return 'L’itinerario non accetta più nuove proposte.';
+    }
+    if (this.resubmissionsAwaitingRejection().has(proposal.stop.id)) {
+      return 'Puoi riproporla quando il nuovo invio viene rifiutato.';
+    }
+    return null;
+  }
+
+  protected originalProposal(proposal: EconomicStopProposal): EconomicStopProposal | undefined {
+    const originalId = proposal.resubmittedFromId;
+    return originalId ? this.proposals().find(({ stop }) => stop.id === originalId) : undefined;
+  }
+
   protected editProposal(proposal: EconomicStopProposal, heading: HTMLElement): void {
-    if (this.saving() || this.loading() || this.editing() || !this.canEdit(proposal)) return;
+    if (this.saving() || this.loading() || this.editing()) return;
+    if (proposal.status === 'rejected') {
+      if (this.resubmissionBlock(proposal)) return;
+    } else if (!this.canEdit(proposal)) {
+      return;
+    }
     this.editing.set(proposal);
     this.saved.set(null);
     this.saveError.set(null);
@@ -399,15 +430,18 @@ export class OperatorDashboard {
       longitude,
       price,
     };
-    const request = editing
-      ? this.api.reviseProposal(editing.stop.id, input, editing.revision)
-      : this.api.submitProposal(input);
+    const resubmitting = this.resubmitting();
+    const request = !editing
+      ? this.api.submitProposal(input)
+      : resubmitting
+        ? this.api.resubmitProposal(editing.stop.id, input)
+        : this.api.reviseProposal(editing.stop.id, input, editing.revision);
     this.writeProposal(request, {
       next: () => {
         if (editing) this.cancelEdit();
         else this.form.reset();
         this.saved.set(
-          editing
+          editing && !resubmitting
             ? 'Modifica inviata e in attesa di approvazione.'
             : 'Proposta inviata e in attesa di approvazione.',
         );
@@ -417,7 +451,9 @@ export class OperatorDashboard {
         this.saveError.set(
           Object.values(fields ?? {})[0]?.[0] ??
             error.error?.detail ??
-            (editing ? 'Impossibile salvare la modifica.' : 'Impossibile inviare la proposta.'),
+            (editing && !resubmitting
+              ? 'Impossibile salvare la modifica.'
+              : 'Impossibile inviare la proposta.'),
         );
       },
     });

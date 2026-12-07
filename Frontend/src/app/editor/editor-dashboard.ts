@@ -23,6 +23,7 @@ import {
 import {
   CatalogStop,
   DraftInput,
+  EconomicStop,
   ItinerariesApi,
   ItineraryDetail,
   ItinerarySummary,
@@ -96,6 +97,18 @@ export class EditorDashboard {
   protected readonly saving = signal(false);
   protected readonly saveError = signal<string | null>(null);
   protected readonly detail = signal<ItineraryDetail | null>(null);
+  protected readonly proposalPreview = signal<EconomicStop | null>(null);
+  // Route changes can leave archived proposals on segments that no longer exist.
+  protected readonly previewSegment = computed(() => {
+    const stop = this.proposalPreview();
+    return stop
+      ? this.detail()?.segments.find(
+          (segment) =>
+            segment.departureStopId === stop.departureStopId &&
+            segment.arrivalStopId === stop.arrivalStopId,
+        ) ?? null
+      : null;
+  });
   protected readonly confirmError = signal<string | null>(null);
   protected readonly opening = signal(false);
   protected readonly detailError = signal<string | null>(null);
@@ -136,6 +149,7 @@ export class EditorDashboard {
         distinctUntilChanged(),
         switchMap((id) => {
           this.resetEdit();
+          this.proposalPreview.set(null);
           this.saved.set(false);
           this.confirmError.set(null);
           this.participationError.set(null);
@@ -152,6 +166,7 @@ export class EditorDashboard {
           return this.reloadDetail.pipe(
             startWith(undefined),
             switchMap(() => {
+              this.proposalPreview.set(null);
               this.detail.set(null);
               this.detailError.set(null);
               this.opening.set(true);
@@ -397,26 +412,6 @@ export class EditorDashboard {
           this.confirmError.set(
             response.error?.detail ?? 'Impossibile confermare l’itinerario. Riprova.',
           );
-      },
-    });
-  }
-
-  /** Changes the participation flag of a confirmed route independently of a route revision. */
-  protected saveParticipation(itinerary: ItineraryDetail): void {
-    if (this.saving()) return;
-    const acceptsEconomicStops = this.participationOpen.value;
-    this.participationError.set(null);
-    this.performWrite(this.api.updateParticipation(itinerary.id, { acceptsEconomicStops }), {
-      next: () => {
-        if (this.detailId() !== itinerary.id) return;
-        this.saved.set(true);
-        this.detail.update((current) => (current ? { ...current, acceptsEconomicStops } : current));
-      },
-      error: (response) => {
-        if (this.detailId() !== itinerary.id) return;
-        this.participationError.set(
-          response.error?.detail ?? 'Impossibile aggiornare la partecipazione.',
-        );
       },
     });
   }

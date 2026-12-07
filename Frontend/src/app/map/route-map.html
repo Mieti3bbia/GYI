@@ -3,10 +3,11 @@
   <div
     #surface
     class="route-map__surface"
-    [class.route-map__surface--placement]="focusedSegment()"
+    [class.route-map__surface--placement]="allowPlacement() && focusedSegment()"
     role="region"
     [attr.aria-label]="
-      focusedSegment() ? 'Mappa del segmento e della tappa proposta' : 'Mappa delle tappe'
+      focusedSegment() ? 'Mappa del segmento e della tappa proposta'
+        : proposedStop() ? 'Mappa della tappa proposta' : 'Mappa delle tappe'
     "
   ></div>
   <div class="route-map__area">{{ area() }}</div>

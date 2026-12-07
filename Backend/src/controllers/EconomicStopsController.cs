@@ -100,17 +100,34 @@ public sealed class EconomicStopsController(SecurityManager security, IEconomicS
     /// <summary>Creates a pending experience on an eligible itinerary segment and returns its proposal ID.</summary>
     [Authorize(Roles = SecurityManager.OperatorRole)]
     [HttpPost]
-    public async Task<IActionResult> Submit(ProposeEconomicStop input, CancellationToken ct)
+    public Task<IActionResult> Submit(ProposeEconomicStop input, CancellationToken ct) => CreateProposal(input, null, ct);
+
+    /// <summary>Submits an owned rejected experience again as a separate proposal for review.</summary>
+    [Authorize(Roles = SecurityManager.OperatorRole)]
+    [HttpPost("mine/{proposalId:guid}/resubmit")]
+    public Task<IActionResult> Resubmit(Guid proposalId, ProposeEconomicStop input, CancellationToken ct) =>
+        CreateProposal(input, proposalId, ct);
+
+    private async Task<IActionResult> CreateProposal(ProposeEconomicStop input, Guid? sourceId, CancellationToken ct)
     {
         var submission = ReadInput(input);
         if (submission is null) return ValidationProblem(ModelState);
 
-        var (result, id) = await proposals.SubmitAsync(security.AuthorizeOperator(), submission, ct);
+        var actor = security.AuthorizeOperator();
+        var (result, id) = sourceId is { } source
+            ? await proposals.ResubmitAsync(actor, source, submission, ct)
+            : await proposals.SubmitAsync(actor, submission, ct);
         return result switch
         {
             ProposalWriteResult.Saved => StatusCode(StatusCodes.Status201Created, new { id, status = "pending" }),
             ProposalWriteResult.InvalidSegment => InvalidSegment(),
             ProposalWriteResult.Closed => Closed(),
+            ProposalWriteResult.NotRejected => Problem(statusCode: StatusCodes.Status409Conflict,
+                detail: "Puoi riproporre solo una proposta rifiutata."),
+            ProposalWriteResult.AlreadyResubmitted => Problem(statusCode: StatusCodes.Status409Conflict,
+                detail: "La proposta è già stata riproposta. Puoi reinviarla quando il nuovo invio viene rifiutato."),
+            ProposalWriteResult.NotFound when sourceId.HasValue => Problem(statusCode: StatusCodes.Status404NotFound,
+                detail: "Proposta originale non trovata per questo itinerario."),
             _ => NotFound()
         };
     }

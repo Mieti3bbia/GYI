@@ -95,6 +95,7 @@ export interface EconomicStopProposal extends EconomicStopProposalHistoryEntry {
   itineraryId: string;
   itineraryTitle: string;
   operatorName: string;
+  resubmittedFromId?: string | null;
 }
 
 /** A CAP-matched opportunity or rejection message. Opening data reflects the route's current state. */
@@ -192,10 +193,6 @@ export class ItinerariesApi {
     return this.http.put<void>(`${this.path}/${id}/confirm`, null);
   }
 
-  updateParticipation(id: string, input: ParticipationInput): Observable<void> {
-    return this.http.put<void>(`${this.path}/${id}/participation`, input);
-  }
-
   openItineraries() {
     return this.http.get<Pick<ItinerarySummary, 'id' | 'title'>[]>(`${this.proposalsPath}/open`);
   }
@@ -213,6 +210,14 @@ export class ItinerariesApi {
   /** Sends the version read by the operator so the API can reject a concurrent conflicting edit. */
   reviseProposal(id: string, input: EconomicStopInput, revision: number) {
     return this.http.put<void>(`${this.proposalsPath}/mine/${id}`, { ...input, revision });
+  }
+
+  /** Sends corrected data as a new proposal linked to the rejected original. */
+  resubmitProposal(id: string, input: EconomicStopInput) {
+    return this.http.post<{ id: string; status: 'pending' }>(
+      `${this.proposalsPath}/mine/${id}/resubmit`,
+      input,
+    );
   }
 
   withdrawProposal(id: string) {

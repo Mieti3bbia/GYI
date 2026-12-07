@@ -55,6 +55,7 @@ export class RouteMap {
   readonly area = input('Italia');
   readonly focusedSegment = input<Pick<Segment, 'departureStopId' | 'arrivalStopId'> | null>(null);
   readonly proposedStop = input<(MapCoordinates & Pick<MapStop, 'name'>) | null>(null);
+  readonly allowPlacement = input(false);
   readonly stopSelected = output<string>();
   readonly positionSelected = output<MapCoordinates>();
 
@@ -112,7 +113,7 @@ export class RouteMap {
       tiles.addTo(instance);
 
       instance.on('click', ({ latlng }) => {
-        if (!this.segmentPoints()) return;
+        if (!this.allowPlacement() || !this.segmentPoints()) return;
         // Wrap coordinates from repeated map worlds before returning them to the operator form.
         const { lat, lng } = latlng.wrap();
         this.positionSelected.emit({
@@ -209,16 +210,19 @@ export class RouteMap {
       const proposal = this.proposedStop();
       const point = this.proposedPoint();
       this.proposalLayer.clearLayers();
-      if (!instance || !segment || !proposal || !point) return;
+      if (!instance || !proposal || !point) return;
 
-      const [departure, arrival] = segment;
-      polyline([departure, point, arrival], {
-        color: '#a45221',
-        weight: 4,
-        opacity: 1,
-        dashArray: '7 7',
-        interactive: false,
-      }).addTo(this.proposalLayer);
+      // Historical proposals can still be located after their original segment is gone.
+      if (segment) {
+        const [departure, arrival] = segment;
+        polyline([departure, point, arrival], {
+          color: '#a45221',
+          weight: 4,
+          opacity: 1,
+          dashArray: '7 7',
+          interactive: false,
+        }).addTo(this.proposalLayer);
+      }
       const pin = marker(point, {
         icon: divIcon({
           className: 'route-map__marker route-map__marker--proposal',
@@ -230,7 +234,7 @@ export class RouteMap {
         zIndexOffset: 1000,
       }).addTo(this.proposalLayer);
       pin.getElement()?.setAttribute('aria-label', `Tappa proposta. ${proposal.name}`);
-      if (!instance.getBounds().contains(point)) this.center();
+      if (!this.allowPlacement() || !instance.getBounds().contains(point)) this.center();
     });
 
     effect(() => {
@@ -256,9 +260,8 @@ export class RouteMap {
     if (!instance) return;
     const segment = this.segmentPoints();
     const point = this.proposedPoint();
-    const points = segment
-      ? [...segment, ...(point ? [point] : [])]
-      : Array.from(this.markers.values(), (pin) => pin.getLatLng());
+    const routePoints = segment ?? Array.from(this.markers.values(), (pin) => pin.getLatLng());
+    const points = point ? [...routePoints, point] : routePoints;
     if (points.length) {
       instance.fitBounds(latLngBounds(points), { padding: [54, 54], maxZoom: 13, animate: false });
     } else {
