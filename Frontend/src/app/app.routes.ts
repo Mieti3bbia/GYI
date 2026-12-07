@@ -4,6 +4,7 @@ import { editorGuard, operatorGuard } from './auth/demo-session';
 const loadEditor = () =>
   import('./editor/editor-dashboard').then(({ EditorDashboard }) => EditorDashboard);
 
+// The two editor URLs share a component. Route data selects its revision mode.
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'home' },
   {

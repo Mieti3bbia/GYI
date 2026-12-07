@@ -1,3 +1,4 @@
+<!-- The same workspace hosts the editor's list, route details, and revision forms. -->
 <div class="workspace">
   <header class="workspace-header">
     <div class="editor-width row">
@@ -424,6 +425,7 @@
   </dialog>
 </div>
 
+<!-- Reuse the participation control across itinerary creation and revision. -->
 <ng-template #participationFields>
   <label class="check">
     <input type="checkbox" [formControl]="participationOpen" />

@@ -31,6 +31,7 @@ const routeMinZoom = 3;
 type MapStop = Pick<FixedStop, 'id' | 'name' | 'latitude' | 'longitude'> & { optional?: boolean };
 export type MapCoordinates = Pick<MapStop, 'latitude' | 'longitude'>;
 
+/** Converts usable coordinates to Leaflet's latitude-longitude order. */
 function position(stop: MapCoordinates): LatLngTuple | null {
   const { latitude, longitude } = stop;
   return Number.isFinite(latitude) &&
@@ -41,6 +42,7 @@ function position(stop: MapCoordinates): LatLngTuple | null {
     : null;
 }
 
+/** Draws a route and supports positioning an experience within a selected segment. */
 @Component({
   selector: 'app-route-map',
   templateUrl: './route-map.html',
@@ -59,6 +61,7 @@ export class RouteMap {
   private readonly surface = viewChild<ElementRef<HTMLElement>>('surface');
   private readonly destroyRef = inject(DestroyRef);
   private readonly instance = signal<LeafletMap | null>(null);
+  // Keep the experience preview separate so a coordinate edit can update just that overlay.
   private readonly route = layerGroup();
   private readonly proposalLayer = layerGroup();
   private readonly markers = new Map<string, Marker>();
@@ -80,6 +83,7 @@ export class RouteMap {
   protected readonly tilesUnavailable = signal(false);
 
   constructor() {
+    // Leaflet binds to the rendered surface and is released with the component.
     afterNextRender(() => {
       const element = this.surface()?.nativeElement;
       if (!element) return;
@@ -109,6 +113,7 @@ export class RouteMap {
 
       instance.on('click', ({ latlng }) => {
         if (!this.segmentPoints()) return;
+        // Wrap coordinates from repeated map worlds before returning them to the operator form.
         const { lat, lng } = latlng.wrap();
         this.positionSelected.emit({
           latitude: Number(lat.toFixed(6)),
@@ -245,6 +250,7 @@ export class RouteMap {
     });
   }
 
+  /** Fits the selected segment and preview, or the full route when no segment is focused. */
   protected center(): void {
     const instance = this.instance();
     if (!instance) return;

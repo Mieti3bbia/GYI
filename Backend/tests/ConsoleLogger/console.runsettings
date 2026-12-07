@@ -1,0 +1,8 @@
+<RunSettings>
+  <LoggerRunSettings>
+    <Loggers>
+      <!-- The shared suite logger supplies both the case list and the recap. -->
+      <Logger friendlyName="console" enabled="false" />
+    </Loggers>
+  </LoggerRunSettings>
+</RunSettings>

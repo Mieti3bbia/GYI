@@ -5,9 +5,17 @@ using System.Globalization;
 
 namespace FYI.Managers.Database;
 
+/// <summary>Persistence outcomes for economic stop submission, revision, and review.</summary>
+/// <remarks>
+/// <c>Closed</c> indicates a route that cannot accept the operation. <c>InvalidSegment</c> identifies
+/// an unavailable directed leg. <c>Changed</c> rejects a stale or ineligible proposal state and
+/// <c>Unchanged</c> identifies a revision with identical details.
+/// </remarks>
 public enum ProposalWriteResult { Saved, NotFound, Closed, InvalidSegment, Changed, Unchanged }
 
-public sealed class EconomicStopsService(NpgsqlDataSource dataSource)
+/// <summary>Reads and writes proposals, history snapshots, and operator inboxes in PostgreSQL.</summary>
+/// <param name="dataSource">The shared connection pool for the application database.</param>
+public sealed class EconomicStopsService(NpgsqlDataSource dataSource) : IEconomicStopStore
 {
     private const string VariantColumns = """
         p.id, p.departure_stop_id, p.arrival_stop_id, p.name, p.description, p.latitude, p.longitude, p.price
@@ -29,6 +37,7 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource)
         LIMIT 1
         """;
 
+    /// <inheritdoc />
     public async Task<IReadOnlyList<OpenItinerary>> GetOpenItinerariesAsync(CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand("""
@@ -43,6 +52,7 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource)
         return itineraries;
     }
 
+    /// <inheritdoc />
     public async Task<IReadOnlyList<EconomicStopProposal>> GetByOperatorAsync(Guid actor, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand($"""
@@ -55,9 +65,11 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource)
         return await ReadProposalsAsync(command, ct) ?? [];
     }
 
+    /// <inheritdoc />
     public async Task<IReadOnlyList<EconomicStopProposalHistoryEntry>?> GetHistoryAsync(
         Guid actor, Guid proposalId, CancellationToken ct)
     {
+        // Project the live row and the archived JSON through the same proposal record shape.
         await using var command = dataSource.CreateCommand($"""
             WITH owned AS (
                 SELECT p.* FROM fyi.economic_stop_proposal p
@@ -84,6 +96,7 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource)
         return history.Count == 0 ? null : history;
     }
 
+    /// <inheritdoc />
     public async Task<OperatorInbox> GetInboxAsync(Guid actor, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand("""
@@ -117,6 +130,7 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource)
         return new(caps, notifications, notificationsEnabled);
     }
 
+    /// <inheritdoc />
     public async Task SetActivityCapAsync(Guid actor, int cap, bool active, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand(active
@@ -127,6 +141,7 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource)
         await command.ExecuteNonQueryAsync(ct);
     }
 
+    /// <inheritdoc />
     public async Task<bool> ReadNotificationAsync(Guid actor, Guid id, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand("""
@@ -138,6 +153,7 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource)
         return await command.ExecuteNonQueryAsync(ct) == 1;
     }
 
+    /// <inheritdoc />
     public async Task<bool> SetNotificationsEnabledAsync(Guid actor, bool enabled, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand("UPDATE fyi.users SET notifications_enabled = @enabled WHERE id = @actor");
@@ -146,6 +162,7 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource)
         return await command.ExecuteNonQueryAsync(ct) == 1;
     }
 
+    /// <inheritdoc />
     public async Task<IReadOnlyList<EconomicStopProposal>?> GetForEditorAsync(Guid editor, Guid id, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand($"""
@@ -160,6 +177,7 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource)
         return await ReadProposalsAsync(command, ct);
     }
 
+    /// <inheritdoc />
     public async Task<IReadOnlyList<EconomicStopVariant>> GetPublicVariantsAsync(Guid id, CancellationToken ct)
     {
         // Closing participation affects submissions and approvals. Existing variants follow the published segment.
@@ -176,6 +194,7 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource)
         return variants;
     }
 
+    /// <inheritdoc />
     public async Task<(ProposalWriteResult Result, Guid? Id)> SubmitAsync(Guid actor, EconomicStopInput input, CancellationToken ct)
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
@@ -199,6 +218,7 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource)
         return (ProposalWriteResult.Saved, id);
     }
 
+    /// <inheritdoc />
     public async Task<ProposalWriteResult> ReviseAsync(Guid actor, Guid proposalId, int revision,
         EconomicStopInput input, CancellationToken ct)
     {
@@ -243,6 +263,7 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource)
         return ProposalWriteResult.Saved;
     }
 
+    /// <inheritdoc />
     public async Task<bool> WithdrawAsync(Guid actor, Guid proposalId, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand("""
@@ -254,6 +275,7 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource)
         return await command.ExecuteNonQueryAsync(ct) == 1;
     }
 
+    /// <inheritdoc />
     public async Task<ProposalWriteResult> ReviewAsync(Guid editor, Guid id, Guid proposalId, int revision,
         bool approve, string? rejectionReason, CancellationToken ct)
     {
@@ -289,6 +311,7 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource)
         return ProposalWriteResult.Saved;
     }
 
+    /// <inheritdoc />
     public async Task<bool> RemoveAsync(Guid editor, Guid id, Guid proposalId, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand("""
@@ -337,6 +360,7 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource)
     private static string? ReadText(NpgsqlDataReader reader, int index) =>
         reader.IsDBNull(index) ? null : reader.GetString(index);
 
+    /// <summary>Distinguishes an absent itinerary row from the empty proposal list of an owned itinerary.</summary>
     private static async Task<IReadOnlyList<EconomicStopProposal>?> ReadProposalsAsync(
         NpgsqlCommand command, CancellationToken ct)
     {

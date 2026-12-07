@@ -1,11 +1,45 @@
 using System.Text.Json.Nodes;
 using GYI.src.dataModels.interfaces;
 
-namespace tests.dataModelsTests;
+namespace tests.Models;
 
+/// <summary>
+/// Fixed-stop eligibility, postal code formatting, and serialization of catalog metadata.
+/// </summary>
 [TestClass]
 public sealed class StopTests
 {
+    /// <summary>
+    /// Varies status casing, fixedness, coordinates, and required text to exercise the exact add-to-itinerary
+    /// predicate.
+    /// </summary>
+    [TestMethod]
+    [DataRow(true, "Accepted", 90, 180, "Museo", "Visita", true)]
+    [DataRow(true, "Accepted", -90, -180, "Museo", "Visita", true)]
+    [DataRow(false, "Accepted", 0, 0, "Museo", "Visita", false)]
+    [DataRow(true, "Proposed", 0, 0, "Museo", "Visita", false)]
+    [DataRow(true, "accepted", 0, 0, "Museo", "Visita", false)]
+    [DataRow(true, "Accepted", 91, 0, "Museo", "Visita", false)]
+    [DataRow(true, "Accepted", 0, -181, "Museo", "Visita", false)]
+    [DataRow(true, "Accepted", 0, 0, " ", "Visita", false)]
+    [DataRow(true, "Accepted", 0, 0, "Museo", "", false)]
+    public void OnlyValidAcceptedFixedStopsCanJoinARoute(
+        bool isFixed, string status, int latitude, int longitude, string name, string description, bool expected)
+    {
+        var stop = TestSampleFactory.CreateSampleStop();
+        stop.IsFixed = isFixed;
+        stop.Status = status;
+        stop.Latitude = latitude;
+        stop.Longitude = longitude;
+        stop.Name = name;
+        stop.Description = description;
+        Assert.AreEqual(expected, stop.CanAddToItinerary);
+    }
+
+    /// <summary>
+    /// Compares both model serialization paths with the complete catalog JSON shape, including audit data and
+    /// the computed eligibility field.
+    /// </summary>
     [TestMethod]
     public void SerializesTheCatalogStopContract()
     {
@@ -37,6 +71,9 @@ public sealed class StopTests
         Assert.IsTrue(JsonNode.DeepEquals(expected, JsonNode.Parse(((IDataModel)stop).GetJSONDataString())));
     }
 
+    /// <summary>
+    /// Checks that valid numeric CAPs are zero-padded and that invalid legacy values yield a null CAP.
+    /// </summary>
     [TestMethod]
     [DataRow("144", "00144")]
     [DataRow("00144", "00144")]

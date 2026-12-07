@@ -1,3 +1,4 @@
+/* Keep moderation status groups and decision controls visually distinct inside the editor view. */
 :host {
   --proposal-line: #d7dfd2;
   --proposal-muted: #50645a;

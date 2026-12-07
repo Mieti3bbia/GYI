@@ -19,6 +19,7 @@ import {
 } from '../api/itineraries-api';
 import { StopForm } from './stop-form';
 
+/** A selected stop with any unsaved change attached to its local editor state. */
 export interface EditorStop extends FixedStop {
   change?: DraftStopChange;
 }
@@ -26,6 +27,7 @@ export interface EditorStop extends FixedStop {
 const pageSize = 8;
 const italian = new Intl.Collator('it', { sensitivity: 'base', numeric: true });
 
+/** Normalizes accents, case, and separators so Italian catalog names match typed terms. */
 function searchText(value: string): string {
   return value
     .normalize('NFD')
@@ -41,6 +43,7 @@ function nameMatch(name: string, query: string): number {
   return name.includes(query) ? 1 : 0;
 }
 
+/** Searches eligible catalog stops and maintains the editor's ordered visit selection. */
 @Component({
   selector: 'app-stop-picker',
   imports: [StopForm],
@@ -81,6 +84,7 @@ export class StopPicker implements OnInit {
           italian.compare(a.stop.municipality ?? '', b.stop.municipality ?? ''),
       ),
   );
+  // Search across location fields and give exact and prefix name matches higher priority.
   private readonly searchResults = computed(() => {
     const query = searchText(this.query());
     const terms = query ? query.split(' ') : [];
@@ -150,6 +154,7 @@ export class StopPicker implements OnInit {
       original.province === details.province &&
       original.sourceUrl === details.sourceUrl;
     if (!unchanged) {
+      // Local IDs keep unsaved stops selectable while change carries the persistence payload.
       const stop: EditorStop = {
         id: original?.id ?? `new-${++this.nextTemporaryId}`,
         ...details,

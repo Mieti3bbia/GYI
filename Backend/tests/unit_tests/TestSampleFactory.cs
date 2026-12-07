@@ -3,8 +3,10 @@ using GYI.src.enumerations;
 
 namespace tests;
 
+/// <summary>Builds independent, deterministic models for eligibility, ordering, and serialization tests.</summary>
 internal static class TestSampleFactory
 {
+    /// <summary>Creates an accepted catalog stop with complete metadata and a CAP that needs zero padding.</summary>
     internal static Stop CreateSampleStop() => new()
     {
         Id = new Guid("00000000-0000-0000-0000-000000000001"),
@@ -26,6 +28,7 @@ internal static class TestSampleFactory
         ApprovedAt = new DateTime(2024, 1, 3, 12, 0, 0)
     };
 
+    /// <summary>Creates a new route containing fixed and optional stops in several publication states.</summary>
     internal static Itinerary CreateSampleItinerary() => new()
     {
         Id = new Guid("00000000-0000-0000-0000-000000000001"),
@@ -50,6 +53,7 @@ internal static class TestSampleFactory
         ]
     };
 
+    /// <summary>Assigns a distinct stable ID and display label to a stop within the sample route.</summary>
     private static Stop CreateRouteStop(int number, bool isFixed, PublicationStatusEnum status)
     {
         var stop = CreateSampleStop();

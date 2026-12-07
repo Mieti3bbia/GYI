@@ -1,3 +1,4 @@
+/* Scope the proposal and inbox palette to the operator workspace and its dialogs. */
 .operator-workspace {
   --operator-line: #d7dfd2;
   --operator-surface: #fffef9;

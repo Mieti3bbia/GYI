@@ -1,5 +1,6 @@
 @import 'leaflet/dist/leaflet.css';
 
+/* Shared application colors and base controls used by the visitor and reserved areas. */
 :root {
   font-family: system-ui, sans-serif;
   color: #182b25;

@@ -1,0 +1,22 @@
+<Project>
+  <PropertyGroup>
+    <!-- Share the artifact roots and isolate each project's binaries and restore cache. -->
+    <BaseOutputPath>$(MSBuildThisFileDirectory)bin/$(MSBuildProjectName)/</BaseOutputPath>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+    <VSTestResultsDirectory>$(BaseOutputPath)TestResults</VSTestResultsDirectory>
+    <!-- Run the test logger in the console process so it can write colors directly. -->
+    <VsTestUseMSBuildOutput>false</VsTestUseMSBuildOutput>
+    <VSTestNoLogo>true</VSTestNoLogo>
+    <SuiteConsoleSettings>$(MSBuildThisFileDirectory)ConsoleLogger/console.runsettings</SuiteConsoleSettings>
+    <DefaultItemExcludes>$(DefaultItemExcludes);**/bin/**;**/obj/**;**/TestResults/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <Target Name="ConfigureSuiteConsole" BeforeTargets="VSTest"
+          Condition="'$(IsTestProject)' == 'true' And '$(VSTestListTests)' != 'true'">
+    <PropertyGroup Condition="'$(VSTestLogger)' == ''">
+      <VSTestLogger>gyi-console</VSTestLogger>
+      <VSTestLogger Condition="'$(_MSBUILDTLENABLED)' == '1'">gyi-console%3Bterminal=true</VSTestLogger>
+      <VSTestTestAdapterPath>$(TargetDir)</VSTestTestAdapterPath>
+      <RunSettingsFilePath Condition="'$(RunSettingsFilePath)' == ''">$(SuiteConsoleSettings)</RunSettingsFilePath>
+    </PropertyGroup>
+  </Target>
+</Project>

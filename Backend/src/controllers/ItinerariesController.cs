@@ -15,7 +15,7 @@ namespace FYI.Controllers;
 [ApiController]
 [Authorize(Roles = SecurityManager.EditorRole)]
 [Route("api/itineraries")]
-public sealed class ItinerariesController(PostgresDBService database, EconomicStopsService proposals,
+public sealed class ItinerariesController(IItineraryStore database, IEconomicStopStore proposals,
     SecurityManager security) : ControllerBase
 {
     /// <summary>

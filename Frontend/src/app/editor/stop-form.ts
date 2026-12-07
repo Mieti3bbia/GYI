@@ -5,6 +5,7 @@ import { FixedStop, StopDetails, StopPosition } from '../api/itineraries-api';
 
 const requiredText = [Validators.required, Validators.pattern(/\S/)];
 
+/** Creates the inclusive latitude or longitude validator shared by stop form instances. */
 function coordinateWithin(limit: number) {
   return (control: AbstractControl<number | null>) => {
     const value = control.value;
@@ -32,6 +33,7 @@ function validSource(control: AbstractControl<string>) {
   }
 }
 
+/** Edits validated stop details and emits coordinate previews while the editor fills the form. */
 @Component({
   selector: 'app-stop-form',
   imports: [ReactiveFormsModule],
@@ -99,6 +101,7 @@ export class StopForm {
     }
   }
 
+  /** Reads coordinates for the map preview independently of the required save fields. */
   private readPosition(): StopPosition | null {
     const { name, description, latitude, longitude } = this.form.getRawValue();
     if (

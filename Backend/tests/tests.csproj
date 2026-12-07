@@ -5,11 +5,17 @@
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- Explicitly select unit test sources because the integration project is below this directory. -->
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="unit_tests/**/*.cs" />
     <PackageReference Include="MSTest" Version="4.0.1" />
-    <ProjectReference Include="../FYI.csproj" />
+    <ProjectReference Include="ConsoleLogger/Gyi.TestLogger.csproj" />
+    <!-- Build a test copy so a running development API can keep its own assembly open. -->
+    <ProjectReference Include="../FYI.csproj"
+                      AdditionalProperties="OutDir=$(BaseOutputPath)$(Configuration)/backend/" />
   </ItemGroup>
 
 </Project>

@@ -1,3 +1,4 @@
+/* The shared form uses the same spacing for inline and catalog stop edits. */
 .manual-stop {
   display: grid;
   gap: 0.75rem;

@@ -12,6 +12,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize, type Observable } from 'rxjs';
 import { EconomicStopProposal, ItinerariesApi, proposalStatus } from '../api/itineraries-api';
 
+/** Presents an itinerary's moderation queue, associated experiences, and decisions already recorded. */
 @Component({
   selector: 'app-proposal-review',
   templateUrl: './proposal-review.html',
@@ -25,6 +26,7 @@ export class ProposalReview {
 
   private readonly api = inject(ItinerariesApi);
   private readonly destroyRef = inject(DestroyRef);
+  // Follow the parent itinerary's loaded data and allow the list to refresh after a decision.
   private readonly proposals = linkedSignal(() => this.initialProposals());
   protected readonly groups = computed(() => {
     const proposals = this.proposals();
@@ -129,6 +131,7 @@ export class ProposalReview {
     );
   }
 
+  /** Moves an item to its updated group after the store confirms the moderation write. */
   private saveStatus(
     proposalId: string,
     changes: Pick<EconomicStopProposal, 'status' | 'rejectionReason'>,

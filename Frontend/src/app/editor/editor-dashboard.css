@@ -1,3 +1,4 @@
+/* Scope the workspace palette and layout to the shared editor list and detail component. */
 :host {
   --editor-ink: #213b30;
   --editor-line: #d7dfd2;

@@ -12,17 +12,19 @@
     <PackageReference Include="Npgsql" Version="10.0.3" />
   </ItemGroup>
 
+  <!-- DatabaseInitializer reads these scripts from Database/ beside the executable. -->
   <ItemGroup>
-    <None Update="src\managers\Database\init.sql"
+    <None Update="src\database\init.sql"
           TargetPath="Database\init.sql"
           CopyToOutputDirectory="PreserveNewest"
           CopyToPublishDirectory="PreserveNewest" />
-    <None Update="src\managers\Database\seed-marche.sql"
+    <None Update="src\database\seed-marche.sql"
           TargetPath="Database\seed-marche.sql"
           CopyToOutputDirectory="PreserveNewest"
           CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- Each test project compiles and packages its own files. -->
   <ItemGroup>
     <Compile Remove="tests\**\*.cs" />
     <Content Remove="tests\**\*" />

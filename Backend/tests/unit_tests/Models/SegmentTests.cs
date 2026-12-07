@@ -1,10 +1,16 @@
 using GYI.src.dataModels;
 
-namespace tests.dataModelsTests
+namespace tests.Models
 {
+    /// <summary>
+    /// The identity, endpoints, and order carried by the segment value object.
+    /// </summary>
     [TestClass]
     public sealed class SegmentTests
     {
+        /// <summary>
+        /// Checks that the constructor copies the itinerary ID, both endpoint IDs, and the supplied position.
+        /// </summary>
         [TestMethod]
         public void TestSegmentCreation()
         {

@@ -12,7 +12,7 @@ namespace FYI.Controllers;
 [ApiController]
 [Authorize(Roles = SecurityManager.EditorRole)]
 [Route("api/stops")]
-public sealed class StopsController(PostgresDBService database, SecurityManager security) : ControllerBase
+public sealed class StopsController(IItineraryStore database, SecurityManager security) : ControllerBase
 {
     /// <summary>
     /// Creates a fixed catalog stop proposed by the acting editor.

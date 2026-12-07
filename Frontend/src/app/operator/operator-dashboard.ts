@@ -27,6 +27,7 @@ function amount(control: AbstractControl<number | null>) {
     : { amount: true };
 }
 
+/** Manages the operator's opportunities, experience proposals, geographic preview, and inbox. */
 @Component({
   imports: [ReactiveFormsModule, NgTemplateOutlet, RouteMap, RouterLink],
   templateUrl: './operator-dashboard.html',
@@ -59,6 +60,7 @@ export class OperatorDashboard {
       Validators.max(9999999.99),
     ]),
   });
+  // Only name and coordinate changes affect the experience marker.
   private readonly formPosition = toSignal(this.form.valueChanges, {
     initialValue: this.form.value,
     equal: (previous, current) =>
@@ -85,6 +87,7 @@ export class OperatorDashboard {
     }
 
     if (!editing) return [];
+    // Use the recorded segment when an existing proposal's public route is unavailable.
     const { stop, departureName, arrivalName } = editing;
     return [
       {
@@ -135,6 +138,7 @@ export class OperatorDashboard {
     timeStyle: 'medium',
   });
   protected readonly inbox = signal<OperatorInbox | null>(null);
+  // Serialize inbox refresh and preference writes so polling cannot overwrite an in-progress update.
   private readonly inboxRequest = signal<'loading' | 'saving' | null>(null);
   protected readonly inboxLoading = computed(() => this.inboxRequest() === 'loading');
   protected readonly inboxBusy = computed(() => this.inboxRequest() !== null);
@@ -366,6 +370,7 @@ export class OperatorDashboard {
     this.form.patchValue(position);
   }
 
+  /** Submits the chosen leg and map position, including the loaded revision when editing. */
   protected submit(): void {
     const segment = this.selectedSegment();
     const editing = this.editing();

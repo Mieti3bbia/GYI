@@ -3,6 +3,7 @@ using FYI.Managers.Database;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Npgsql;
 
+// Fill local configuration from .env while giving the process environment precedence.
 var envPath = Path.Combine(Environment.CurrentDirectory, ".env");
 if (File.Exists(envPath))
 {
@@ -13,6 +14,7 @@ if (File.Exists(envPath))
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
 builder.Services.AddHttpContextAccessor();
+// Expose login and authorization failures as HTTP statuses for the API client.
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options =>
 {
     options.Cookie.Name = "gyi.editor";
@@ -31,6 +33,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 });
 builder.Services.AddAuthorization();
 
+// Validate the database setting before building services that depend on it.
 string connectionString;
 try
 {
@@ -43,21 +46,24 @@ catch (FormatException exception)
     return 1;
 }
 
+// Share the PostgreSQL data source and bind the controller interfaces to their real stores.
 builder.Services.AddSingleton<NpgsqlDataSource>(
     _ => NpgsqlDataSource.Create(connectionString));
 builder.Services.AddSingleton<DatabaseInitializer>();
-builder.Services.AddSingleton<PostgresDBService>();
-builder.Services.AddSingleton<EconomicStopsService>();
+builder.Services.AddSingleton<IItineraryStore, PostgresDBService>();
+builder.Services.AddSingleton<IEconomicStopStore, EconomicStopsService>();
 builder.Services.AddSingleton<SecurityManager>();
 
 await using var app = builder.Build();
 
+// Complete schema initialization before the server starts accepting requests.
 var initializer = app.Services.GetRequiredService<DatabaseInitializer>();
 if (!await initializer.InitializeAsync())
 {
     return 1;
 }
 
+// The controller routes use demo session identities and are exposed in development.
 if (app.Environment.IsDevelopment())
 {
     app.UseAuthentication();

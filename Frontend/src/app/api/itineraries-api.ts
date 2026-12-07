@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 
+/** Editable text fields shared by draft creation, draft updates, and published revisions. */
 export interface DraftInput {
   title: string;
   theme: string;
@@ -17,6 +18,7 @@ export interface ItinerarySummary {
   status: ItineraryStatus;
 }
 
+/** Stop data returned by the API, including optional metadata on historical records. */
 export interface FixedStop {
   id: string;
   name: string;
@@ -36,6 +38,7 @@ export interface CatalogStop extends FixedStop {
 
 export type StopPosition = Pick<FixedStop, 'name' | 'description' | 'latitude' | 'longitude'>;
 
+/** Validated metadata submitted when creating or replacing a stop's details. */
 export interface StopDetails extends StopPosition {
   cap: string;
   price: number;
@@ -44,6 +47,7 @@ export interface StopDetails extends StopPosition {
   sourceUrl: string | null;
 }
 
+/** A selected stop reference or the inline details to save as part of the itinerary. */
 export interface DraftStopChange {
   stopId?: string | null;
   details?: StopDetails;
@@ -76,6 +80,7 @@ export const proposalStatus = {
   withdrawn: 'Ritirata',
 };
 
+/** A recorded experience state. A content revision can appear in several moderation states. */
 export interface EconomicStopProposalHistoryEntry {
   stop: EconomicStop;
   departureName: string;
@@ -92,6 +97,7 @@ export interface EconomicStopProposal extends EconomicStopProposalHistoryEntry {
   operatorName: string;
 }
 
+/** A CAP-matched opportunity or rejection message. Opening data reflects the route's current state. */
 export interface ItineraryNotification {
   id: string;
   itineraryId: string;
@@ -110,6 +116,7 @@ export interface OperatorInbox {
   notificationsEnabled: boolean;
 }
 
+/** Route details for visitors and owners, with approved variants and owner-scoped proposals. */
 export interface ItineraryDetail extends ItinerarySummary {
   theme: string | null;
   description: string;
@@ -124,6 +131,7 @@ export interface ItineraryDetail extends ItinerarySummary {
 export type ParticipationInput = Pick<ItineraryDetail, 'acceptsEconomicStops'>;
 type DraftSubmission = DraftInput & { stops: DraftStopChange[]; participation: ParticipationInput };
 
+/** Uses the same-origin API so the browser sends its session cookie with reserved requests. */
 @Injectable({ providedIn: 'root' })
 export class ItinerariesApi {
   private readonly http = inject(HttpClient);
@@ -166,6 +174,7 @@ export class ItinerariesApi {
     return this.http.put<void>(`${this.path}/${id}`, input);
   }
 
+  /** Applies a published route revision while letting the API preserve unchanged editorial fields. */
   proposeRevision(
     id: string,
     stops: DraftStopChange[],
@@ -201,6 +210,7 @@ export class ItinerariesApi {
     );
   }
 
+  /** Sends the version read by the operator so the API can reject a concurrent conflicting edit. */
   reviseProposal(id: string, input: EconomicStopInput, revision: number) {
     return this.http.put<void>(`${this.proposalsPath}/mine/${id}`, { ...input, revision });
   }
@@ -236,6 +246,7 @@ export class ItinerariesApi {
     return this.http.get<EconomicStopProposal[]>(`${this.proposalsPath}/itinerary/${itineraryId}`);
   }
 
+  /** Sends the version reviewed by the editor and requires a reason in the rejection branch. */
   reviewProposal(
     itineraryId: string,
     proposalId: string,

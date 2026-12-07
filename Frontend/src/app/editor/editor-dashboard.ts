@@ -39,6 +39,7 @@ function requiredText(control: AbstractControl<string>) {
   return control.value.trim() ? null : { required: true };
 }
 
+/** Coordinates the editor's saved routes, published revisions, and catalog stop creation. */
 @Component({
   imports: [
     ReactiveFormsModule,
@@ -77,6 +78,7 @@ export class EditorDashboard {
   protected readonly activeTab = signal<'itineraries' | 'create' | 'revision' | 'stop'>(
     'itineraries',
   );
+  // Published revisions start from confirmed routes. The main list includes drafts as well.
   protected readonly itineraryGroups = computed(() => {
     const items = this.itineraries();
     const publishedOnly = this.activeTab() === 'revision';
@@ -127,6 +129,7 @@ export class EditorDashboard {
   protected readonly deletedTitle = signal<string | null>(null);
 
   constructor() {
+    // The editor's own route parameter opens the workspace list. An itinerary ID loads its detail.
     this.route.paramMap
       .pipe(
         map((params) => params.get('id')),
@@ -254,6 +257,7 @@ export class EditorDashboard {
     return this.routeChanged() || this.fieldsChanged();
   }
 
+  /** Sends the ordered selection through the create, draft update, or published revision endpoint. */
   protected save(): void {
     if (this.loading() || this.saving() || this.stopFormOpen()) return;
     const published = this.publishedEdit();
@@ -305,6 +309,7 @@ export class EditorDashboard {
     this.stopError.set(null);
   }
 
+  /** Loads editorial fields and preserves the first position of each stop in older saved routes. */
   protected editItinerary(draft: ItineraryDetail): void {
     this.form.reset({
       title: draft.title,
@@ -396,6 +401,7 @@ export class EditorDashboard {
     });
   }
 
+  /** Changes the participation flag of a confirmed route independently of a route revision. */
   protected saveParticipation(itinerary: ItineraryDetail): void {
     if (this.saving()) return;
     const acceptsEconomicStops = this.participationOpen.value;

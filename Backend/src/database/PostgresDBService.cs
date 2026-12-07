@@ -13,7 +13,7 @@ namespace FYI.Managers.Database;
 /// Queries map database columns to model properties explicitly and treat fixed stops as
 /// selectable only while they remain accepted, well formed, and within valid coordinate bounds.
 /// </remarks>
-public sealed class PostgresDBService(NpgsqlDataSource dataSource)
+public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IItineraryStore
 {
     private const string Accepted = nameof(PublicationStatusEnum.Accepted);
     private static readonly string Pending = ToDatabaseStatus(ItineraryStatus.Pending);
@@ -32,6 +32,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource)
          OR (i.created_by = @editor AND i.status IN (@pending, @confirmed)))
         """;
 
+    /// <inheritdoc />
     public async Task<Stop?> CreateCatalogStopAsync(Guid editor, DraftStopDetails details, CancellationToken ct)
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
@@ -45,6 +46,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource)
         }
     }
 
+    /// <inheritdoc />
     public async Task<IReadOnlyList<Stop>> GetStopsAsync(bool fixedOnly, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand($"""
@@ -65,6 +67,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource)
         return stops;
     }
 
+    /// <inheritdoc />
     public async Task<IReadOnlyList<(Guid Id, string Title, ItineraryStatus Status)>> GetItinerariesAsync(
         Guid? editor, CancellationToken ct)
     {
@@ -84,6 +87,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource)
         return itineraries;
     }
 
+    /// <inheritdoc />
     public async Task<Itinerary?> GetItineraryAsync(Guid? editor, Guid id, CancellationToken ct)
     {
         const int stopColumn = 11;
@@ -132,6 +136,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource)
         return itinerary;
     }
 
+    /// <inheritdoc />
     public async Task<ItineraryWriteResult> DeleteItineraryAsync(Guid editor, Guid id, CancellationToken ct)
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
@@ -161,6 +166,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource)
         }
     }
 
+    /// <inheritdoc />
     public async Task<(ItineraryWriteResult Result, Guid Id)> CreateItineraryAsync(Guid editor,
         ItineraryFields fields, DraftStopChange[] stops, bool acceptsEconomicStops, CancellationToken ct)
     {
@@ -191,6 +197,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource)
         return (ItineraryWriteResult.Saved, id);
     }
 
+    /// <inheritdoc />
     public async Task<ItineraryWriteResult> ProposeRevisionAsync(Guid editor, Guid id, DraftStopChange[] stops,
         ItineraryFields? fields, bool? acceptsEconomicStops, CancellationToken ct)
     {
@@ -216,6 +223,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource)
         }
 
         if (stops.Any(stop => stop.StopId.HasValue && stop.Details is not null)) return ItineraryWriteResult.InvalidRevision;
+        // Compare the ordered IDs while the itinerary is locked so a participation-only change keeps its state.
         var originalOrder = await ReadStopOrderAsync(connection, transaction, id, ct);
         var routeChanged = !stops.Select(stop => stop.StopId).SequenceEqual(originalOrder.Select(stopId => (Guid?)stopId));
         if (!routeChanged && !fieldsChanged && acceptsEconomicStops is null) return ItineraryWriteResult.InvalidRevision;
@@ -269,6 +277,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource)
         return ReadStop(reader, 0);
     }
 
+    /// <inheritdoc />
     public async Task<ItineraryWriteResult> UpdateDraftAsync(Guid editor, Guid id, DraftStopChange[] stops,
         ItineraryFields? fields, bool? acceptsEconomicStops, CancellationToken ct)
     {
@@ -314,6 +323,8 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource)
         }
     }
 
+    /// <summary>Replaces stop links, obsoletes proposals on lost segments, and clears abandoned private stops.</summary>
+    /// <remarks>The caller owns the transaction so these changes commit with the itinerary's fields and status.</remarks>
     private static async Task<ItineraryWriteResult> WriteStopsAsync(
         NpgsqlConnection connection, NpgsqlTransaction transaction, Guid id, Guid editor,
         DraftStopChange[] stops, CancellationToken ct)
@@ -355,6 +366,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource)
         return ItineraryWriteResult.Saved;
     }
 
+    /// <inheritdoc />
     public async Task<ItineraryWriteResult> ConfirmItineraryAsync(Guid editor, Guid id, CancellationToken ct)
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
@@ -396,6 +408,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource)
         return ItineraryWriteResult.Saved;
     }
 
+    /// <inheritdoc />
     public async Task<bool> UpdateParticipationAsync(
         Guid editor, Guid id, bool accepts, CancellationToken ct)
     {
@@ -509,15 +522,25 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource)
     private static string ToDatabaseStatus(ItineraryStatus status) => status.ToString().ToLowerInvariant();
 }
 
+/// <summary>Outcomes the itinerary store returns for the controller to translate into HTTP responses.</summary>
 public enum ItineraryWriteResult
 {
+    /// <summary>The operation succeeded.</summary>
     Saved,
+    /// <summary>Another itinerary already uses the requested title.</summary>
     TitleConflict,
+    /// <summary>The itinerary is absent or outside the operation's owner and state scope.</summary>
     NotFound,
+    /// <summary>One or more selected stops are missing or ineligible for the itinerary.</summary>
     UnavailableStops,
+    /// <summary>The selection repeats IDs or equivalent stop details.</summary>
     DuplicateStops,
+    /// <summary>The itinerary lacks enough distinct stops or the editorial fields required to publish.</summary>
     IncompleteItinerary,
+    /// <summary>The revision targets an itinerary outside the confirmed state.</summary>
     NotPublished,
+    /// <summary>The revision is empty or tries to replace the details of an existing stop inline.</summary>
     InvalidRevision,
+    /// <summary>Another database record prevents the itinerary or its private stops from being deleted.</summary>
     HasDependencies
 }

@@ -15,6 +15,7 @@ public sealed class SecurityManager(
 {
     /// <summary>The role required to access editor-only routes.</summary>
     public const string EditorRole = "Editor";
+    /// <summary>The role required to access operator proposals and notifications.</summary>
     public const string OperatorRole = "EconomicOperator";
 
     /// <summary>
@@ -50,6 +51,7 @@ public sealed class SecurityManager(
     /// <exception cref="UnauthorizedAccessException">The current request is not an authenticated editor.</exception>
     public Guid AuthorizeEditor() => Authorize(EditorRole);
 
+    /// <summary>Returns the current operator's user ID after checking the role and identifier claim.</summary>
     public Guid AuthorizeOperator() => Authorize(OperatorRole);
 
     private Guid Authorize(string role)

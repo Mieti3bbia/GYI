@@ -12,6 +12,7 @@ import {
 import { DemoSession } from '../auth/demo-session';
 import { RouteMap } from '../map/route-map';
 
+/** Displays confirmed itineraries and keeps experience selection in the visitor's current view. */
 @Component({
   imports: [ReactiveFormsModule, RouteMap],
   templateUrl: './home.html',
@@ -36,6 +37,7 @@ export class Home {
   protected readonly catalogError = signal(false);
   protected readonly loadingDetail = signal(false);
   protected readonly detailError = signal(false);
+  // Match both endpoints to place each optional experience on its directed fixed-stop segment.
   private readonly legs = computed(() => {
     const detail = this.itinerary();
     if (!detail) return [];
@@ -61,12 +63,14 @@ export class Home {
       selected: leg.variants.filter(({ id }) => selection.has(id)),
     }));
   });
+  // Interleave selected experiences with fixed stops in the same visit order used by the summary.
   protected readonly mappedStops = computed(() =>
     this.route().flatMap(({ stop, selected }) => [
       stop,
       ...selected.map((variant) => ({ ...variant, optional: true })),
     ]),
   );
+  // Sum integer cents and use paid selections as the denominator of the per-experience average.
   protected readonly economicStopCosts = computed(() => {
     const selected = this.route().flatMap(({ selected }) => selected);
     const paid = selected.filter(({ price }) => price > 0);
@@ -117,6 +121,7 @@ export class Home {
       });
   }
 
+  /** Resets the visitor's optional selections and map focus for the newly selected route. */
   protected selectItinerary(id: string): void {
     if (!this.itineraries().some((itinerary) => itinerary.id === id)) return;
     this.selectedId.set(id);
@@ -140,6 +145,7 @@ export class Home {
     this.selectedVariants.set(selected);
   }
 
+  /** Changes display order inside the leg's selected experiences using the original variant identities. */
   protected moveVariant(selected: readonly EconomicStop[], index: number, direction: -1 | 1): void {
     const variant = selected[index];
     const adjacent = selected[index + direction];

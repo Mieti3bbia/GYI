@@ -1,3 +1,4 @@
+/* Visitor-side color tokens support the catalog, itinerary panels, and login dialog. */
 :host {
   --ink: #192d25;
   --muted: #52675d;

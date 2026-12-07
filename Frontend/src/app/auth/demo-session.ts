@@ -9,6 +9,7 @@ interface SessionIdentity {
   role: Role;
 }
 
+/** Holds the current UI identity in memory and restores it using the server session cookie. */
 @Injectable({ providedIn: 'root' })
 export class DemoSession {
   private readonly http = inject(HttpClient);
@@ -28,6 +29,7 @@ export class DemoSession {
       .pipe(tap((identity) => (this.identity = identity)));
   }
 
+  /** Rechecks the cookie after a page reload or whenever a guard requires a fresh server identity. */
   restore() {
     return this.http.get<SessionIdentity>('/api/session').pipe(
       tap({
@@ -42,6 +44,7 @@ export class DemoSession {
   }
 }
 
+/** Redirects requests for a reserved workspace when the session lacks its role. */
 const requireRole =
   (role: Role, revalidate = false): CanActivateFn =>
   () => {
@@ -56,4 +59,5 @@ const requireRole =
   };
 
 export const editorGuard = requireRole('Editor');
+// Operator navigation revalidates the cookie with the API even if a UI identity is cached.
 export const operatorGuard = requireRole('EconomicOperator', true);
