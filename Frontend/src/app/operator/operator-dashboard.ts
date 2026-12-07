@@ -192,7 +192,7 @@ export class OperatorDashboard {
       .subscribe(() => this.loadInbox());
   }
 
-  protected refresh(preferredItinerary?: string): void {
+  protected refresh(preferredItinerary?: string, onLoaded?: (success: boolean) => void): void {
     if (this.loading()) return;
     this.loading.set(true);
     this.loadError.set(false);
@@ -205,12 +205,19 @@ export class OperatorDashboard {
         next: ({ itineraries, proposals }) => {
           this.itineraries.set(itineraries);
           this.proposals.set(proposals);
+          if (onLoaded) {
+            onLoaded(true);
+            return;
+          }
           if (this.editing()) return;
           const selected = preferredItinerary ?? this.itineraryId();
           if (selected)
             this.selectItinerary(itineraries.some(({ id }) => id === selected) ? selected : '');
         },
-        error: () => this.loadError.set(true),
+        error: () => {
+          this.loadError.set(true);
+          onLoaded?.(false);
+        },
       });
   }
 
@@ -281,6 +288,48 @@ export class OperatorDashboard {
     this.refresh(notification.itineraryId);
   }
 
+  protected openNotifiedProposal(
+    notification: ItineraryNotification,
+    inboxDialog: HTMLDialogElement,
+    historyDialog: HTMLDialogElement,
+  ): void {
+    if (!notification.proposalId) return;
+    inboxDialog.close();
+    this.showHistory(notification.proposalId, notification.proposalName ?? '', historyDialog);
+  }
+
+  /** Loads current proposal and participation data before acting on an earlier rejection. */
+  protected resubmitFromNotification(
+    notification: ItineraryNotification,
+    inboxDialog: HTMLDialogElement,
+    heading: HTMLElement,
+  ): void {
+    if (notification.outcome !== 'rejected' || !notification.proposalId ||
+        this.loading() || this.saving() || this.editing()) return;
+
+    this.inboxError.set(null);
+    this.refresh(undefined, (loaded) => {
+      if (!inboxDialog.open) return;
+      if (!loaded) {
+        this.inboxError.set('Impossibile aggiornare la proposta.');
+        return;
+      }
+
+      const proposal = this.proposals().find(({ stop }) => stop.id === notification.proposalId);
+      if (proposal?.status !== 'rejected') {
+        this.inboxError.set('Puoi riproporre solo una proposta rifiutata ancora disponibile.');
+        return;
+      }
+      const blocked = this.resubmissionBlock(proposal);
+      if (blocked) {
+        this.inboxError.set(blocked);
+        return;
+      }
+      inboxDialog.close();
+      this.startEditing(proposal, heading);
+    });
+  }
+
   protected formatTimestamp(value: string): string {
     return this.timestamp.format(Date.parse(value));
   }
@@ -340,6 +389,10 @@ export class OperatorDashboard {
     } else if (!this.canEdit(proposal)) {
       return;
     }
+    this.startEditing(proposal, heading);
+  }
+
+  private startEditing(proposal: EconomicStopProposal, heading: HTMLElement): void {
     this.editing.set(proposal);
     this.saved.set(null);
     this.saveError.set(null);
@@ -379,12 +432,12 @@ export class OperatorDashboard {
     });
   }
 
-  protected showHistory(proposal: EconomicStopProposal, dialog: HTMLDialogElement): void {
-    const current = { title: proposal.stop.name, entries: null, failed: false };
+  protected showHistory(proposalId: string, title: string, dialog: HTMLDialogElement): void {
+    const current = { title, entries: null, failed: false };
     this.history.set(current);
     dialog.showModal();
     this.api
-      .operatorProposalHistory(proposal.stop.id)
+      .operatorProposalHistory(proposalId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (entries) => {

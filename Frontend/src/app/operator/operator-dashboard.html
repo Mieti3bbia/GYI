@@ -327,7 +327,7 @@
                     class="secondary"
                     [disabled]="saving()"
                     [attr.aria-label]="'Storico ' + proposal.stop.name"
-                    (click)="showHistory(proposal, historyDialog)"
+                    (click)="showHistory(proposal.stop.id, proposal.stop.name, historyDialog)"
                   >
                     Storico
                   </button>
@@ -336,7 +336,7 @@
                       type="button"
                       class="secondary"
                       [disabled]="saving()"
-                      (click)="showHistory(original, historyDialog)"
+                      (click)="showHistory(original.stop.id, original.stop.name, historyDialog)"
                     >
                       Storico della proposta originale
                     </button>
@@ -472,9 +472,17 @@
                     formatTimestamp(notification.createdAt)
                   }}</time>
                 </div>
-                @if (notification.proposalName) {
-                  <p><strong>Proposta rifiutata</strong> · {{ notification.proposalName }}</p>
-                  <p class="review-message">{{ notification.rejectionReason }}</p>
+                @if (notification.outcome; as outcome) {
+                  <p>
+                    <span class="proposal-status" [attr.data-status]="outcome">
+                      {{ outcome === 'approved' ? 'Proposta approvata' : 'Proposta rifiutata' }}
+                    </span>
+                    {{ notification.proposalName }}
+                  </p>
+                  <p>{{ notification.departureName }} → {{ notification.arrivalName }}</p>
+                  @if (outcome === 'rejected' && notification.rejectionReason) {
+                    <p class="review-message">{{ notification.rejectionReason }}</p>
+                  }
                 } @else {
                   <p>
                     {{ notification.open ? 'Aperto alle proposte' : 'Proposte chiuse' }} · CAP
@@ -482,7 +490,24 @@
                   </p>
                 }
                 <div class="actions">
-                  @if (!notification.proposalName && notification.open) {
+                  @if (notification.proposalId) {
+                    @if (notification.outcome === 'rejected') {
+                      <button
+                        type="button"
+                        [disabled]="loading() || saving() || !!editing()"
+                        (click)="resubmitFromNotification(notification, inboxDialog, proposalHeading)"
+                      >
+                        Riproponi
+                      </button>
+                    }
+                    <button
+                      type="button"
+                      class="secondary"
+                      (click)="openNotifiedProposal(notification, inboxDialog, historyDialog)"
+                    >
+                      Apri proposta
+                    </button>
+                  } @else if (notification.open) {
                     <button
                       type="button"
                       [disabled]="loading() || !!editing()"

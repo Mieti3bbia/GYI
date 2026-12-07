@@ -137,8 +137,7 @@ public sealed class EconomicLifecycleTests : ApiTest
     }
 
     /// <summary>
-    /// Transfers a fixture proposal to a second operator in PostgreSQL so ownership can be checked without
-    /// adding another demo login.
+    /// Checks ownership against a proposal submitted from the second demo operator's session.
     /// </summary>
     [TestMethod]
     [DataRow("history")]
@@ -148,10 +147,8 @@ public sealed class EconomicLifecycleTests : ApiTest
     {
         var (editor, economicOperator, id, stops) = await CreateOpenRouteAsync();
         var input = Experience(id, stops[0], stops[1]);
-        var proposal = await SubmitAsync(economicOperator, input);
-        var peer = await InsertOtherOperatorAsync();
-        await ExecuteAsync("UPDATE fyi.economic_stop_proposal SET operator_id = @peer WHERE id = @id",
-            ("peer", peer), ("id", proposal));
+        var peer = await LoginAsync("economicoperator2");
+        var proposal = await SubmitAsync(peer, input);
         var path = $"{Proposals}/mine/{proposal}";
         switch (action)
         {
@@ -169,7 +166,7 @@ public sealed class EconomicLifecycleTests : ApiTest
 
         Assert.HasCount(0, await GetAsync<EconomicStopProposal[]>(economicOperator, Proposals + "/mine"));
         var item = (await GetAsync<EconomicStopProposal[]>(editor, ReviewPath(id))).Single();
-        Assert.AreEqual("Altro Operatore", item.OperatorName);
+        Assert.AreEqual("Operatore Demo 2", item.OperatorName);
         Assert.AreEqual("pending", item.Status);
         Assert.AreEqual(input.Name, item.Stop.Name);
     }

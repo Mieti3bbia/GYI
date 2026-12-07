@@ -214,14 +214,6 @@ public abstract class ApiTest
         return (editor, await LoginAsync("economicoperator"), id, stops);
     }
 
-    /// <summary>Seeds a second persisted operator for cross-owner tests, using the existing operator role.</summary>
-    protected static Task<Guid> InsertOtherOperatorAsync() => ScalarAsync<Guid>("""
-        INSERT INTO fyi.users (firstname, lastname, email, password, role_id)
-        SELECT 'Altro', 'Operatore', 'other@gyi.invalid', '!', role_id FROM fyi.users
-        WHERE email = 'economicoperator-demo@gyi.invalid'
-        RETURNING id
-        """);
-
     /// <summary>Submits an experience, checks its initial pending status, and extracts the proposal ID.</summary>
     protected static async Task<Guid> SubmitAsync(HttpClient economicOperator, ProposeEconomicStop stop)
     {

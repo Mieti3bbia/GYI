@@ -49,7 +49,7 @@ public interface IEconomicStopStore
     Task<bool> ReadNotificationAsync(Guid actor, Guid id, CancellationToken ct);
 
     /// <summary>Saves the operator's preference for future CAP-based opportunity notifications.</summary>
-    /// <remarks>Editorial rejection messages are delivered independently of this preference.</remarks>
+    /// <remarks>Editorial decision messages are delivered independently of this preference.</remarks>
     /// <param name="actor">The economic operator's user ID.</param>
     /// <param name="enabled">Whether to deliver opportunity notices for matching CAPs.</param>
     /// <param name="ct">Cancels the database operation.</param>
@@ -104,7 +104,7 @@ public interface IEconomicStopStore
     Task<bool> WithdrawAsync(Guid actor, Guid proposalId, CancellationToken ct);
 
     /// <summary>Reviews the specified pending revision for an itinerary owned by the editor.</summary>
-    /// <remarks>Approvals require open participation and an existing segment. Rejections save the decision and notice atomically.</remarks>
+    /// <remarks>Approvals require open participation and an existing segment. Each decision and its notice are saved atomically.</remarks>
     /// <param name="editor">The reviewing editor's user ID.</param>
     /// <param name="id">The itinerary ID.</param>
     /// <param name="proposalId">The proposal ID.</param>

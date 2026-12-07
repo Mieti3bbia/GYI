@@ -107,10 +107,9 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource) : IEconomi
             SELECT n.id, n.itinerary_id, i.title, n.matching_caps, n.created_at, n.read_at IS NOT NULL,
                    i.status = 'confirmed' AND i.accepts_economic_stops
                      AND EXISTS (SELECT 1 FROM fyi.itinerary_segments s WHERE s.itinerary_id = i.id),
-                   p.name, p.rejection_reason
+                   n.proposal_name, n.rejection_reason, n.proposal_id, n.outcome, n.departure_name, n.arrival_name
             FROM fyi.itinerary_notification n
             JOIN fyi.itinerary i ON i.id = n.itinerary_id
-            LEFT JOIN fyi.economic_stop_proposal p ON p.id = n.proposal_id
             WHERE n.operator_id = @actor
             ORDER BY n.created_at DESC, n.id
             """);
@@ -127,7 +126,9 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource) : IEconomi
         {
             notifications.Add(new(reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2),
                 reader.GetFieldValue<int[]>(3).Select(FormatCap).ToArray(), reader.GetDateTime(4),
-                reader.GetBoolean(5), reader.GetBoolean(6), ReadText(reader, 7), ReadText(reader, 8)));
+                reader.GetBoolean(5), reader.GetBoolean(6), ReadText(reader, 7), ReadText(reader, 8),
+                reader.IsDBNull(9) ? null : reader.GetGuid(9),
+                ReadText(reader, 10), ReadText(reader, 11), ReadText(reader, 12)));
         }
         return new(caps, notifications, notificationsEnabled);
     }
@@ -318,17 +319,23 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource) : IEconomi
         if (open is null) return ProposalWriteResult.NotFound;
         if (approve && !open.Value) return ProposalWriteResult.Closed;
 
-        // A rejection and its inbox message share the same write.
+        // Record the decision and its message together, preserving the reviewed segment across revisions.
         await using var update = new NpgsqlCommand($"""
             WITH reviewed AS (
                 UPDATE fyi.economic_stop_proposal p
                 SET status = @status, reviewed_by = @editor, reviewed_at = now(), rejection_reason = @reason
                 WHERE p.id = @proposal AND p.itinerary_id = @id AND p.status = 'pending' AND p.revision = @revision
                   AND (NOT @approve OR {SegmentExists})
-                RETURNING p.operator_id, p.itinerary_id, p.id
+                RETURNING p.operator_id, p.itinerary_id, p.id, p.revision, p.status,
+                          p.name, p.departure_name, p.arrival_name, p.rejection_reason
             ), notified AS (
-                INSERT INTO fyi.itinerary_notification (operator_id, itinerary_id, proposal_id, matching_caps)
-                SELECT operator_id, itinerary_id, id, ARRAY[]::integer[] FROM reviewed WHERE NOT @approve
+                INSERT INTO fyi.itinerary_notification
+                    (operator_id, itinerary_id, proposal_id, proposal_revision, outcome,
+                     proposal_name, departure_name, arrival_name, rejection_reason, matching_caps)
+                SELECT operator_id, itinerary_id, id, revision, status,
+                       name, departure_name, arrival_name, rejection_reason, ARRAY[]::integer[]
+                FROM reviewed
+                ON CONFLICT (proposal_id, proposal_revision) WHERE proposal_id IS NOT NULL DO NOTHING
             )
             SELECT EXISTS (SELECT 1 FROM reviewed)
             """, connection, transaction);

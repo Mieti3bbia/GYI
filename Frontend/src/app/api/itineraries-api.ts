@@ -98,7 +98,7 @@ export interface EconomicStopProposal extends EconomicStopProposalHistoryEntry {
   resubmittedFromId?: string | null;
 }
 
-/** A CAP-matched opportunity or rejection message. Opening data reflects the route's current state. */
+/** A CAP-matched opportunity or an editorial decision on a specific proposal. */
 export interface ItineraryNotification {
   id: string;
   itineraryId: string;
@@ -109,6 +109,10 @@ export interface ItineraryNotification {
   open: boolean;
   proposalName?: string | null;
   rejectionReason?: string | null;
+  proposalId?: string | null;
+  outcome?: 'approved' | 'rejected' | null;
+  departureName?: string | null;
+  arrivalName?: string | null;
 }
 
 export interface OperatorInbox {

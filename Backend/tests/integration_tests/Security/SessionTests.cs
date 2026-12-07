@@ -21,6 +21,7 @@ public sealed class SessionTests : ApiTest
     [DataRow("editor", "Editor", "editor-demo@gyi.invalid")]
     [DataRow("editor2", "Editor", "editor2-demo@gyi.invalid")]
     [DataRow("economicoperator", "EconomicOperator", "economicoperator-demo@gyi.invalid")]
+    [DataRow("economicoperator2", "EconomicOperator", "economicoperator2-demo@gyi.invalid")]
     public async Task LoginIssuesACookieForThePersistedIdentity(string username, string role, string email)
     {
         var client = NewClient();

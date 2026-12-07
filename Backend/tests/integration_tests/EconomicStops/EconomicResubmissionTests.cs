@@ -164,14 +164,9 @@ public sealed class EconomicResubmissionTests : ApiTest
     {
         var (editor, operatorClient, id, stops) = await CreateOpenRouteAsync();
         var input = Experience(id, stops[0], stops[1]);
-        var proposal = await RejectAsync(editor, operatorClient, input);
-        if (otherOwner)
-        {
-            var otherOperator = await InsertOtherOperatorAsync();
-            await ExecuteAsync("UPDATE fyi.economic_stop_proposal SET operator_id = @actor WHERE id = @id",
-                ("actor", otherOperator), ("id", proposal));
-        }
-        else
+        var owner = otherOwner ? await LoginAsync("economicoperator2") : operatorClient;
+        var proposal = await RejectAsync(editor, owner, input);
+        if (!otherOwner)
         {
             var otherItinerary = await CreateItineraryAsync(editor, stops, open: true, publish: true, title: "Altro percorso");
             input = input with { ItineraryId = otherItinerary };

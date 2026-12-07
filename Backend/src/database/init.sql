@@ -197,10 +197,24 @@ CREATE TABLE IF NOT EXISTS fyi.itinerary_notification (
 );
 
 ALTER TABLE fyi.itinerary_notification
-    ADD COLUMN IF NOT EXISTS proposal_id uuid REFERENCES fyi.economic_stop_proposal (id) ON DELETE CASCADE;
+    ADD COLUMN IF NOT EXISTS proposal_id uuid REFERENCES fyi.economic_stop_proposal (id) ON DELETE CASCADE,
+    ADD COLUMN IF NOT EXISTS proposal_revision integer,
+    ADD COLUMN IF NOT EXISTS outcome text,
+    ADD COLUMN IF NOT EXISTS proposal_name text,
+    ADD COLUMN IF NOT EXISTS departure_name text,
+    ADD COLUMN IF NOT EXISTS arrival_name text,
+    ADD COLUMN IF NOT EXISTS rejection_reason text;
 
-CREATE UNIQUE INDEX IF NOT EXISTS itinerary_notification_proposal
-    ON fyi.itinerary_notification (proposal_id) WHERE proposal_id IS NOT NULL;
+-- Existing proposal notices were generated for rejections.
+UPDATE fyi.itinerary_notification n
+SET proposal_revision = p.revision, outcome = 'rejected', proposal_name = p.name,
+    departure_name = p.departure_name, arrival_name = p.arrival_name, rejection_reason = p.rejection_reason
+FROM fyi.economic_stop_proposal p
+WHERE n.proposal_id = p.id AND n.proposal_revision IS NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS itinerary_notification_proposal_revision
+    ON fyi.itinerary_notification (proposal_id, proposal_revision) WHERE proposal_id IS NOT NULL;
+DROP INDEX IF EXISTS fyi.itinerary_notification_proposal;
 CREATE INDEX IF NOT EXISTS itinerary_notification_inbox
     ON fyi.itinerary_notification (operator_id, created_at DESC, id);
 CREATE INDEX IF NOT EXISTS itinerary_notification_itinerary

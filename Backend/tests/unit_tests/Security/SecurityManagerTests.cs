@@ -19,6 +19,7 @@ public sealed class SecurityManagerTests
     [DataRow("editor", SecurityManager.EditorRole, "f0820e61-db30-478b-a0b1-8870abc7e00e")]
     [DataRow("editor2", SecurityManager.EditorRole, "981e71da-fa50-4fa2-b74f-5736f14645a1")]
     [DataRow("economicoperator", SecurityManager.OperatorRole, "a2cca7ee-b6ae-447a-b250-881fea990ffc")]
+    [DataRow("economicoperator2", SecurityManager.OperatorRole, "83a9ba4a-b8a4-4156-9d49-a1a225baab04")]
     public void AuthenticatesDistinctDemoAccounts(string username, string role, string id)
     {
         var user = WebFixture.CreateSecurityManager().Authenticate(username, username);
@@ -39,6 +40,7 @@ public sealed class SecurityManagerTests
     [DataRow("editor", null)]
     [DataRow("editor", "editor2")]
     [DataRow("economicoperator", "editor")]
+    [DataRow("economicoperator2", "economicoperator")]
     [DataRow("editor2 ", "editor2")]
     [DataRow("anonymous", "anonymous")]
     public void RejectsUnknownAccountsOrWrongPasswords(string? username, string? password) =>
@@ -61,6 +63,7 @@ public sealed class SecurityManagerTests
     [DataRow("editor", "Demo:EditorPassword")]
     [DataRow("editor2", "Demo:Editor2Password")]
     [DataRow("economicoperator", "Demo:OperatorPassword")]
+    [DataRow("economicoperator2", "Demo:Operator2Password")]
     public void ConfiguredPasswordReplacesTheDefault(string username, string key)
     {
         var manager = WebFixture.CreateSecurityManager(settings: new Dictionary<string, string?> { [key] = "test-override" });

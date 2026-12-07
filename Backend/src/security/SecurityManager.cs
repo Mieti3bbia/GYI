@@ -30,6 +30,7 @@ public sealed class SecurityManager(
             "editor" => (DemoEditor.Id, "Demo:EditorPassword", EditorRole),
             "editor2" => (DemoEditor.SecondId, "Demo:Editor2Password", EditorRole),
             "economicoperator" => (DemoEditor.OperatorId, "Demo:OperatorPassword", OperatorRole),
+            "economicoperator2" => (DemoEditor.SecondOperatorId, "Demo:Operator2Password", OperatorRole),
             _ => (Guid.Empty, string.Empty, string.Empty)
         };
         if (id == Guid.Empty || password != (configuration[passwordKey] ?? username))

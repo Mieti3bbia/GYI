@@ -11,12 +11,14 @@ internal static class DemoEditor
     internal static readonly Guid SecondId = Guid.Parse("981e71da-fa50-4fa2-b74f-5736f14645a1");
     /// <summary>The demo economic operator's user ID.</summary>
     internal static readonly Guid OperatorId = Guid.Parse("a2cca7ee-b6ae-447a-b250-881fea990ffc");
+    /// <summary>The second operator's user ID for independent proposal ownership.</summary>
+    internal static readonly Guid SecondOperatorId = Guid.Parse("83a9ba4a-b8a4-4156-9d49-a1a225baab04");
 
-    /// <summary>Reuses or creates the development roles and provisions their three stable demo users.</summary>
+    /// <summary>Reuses or creates the development roles and provisions their four stable demo users.</summary>
     /// <param name="connection">The open schema-initialization connection.</param>
     /// <param name="transaction">The transaction that serializes initialization across application instances.</param>
     /// <param name="cancellationToken">Cancels the provisioning command.</param>
-    /// <returns>Whether all three reserved IDs match their expected demo users.</returns>
+    /// <returns>Whether all four reserved IDs match their expected demo users.</returns>
     internal static async Task<bool> EnsureExistsAsync(
         NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken)
     {
@@ -36,7 +38,8 @@ internal static class DemoEditor
                    CURRENT_TIMESTAMP AT TIME ZONE 'UTC'
             FROM (VALUES (@id, 'Editor', 'Demo', 'editor-demo@gyi.invalid', 'editor'),
                          (@secondId, 'Editor', 'Demo 2', 'editor2-demo@gyi.invalid', 'editor'),
-                         (@operatorId, 'Operatore', 'Demo', 'economicoperator-demo@gyi.invalid', 'economicoperator'))
+                         (@operatorId, 'Operatore', 'Demo', 'economicoperator-demo@gyi.invalid', 'economicoperator'),
+                         (@secondOperatorId, 'Operatore', 'Demo 2', 'economicoperator2-demo@gyi.invalid', 'economicoperator'))
                  AS demo(id, firstname, lastname, email, role_name)
             JOIN (SELECT id, name FROM existing_roles UNION ALL SELECT id, name FROM new_roles) AS role
               ON lower(role.name) = demo.role_name
@@ -47,6 +50,7 @@ internal static class DemoEditor
         command.Parameters.AddWithValue("id", Id);
         command.Parameters.AddWithValue("secondId", SecondId);
         command.Parameters.AddWithValue("operatorId", OperatorId);
-        return await command.ExecuteNonQueryAsync(cancellationToken) == 3;
+        command.Parameters.AddWithValue("secondOperatorId", SecondOperatorId);
+        return await command.ExecuteNonQueryAsync(cancellationToken) == 4;
     }
 }

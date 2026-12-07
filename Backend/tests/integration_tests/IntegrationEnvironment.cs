@@ -120,6 +120,7 @@ internal sealed class IntegrationEnvironment : IAsyncDisposable
         startInfo.Environment["Demo__EditorPassword"] = "editor";
         startInfo.Environment["Demo__Editor2Password"] = "editor2";
         startInfo.Environment["Demo__OperatorPassword"] = "economicoperator";
+        startInfo.Environment["Demo__Operator2Password"] = "economicoperator2";
         startInfo.Environment["Logging__LogLevel__Default"] = "Warning";
         startInfo.Environment["Logging__LogLevel__Microsoft.Hosting.Lifetime"] = "Information";
         startInfo.Environment["Logging__Console__FormatterOptions__ColorBehavior"] = "Disabled";
@@ -177,7 +178,8 @@ internal sealed class IntegrationEnvironment : IAsyncDisposable
         await using var reset = Database.CreateCommand("""
             TRUNCATE fyi.itinerary, fyi.stop, fyi.economic_operator_cap RESTART IDENTITY CASCADE;
             DELETE FROM fyi.users
-            WHERE email NOT IN ('editor-demo@gyi.invalid', 'editor2-demo@gyi.invalid', 'economicoperator-demo@gyi.invalid');
+            WHERE email NOT IN ('editor-demo@gyi.invalid', 'editor2-demo@gyi.invalid',
+                                'economicoperator-demo@gyi.invalid', 'economicoperator2-demo@gyi.invalid');
             UPDATE fyi.users SET notifications_enabled = true;
             """);
         await reset.ExecuteNonQueryAsync();

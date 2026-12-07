@@ -229,7 +229,7 @@ public sealed class NotificationTests : ApiTest
     }
 
     /// <summary>
-    /// Seeds another eligible recipient and checks that messages are isolated and their first read time
+    /// Registers both demo operators and checks that messages are isolated and their first read time
     /// survives retries.
     /// </summary>
     [TestMethod]
@@ -238,17 +238,16 @@ public sealed class NotificationTests : ApiTest
         var editor = await LoginAsync();
         var economicOperator = await LoginAsync("economicoperator");
         await AddCapAsync(economicOperator, "60121");
-        var peer = await InsertOtherOperatorAsync();
-        await ExecuteAsync("INSERT INTO fyi.economic_operator_cap (operator_id, cap) VALUES (@peer, 60122)", ("peer", peer));
+        var peer = await LoginAsync("economicoperator2");
+        await AddCapAsync(peer, "60122");
         var id = await CreateItineraryAsync(editor, await CreateStopsAsync(editor), open: true, publish: true);
 
         var myNotice = (await GetAsync<OperatorInbox>(economicOperator, Inbox)).Notifications.Single();
         Assert.AreEqual("60121", myNotice.MatchingCaps.Single());
-        var peerNotice = await ScalarAsync<Guid>("""
-            SELECT id FROM fyi.itinerary_notification
-            WHERE itinerary_id = @itinerary AND operator_id = @peer AND matching_caps = ARRAY[60122]
-            """, ("itinerary", id), ("peer", peer));
-        await ExpectAsync(economicOperator, HttpMethod.Put, $"{Inbox}/{peerNotice}/read", HttpStatusCode.NotFound);
+        var peerNotice = (await GetAsync<OperatorInbox>(peer, Inbox)).Notifications.Single();
+        Assert.AreEqual(id, peerNotice.ItineraryId);
+        Assert.AreEqual("60122", peerNotice.MatchingCaps.Single());
+        await ExpectAsync(economicOperator, HttpMethod.Put, $"{Inbox}/{peerNotice.Id}/read", HttpStatusCode.NotFound);
         await ExpectAsync(economicOperator, HttpMethod.Put, $"{Inbox}/{Guid.NewGuid()}/read", HttpStatusCode.NotFound);
         await ExpectAsync(economicOperator, HttpMethod.Put, $"{Inbox}/{myNotice.Id}/read", HttpStatusCode.NoContent);
 
@@ -257,11 +256,10 @@ public sealed class NotificationTests : ApiTest
         await ExpectAsync(economicOperator, HttpMethod.Put, $"{Inbox}/{myNotice.Id}/read", HttpStatusCode.NoContent);
         Assert.AreEqual(timestamp, await ScalarAsync<DateTime>(
             "SELECT read_at FROM fyi.itinerary_notification WHERE id = @id", ("id", myNotice.Id)));
-        Assert.IsTrue(await ScalarAsync<bool>("SELECT read_at IS NULL FROM fyi.itinerary_notification WHERE id = @id",
-            ("id", peerNotice)));
         await RemoveCapAsync(economicOperator, "60122");
-        Assert.AreEqual(1L, await ScalarAsync<long>("SELECT count(*) FROM fyi.economic_operator_cap WHERE operator_id = @id",
-            ("id", peer)));
+        var peerInbox = await GetAsync<OperatorInbox>(peer, Inbox);
+        Assert.AreEqual("60122", peerInbox.Caps.Single());
+        Assert.IsFalse(peerInbox.Notifications.Single().Read);
     }
 
     /// <summary>

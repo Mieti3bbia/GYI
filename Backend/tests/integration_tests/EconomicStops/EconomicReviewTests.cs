@@ -20,6 +20,8 @@ public sealed class EconomicReviewTests : ApiTest
     {
         var (editor, economicOperator, id, stops) = await CreateOpenRouteAsync();
         var proposal = await SubmitAsync(economicOperator, Experience(id, stops[0], stops[1]));
+        await ExpectAsync(economicOperator, HttpMethod.Put, Inbox + "/settings", HttpStatusCode.NoContent,
+            new NotificationSettingsInput(false));
         var actor = await GetAsync<Identity>(editor, Session);
         await ReviewAsync(editor, id, proposal);
 
@@ -33,7 +35,18 @@ public sealed class EconomicReviewTests : ApiTest
             SELECT reviewed_by = @actor AND reviewed_at IS NOT NULL
             FROM fyi.economic_stop_proposal WHERE id = @proposal
             """, ("actor", actor.Id), ("proposal", proposal)));
-        Assert.HasCount(0, (await GetAsync<OperatorInbox>(economicOperator, Inbox)).Notifications);
+        var notice = (await GetAsync<OperatorInbox>(economicOperator, Inbox)).Notifications.Single();
+        Assert.AreEqual(proposal, notice.ProposalId);
+        Assert.AreEqual("approved", notice.Outcome);
+        Assert.AreEqual(id, notice.ItineraryId);
+        Assert.AreEqual(Editorial.Title, notice.ItineraryTitle);
+        Assert.AreEqual("Tappa 1", notice.DepartureName);
+        Assert.AreEqual("Tappa 2", notice.ArrivalName);
+        Assert.IsNull(notice.RejectionReason);
+        Assert.IsFalse(notice.Read);
+        var history = await GetAsync<EconomicStopProposalHistoryEntry[]>(economicOperator,
+            $"{Proposals}/mine/{notice.ProposalId}/history");
+        Assert.AreEqual("approved", history[0].Status);
     }
 
     /// <summary>
@@ -77,6 +90,10 @@ public sealed class EconomicReviewTests : ApiTest
         var inbox = await GetAsync<OperatorInbox>(economicOperator, Inbox);
         Assert.IsFalse(inbox.NotificationsEnabled);
         var notice = inbox.Notifications.Single();
+        Assert.AreEqual(proposal, notice.ProposalId);
+        Assert.AreEqual("rejected", notice.Outcome);
+        Assert.AreEqual("Tappa 1", notice.DepartureName);
+        Assert.AreEqual("Tappa 2", notice.ArrivalName);
         Assert.AreEqual(id, notice.ItineraryId);
         Assert.AreEqual("Degustazione", notice.ProposalName);
         Assert.AreEqual("Orari incompatibili", notice.RejectionReason);
@@ -125,7 +142,8 @@ public sealed class EconomicReviewTests : ApiTest
 
         var item = (await GetAsync<EconomicStopProposal[]>(editor, ReviewPath(id))).Single();
         Assert.AreEqual(action == "remove" ? "approved" : "pending", item.Status);
-        Assert.HasCount(0, (await GetAsync<OperatorInbox>(economicOperator, Inbox)).Notifications);
+        Assert.HasCount(action == "remove" ? 1 : 0,
+            (await GetAsync<OperatorInbox>(economicOperator, Inbox)).Notifications);
     }
 
     /// <summary>
@@ -211,29 +229,88 @@ public sealed class EconomicReviewTests : ApiTest
     }
 
     /// <summary>
-    /// Races two rejection messages for one revision and verifies that the winning reason is committed to
-    /// both history and one inbox notice.
+    /// Races identical decisions for one revision and verifies a single matching inbox notice.
     /// </summary>
     [TestMethod]
-    public async Task ConcurrentRejectionsCommitOnlyOneReasonAndOneNotification()
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task ConcurrentReviewsCommitOnlyOneDecisionAndOneNotification(bool approve)
     {
         var (editor, economicOperator, id, stops) = await CreateOpenRouteAsync();
         var proposal = await SubmitAsync(economicOperator, Experience(id, stops[0], stops[1]));
         var review = ReviewPath(id, proposal);
-        var firstWrite = RequestAsync(editor, HttpMethod.Put, review, new ReviewEconomicStop(false, "Motivo uno"));
-        var secondWrite = RequestAsync(editor, HttpMethod.Put, review, new ReviewEconomicStop(false, "Motivo due"));
+        var decision = new ReviewEconomicStop(approve, approve ? null : "Orari incompatibili");
+        var firstWrite = RequestAsync(editor, HttpMethod.Put, review, decision);
+        var secondWrite = RequestAsync(editor, HttpMethod.Put, review, decision);
         using var first = await firstWrite;
         using var second = await secondWrite;
         CollectionAssert.AreEquivalent(new[] { HttpStatusCode.NoContent, HttpStatusCode.Conflict },
             new[] { first.StatusCode, second.StatusCode });
 
-        var expectedReason = first.StatusCode == HttpStatusCode.NoContent ? "Motivo uno" : "Motivo due";
+        var outcome = approve ? "approved" : "rejected";
         var item = (await GetAsync<EconomicStopProposal[]>(editor, ReviewPath(id))).Single();
-        Assert.AreEqual(expectedReason, item.RejectionReason);
+        Assert.AreEqual(outcome, item.Status);
         var notice = (await GetAsync<OperatorInbox>(economicOperator, Inbox)).Notifications.Single();
-        Assert.AreEqual(expectedReason, notice.RejectionReason);
+        Assert.AreEqual(outcome, notice.Outcome);
+        Assert.AreEqual(decision.Reason, notice.RejectionReason);
         var history = await GetAsync<EconomicStopProposalHistoryEntry[]>(economicOperator,
             $"{Proposals}/mine/{proposal}/history");
-        CollectionAssert.AreEqual(new[] { "rejected", "pending" }, history.Select(entry => entry.Status).ToArray());
+        CollectionAssert.AreEqual(new[] { outcome, "pending" }, history.Select(entry => entry.Status).ToArray());
+    }
+
+    /// <summary>A decision captures the reviewed revision, while operator actions leave the inbox unchanged.</summary>
+    [TestMethod]
+    public async Task RevisingAndWithdrawingDoNotNotifyAndLaterReviewsPreserveTheEarlierMessage()
+    {
+        var (editor, economicOperator, id, stops) = await CreateOpenRouteAsync();
+        var input = Experience(id, stops[0], stops[1]);
+        var proposal = await SubmitAsync(economicOperator, input);
+        await ReviewAsync(editor, id, proposal);
+        var first = (await GetAsync<OperatorInbox>(economicOperator, Inbox)).Notifications.Single();
+
+        var changes = input with { Name = "Nuova visita", DepartureStopId = stops[1], ArrivalStopId = stops[2], Revision = 1 };
+        await ExpectAsync(economicOperator, HttpMethod.Put, $"{Proposals}/mine/{proposal}", HttpStatusCode.NoContent, changes);
+        Assert.AreEqual(first.Id, (await GetAsync<OperatorInbox>(economicOperator, Inbox)).Notifications.Single().Id);
+        await ReviewAsync(editor, id, proposal, approve: false, reason: "Tratto sovrapposto", revision: 2);
+        await ExpectAsync(economicOperator, HttpMethod.Delete, $"{Proposals}/mine/{proposal}", HttpStatusCode.NoContent);
+
+        var notices = (await GetAsync<OperatorInbox>(economicOperator, Inbox)).Notifications;
+        Assert.HasCount(2, notices);
+        var approved = notices.Single(notice => notice.Id == first.Id);
+        Assert.AreEqual("approved", approved.Outcome);
+        Assert.AreEqual(input.Name, approved.ProposalName);
+        Assert.AreEqual("Tappa 1", approved.DepartureName);
+        Assert.AreEqual("Tappa 2", approved.ArrivalName);
+        Assert.IsNull(approved.RejectionReason);
+        var rejected = notices.Single(notice => notice.Id != first.Id);
+        Assert.AreEqual("rejected", rejected.Outcome);
+        Assert.AreEqual(proposal, rejected.ProposalId);
+        Assert.AreEqual("Tappa 2", rejected.DepartureName);
+        Assert.AreEqual("Tappa 3", rejected.ArrivalName);
+        Assert.AreEqual("Tratto sovrapposto", rejected.RejectionReason);
+    }
+
+    /// <summary>Another operator's decision can neither appear in the inbox nor expose its notice or proposal.</summary>
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task DecisionNotificationsArePrivateToTheProposalOwner(bool approve)
+    {
+        var (editor, economicOperator, id, stops) = await CreateOpenRouteAsync();
+        var otherOperator = await LoginAsync("economicoperator2");
+        var first = await SubmitAsync(economicOperator, Experience(id, stops[0], stops[1], "Prima visita"));
+        var proposal = await SubmitAsync(otherOperator, Experience(id, stops[0], stops[1], "Seconda visita"));
+        Assert.AreEqual(first, (await GetAsync<EconomicStopProposal[]>(economicOperator, Proposals + "/mine")).Single().Stop.Id);
+        Assert.AreEqual(proposal, (await GetAsync<EconomicStopProposal[]>(otherOperator, Proposals + "/mine")).Single().Stop.Id);
+        var proposals = await GetAsync<EconomicStopProposal[]>(editor, ReviewPath(id));
+        Assert.AreEqual("Operatore Demo", proposals.Single(item => item.Stop.Id == first).OperatorName);
+        Assert.AreEqual("Operatore Demo 2", proposals.Single(item => item.Stop.Id == proposal).OperatorName);
+        await ReviewAsync(editor, id, proposal, approve, approve ? null : "Orari incompatibili");
+
+        var notice = (await GetAsync<OperatorInbox>(otherOperator, Inbox)).Notifications.Single();
+        Assert.AreEqual(proposal, notice.ProposalId);
+        Assert.HasCount(0, (await GetAsync<OperatorInbox>(economicOperator, Inbox)).Notifications);
+        await ExpectAsync(economicOperator, HttpMethod.Put, $"{Inbox}/{notice.Id}/read", HttpStatusCode.NotFound);
+        await ExpectAsync(economicOperator, HttpMethod.Get, $"{Proposals}/mine/{proposal}/history", HttpStatusCode.NotFound);
     }
 }
