@@ -1,8 +1,8 @@
 <Project>
   <PropertyGroup>
-    <!-- Share the artifact roots and isolate each project's binaries and restore cache. -->
-    <BaseOutputPath>$(MSBuildThisFileDirectory)bin/$(MSBuildProjectName)/</BaseOutputPath>
-    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+    <!-- Share the backend artifact roots while keeping each test project in its own directory. -->
+    <BaseOutputPath>$(MSBuildThisFileDirectory)../bin/$(MSBuildProjectName)/</BaseOutputPath>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)../obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
     <VSTestResultsDirectory>$(BaseOutputPath)TestResults</VSTestResultsDirectory>
     <!-- Run the test logger in the console process so it can write colors directly. -->
     <VsTestUseMSBuildOutput>false</VsTestUseMSBuildOutput>

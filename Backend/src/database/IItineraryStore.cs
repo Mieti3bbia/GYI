@@ -58,6 +58,16 @@ public interface IItineraryStore
     Task<(ItineraryWriteResult Result, Guid Id)> CreateItineraryAsync(Guid editor,
         ItineraryFields fields, DraftStopChange[] stops, bool acceptsEconomicStops, CancellationToken ct);
 
+    /// <summary>Creates a closed draft from a prefilled form, without copying economic proposals.</summary>
+    /// <param name="editor">The editor who must own the source and will own the new draft.</param>
+    /// <param name="sourceId">The source itinerary, in draft or published status.</param>
+    /// <param name="fields">The editorial fields after any changes to the prefilled form.</param>
+    /// <param name="stops">The chosen visit order. Private stops taken from the source get new IDs.</param>
+    /// <param name="ct">Cancels the database operation.</param>
+    /// <returns>The write outcome and the new ID on success. A rejected write returns the default ID.</returns>
+    Task<(ItineraryWriteResult Result, Guid Id)> DuplicateItineraryAsync(Guid editor, Guid sourceId,
+        ItineraryFields fields, DraftStopChange[] stops, CancellationToken ct);
+
     /// <summary>Applies a revision to a confirmed itinerary under its existing ID.</summary>
     /// <remarks>
     /// A change to the route or editorial fields returns the itinerary to pending. A participation-only
@@ -72,7 +82,7 @@ public interface IItineraryStore
     /// an unchanged route keeps the current setting.
     /// </param>
     /// <param name="ct">Cancels the database operation.</param>
-    /// <returns>The write outcome, including route validation and title conflicts.</returns>
+    /// <returns>The write outcome, including route validation and duplicate itinerary checks.</returns>
     Task<ItineraryWriteResult> ProposeRevisionAsync(Guid editor, Guid id, DraftStopChange[] stops,
         ItineraryFields? fields, bool? acceptsEconomicStops, CancellationToken ct);
 
@@ -87,7 +97,7 @@ public interface IItineraryStore
     Task<ItineraryWriteResult> UpdateDraftAsync(Guid editor, Guid id, DraftStopChange[] stops,
         ItineraryFields? fields, bool? acceptsEconomicStops, CancellationToken ct);
 
-    /// <summary>Publishes an owned draft after checking its editorial fields and fixed stop sequence.</summary>
+    /// <summary>Publishes an owned draft after checking its fields, fixed stops, and equivalent published itineraries.</summary>
     /// <param name="editor">The owning editor's user ID.</param>
     /// <param name="id">The itinerary ID.</param>
     /// <param name="ct">Cancels the database operation.</param>

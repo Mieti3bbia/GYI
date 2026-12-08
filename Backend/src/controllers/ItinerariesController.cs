@@ -19,10 +19,10 @@ public sealed class ItinerariesController(IItineraryStore database, IEconomicSto
     SecurityManager security) : ControllerBase
 {
     /// <summary>
-    /// Creates a pending draft itinerary for the acting editor.
+    /// Creates a pending draft, optionally from an itinerary owned by the acting editor.
     /// </summary>
     /// <param name="input">The itinerary details and stop selection.</param>
-    /// <returns>201 with the new summary, 409 when the title is taken, or 400 when the input is invalid.</returns>
+    /// <returns>201 with the new summary, 404 when the source is inaccessible, 409 for a duplicate itinerary, or 400 for invalid input.</returns>
     [HttpPost]
     public async Task<ActionResult<ItinerarySummary>> Create(CreateDraft input, CancellationToken ct)
     {
@@ -36,8 +36,14 @@ public sealed class ItinerariesController(IItineraryStore database, IEconomicSto
         }
 
         var fields = new ItineraryFields(input.Title!, input.Theme!, input.Description!, input.GeographicArea!);
-        var (result, id) = await database.CreateItineraryAsync(security.AuthorizeEditor(), fields,
-            stops, input.Participation?.AcceptsEconomicStops ?? false, ct);
+        var editor = security.AuthorizeEditor();
+        var (result, id) = input.SourceItineraryId is Guid sourceId
+            ? await database.DuplicateItineraryAsync(editor, sourceId, fields, stops, ct)
+            : await database.CreateItineraryAsync(editor, fields, stops, input.Participation?.AcceptsEconomicStops ?? false, ct);
+        if (input.SourceItineraryId.HasValue && result == ItineraryWriteResult.NotFound)
+            return Problem(statusCode: StatusCodes.Status404NotFound,
+                detail: "L’itinerario originale non esiste più o non è accessibile.");
+
         return result == ItineraryWriteResult.Saved
             ? CreatedAtAction(nameof(Detail), new { id }, new ItinerarySummary(id, fields.Title, ItineraryStatus.Pending))
             : WriteResponse(result);
@@ -102,7 +108,7 @@ public sealed class ItinerariesController(IItineraryStore database, IEconomicSto
     /// <summary>
     /// Updates the details and stop selection of a draft itinerary owned by the acting editor.
     /// </summary>
-    /// <returns>204 on success, 409 when the title is taken, or 404 when it is missing or not owned.</returns>
+    /// <returns>204 on success, 409 for a duplicate itinerary, or 404 when it is missing or not owned.</returns>
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, UpdateDraft input, CancellationToken ct)
     {
@@ -139,7 +145,7 @@ public sealed class ItinerariesController(IItineraryStore database, IEconomicSto
     /// Publishes a draft itinerary owned by the acting editor.
     /// </summary>
     /// <param name="id">The itinerary identifier.</param>
-    /// <returns>204 on success, 409 when the itinerary is incomplete or has unavailable stops,
+    /// <returns>204 on success, 409 when the itinerary is incomplete, has unavailable stops, or is a duplicate,
     /// or 404 when it is missing or not owned.</returns>
     [HttpPut("{id:guid}/confirm")]
     public async Task<IActionResult> Confirm(Guid id, CancellationToken ct) =>
@@ -149,6 +155,9 @@ public sealed class ItinerariesController(IItineraryStore database, IEconomicSto
             ItineraryWriteResult.IncompleteItinerary or ItineraryWriteResult.UnavailableStops =>
                 Problem(statusCode: StatusCodes.Status409Conflict,
                     detail: "Per pubblicare servono titolo, tema, descrizione e almeno due tappe fisse valide e distinte."),
+            ItineraryWriteResult.DuplicateItinerary => Problem(statusCode: StatusCodes.Status409Conflict,
+                detail: "Esiste già un itinerario pubblicato con questo titolo di origine e le stesse tappe nello stesso ordine. " +
+                    "Cambia il titolo o il percorso prima di confermare."),
             _ => NotFound()
         };
 
@@ -168,7 +177,7 @@ public sealed class ItinerariesController(IItineraryStore database, IEconomicSto
     /// </summary>
     /// <param name="id">The itinerary identifier.</param>
     /// <param name="input">The catalog stop identifiers in visit order.</param>
-    /// <returns>204 on success, 400 when the selection is invalid, or 404 when it is missing or not owned.</returns>
+    /// <returns>204 on success, 400 for an invalid selection, 404 when missing or not owned, or 409 for a duplicate itinerary.</returns>
     [HttpPut("{id:guid}/stops")]
     public async Task<IActionResult> UpdateStops(Guid id, UpdateDraftStops input, CancellationToken ct)
     {
@@ -177,7 +186,7 @@ public sealed class ItinerariesController(IItineraryStore database, IEconomicSto
 
         var result = await database.UpdateDraftAsync(security.AuthorizeEditor(), id,
             CatalogSelection(input.StopIds), fields: null, acceptsEconomicStops: null, ct);
-        return result == ItineraryWriteResult.TitleConflict ? NotFound() : WriteResponse(result);
+        return WriteResponse(result);
     }
 
     private async Task<ActionResult<IReadOnlyList<ItinerarySummary>>> ListItineraries(Guid? editor, CancellationToken ct)
@@ -189,7 +198,8 @@ public sealed class ItinerariesController(IItineraryStore database, IEconomicSto
     private ActionResult WriteResponse(ItineraryWriteResult result) => result switch
     {
         ItineraryWriteResult.Saved => NoContent(),
-        ItineraryWriteResult.TitleConflict => TitleConflict(),
+        ItineraryWriteResult.DuplicateItinerary => Problem(statusCode: StatusCodes.Status409Conflict,
+            detail: "Esiste già un itinerario con lo stesso titolo e le stesse tappe nello stesso ordine."),
         ItineraryWriteResult.UnavailableStops => InvalidStops("Una o più tappe fisse non sono disponibili."),
         ItineraryWriteResult.DuplicateStops => InvalidStops("Scegli tappe fisse distinte."),
         ItineraryWriteResult.IncompleteItinerary => InvalidStops("Aggiungi almeno due tappe fisse distinte."),
@@ -209,12 +219,6 @@ public sealed class ItinerariesController(IItineraryStore database, IEconomicSto
         IReadOnlyList<EconomicStopVariant>? variants = null, IReadOnlyList<EconomicStopProposal>? editorProposals = null) =>
         new(itinerary.Id, itinerary.Title, itinerary.Theme, itinerary.Description, itinerary.GeographicArea,
             itinerary.Status, itinerary.Stops, itinerary.GetSegments(), itinerary.AcceptsEconomicStops, variants ?? [], editorProposals);
-
-    private ActionResult TitleConflict()
-    {
-        ModelState.AddModelError("title", "Esiste già un itinerario con questo titolo.");
-        return ValidationProblem(statusCode: StatusCodes.Status409Conflict, modelStateDictionary: ModelState);
-    }
 
     private void ValidateItinerary(string? title, string? theme, string? description, string? geographicArea)
     {
@@ -262,9 +266,10 @@ public sealed class ItinerariesController(IItineraryStore database, IEconomicSto
 /// <param name="GeographicArea">The geographic area the itinerary covers.</param>
 /// <param name="StopIds">Existing catalog stop identifiers in visit order, mutually exclusive with <paramref name="Stops"/>.</param>
 /// <param name="Stops">Stop selections that may include new stops, mutually exclusive with <paramref name="StopIds"/>.</param>
-/// <param name="Participation">Optional participation settings for publication.</param>
+/// <param name="Participation">Optional participation settings for a draft created from scratch.</param>
+/// <param name="SourceItineraryId">The source of the prefilled draft. It must still be owned by the editor at save time.</param>
 public sealed record CreateDraft(string? Title, string? Theme, string? Description, string? GeographicArea,
-    Guid[]? StopIds, DraftStopChange?[]? Stops, ParticipationInput? Participation = null);
+    Guid[]? StopIds, DraftStopChange?[]? Stops, ParticipationInput? Participation = null, Guid? SourceItineraryId = null);
 
 /// <summary>
 /// The input for updating a draft itinerary's details and stop selection.

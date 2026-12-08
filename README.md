@@ -19,9 +19,8 @@ need them; controllers should handle HTTP concerns rather than SQL or business r
 Install the .NET 11 SDK required by [FYI.csproj](Backend/FYI.csproj). Open a
 terminal at the repository root, the directory containing `Backend` and
 `Frontend`. Each command below runs one MSTest project. Build artifacts share
-`Backend/tests/bin` and `Backend/tests/obj`, with subdirectories for each
-project. VSTest writes its default results under each project's `bin` output.
-The tests build separate copies of the API, so the development backend can
+`Backend/bin` and `Backend/obj`. Each test project uses its own subdirectories.
+The test suites build separate copies of the API so the development backend can
 continue running.
 
 Both commands show a case-by-case list and a final summary table. In an
@@ -34,7 +33,7 @@ blue and marking passing, failing, and skipped cases in green, red, and yellow.
 dotnet test Backend/tests/tests.csproj
 ```
 
-This project compiles the sources in [unit_tests](Backend/tests/unit_tests/).
+This project compiles the sources in [TEST-unit_tests](Backend/tests/TEST-unit_tests/).
 It exercises models, request validation, authorization, database configuration,
 and how controllers call the persistence interfaces. The controller tests use
 in-memory test doubles and run with just the SDK.
@@ -48,10 +47,10 @@ Start Docker with Linux containers enabled, then run this command from the
 repository root.
 
 ```powershell
-dotnet test Backend/tests/integration_tests/integration_tests.csproj
+dotnet test Backend/tests/TEST-integration_tests/integration_tests.csproj
 ```
 
-The [integration fixture](Backend/tests/integration_tests/IntegrationEnvironment.cs) starts its
+The [integration fixture](Backend/tests/TEST-integration_tests/IntegrationEnvironment.cs) starts its
 own `postgres:17` container and ASP.NET Core process on dynamically assigned
 loopback ports. Docker pulls the image when it is missing locally. The API uses
 the fixture's generated PostgreSQL credentials and initializes the test schema.
@@ -64,12 +63,12 @@ to the integration command. The filtered run uses the same Docker fixture.
 
 | Integration folder | What it covers |
 | --- | --- |
-| [Security](Backend/tests/integration_tests/Security/) | Demo login, session cookies, anonymous access, and role enforcement |
-| [Stops](Backend/tests/integration_tests/Stops/) | Fixed stop validation, catalog filters, and persistence |
-| [Itineraries](Backend/tests/integration_tests/Itineraries/) | Drafts, publication, visit order, revisions, participation, and deletion |
-| [EconomicStops](Backend/tests/integration_tests/EconomicStops/) | Segment eligibility, submission, review, prices, withdrawal, history, and rollback |
-| [Notifications](Backend/tests/integration_tests/Notifications/) | Activity CAPs, notification preferences, delivery, and inbox ownership |
-| [PublicItineraries](Backend/tests/integration_tests/PublicItineraries/) | The stops, approved variants, coordinates, and prices returned to visitors |
+| [Security](Backend/tests/TEST-integration_tests/Security/) | Demo login, session cookies, anonymous access, and role enforcement |
+| [Stops](Backend/tests/TEST-integration_tests/Stops/) | Fixed stop validation, catalog filters, and persistence |
+| [Itineraries](Backend/tests/TEST-integration_tests/Itineraries/) | Drafts, publication, visit order, duplicate detection, revisions, participation, and deletion |
+| [EconomicStops](Backend/tests/TEST-integration_tests/EconomicStops/) | Segment eligibility, submission, review, prices, withdrawal, history, and rollback |
+| [Notifications](Backend/tests/TEST-integration_tests/Notifications/) | Activity CAPs, notification preferences, delivery, and inbox ownership |
+| [PublicItineraries](Backend/tests/TEST-integration_tests/PublicItineraries/) | The stops, approved variants, coordinates, and prices returned to visitors |
 
 ### Frontend tests
 

@@ -28,25 +28,11 @@
   min-height: 4.5rem;
 }
 
-.editor-brand,
 .back-link,
 .open-link {
   color: #215a44;
   font-weight: 650;
   text-decoration: none;
-}
-
-.editor-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6rem;
-}
-
-.editor-brand span {
-  border-inline-start: 1px solid var(--editor-line);
-  padding-inline-start: 0.6rem;
-  color: #4f675a;
-  font-size: 0.9rem;
 }
 
 .back-link {
@@ -236,6 +222,30 @@ h1 {
 
 .delete-dialog .actions {
   justify-content: flex-end;
+}
+
+.duplicate-draft {
+  display: grid;
+  justify-items: start;
+  gap: 0.65rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--editor-line);
+}
+
+.duplicate-draft .field {
+  width: 100%;
+  min-width: 0;
+}
+
+.duplicate-draft select {
+  width: 100%;
+  min-width: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #6e8478;
+  border-radius: 8px;
+  color: inherit;
+  background: white;
+  font: inherit;
 }
 
 .participation {

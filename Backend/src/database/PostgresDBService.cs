@@ -2,6 +2,7 @@ using GYI.src.dataModels;
 using GYI.src.enumerations;
 using Npgsql;
 using NpgsqlTypes;
+using System.Data;
 using System.Globalization;
 
 namespace FYI.Managers.Database;
@@ -27,6 +28,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IItineraryS
         s.is_fixed AND s.status = @accepted AND s.coordinatey BETWEEN -90 AND 90
         AND s.coordinatex BETWEEN -180 AND 180 AND btrim(s.name) <> '' AND btrim(s.description) <> ''
         """;
+    private const string StopIdentity = "lower(btrim(s.name)), s.coordinatex, s.coordinatey";
     private const string VisibleItinerary = """
         ((i.status = @confirmed AND @editor IS NULL)
          OR (i.created_by = @editor AND i.status IN (@pending, @confirmed)))
@@ -167,32 +169,52 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IItineraryS
     }
 
     /// <inheritdoc />
-    public async Task<(ItineraryWriteResult Result, Guid Id)> CreateItineraryAsync(Guid editor,
-        ItineraryFields fields, DraftStopChange[] stops, bool acceptsEconomicStops, CancellationToken ct)
+    public Task<(ItineraryWriteResult Result, Guid Id)> CreateItineraryAsync(Guid editor,
+        ItineraryFields fields, DraftStopChange[] stops, bool acceptsEconomicStops, CancellationToken ct) =>
+        SaveNewDraftAsync(editor, fields, stops, acceptsEconomicStops, sourceId: null, ct);
+
+    /// <inheritdoc />
+    public Task<(ItineraryWriteResult Result, Guid Id)> DuplicateItineraryAsync(Guid editor, Guid sourceId,
+        ItineraryFields fields, DraftStopChange[] stops, CancellationToken ct) =>
+        SaveNewDraftAsync(editor, fields, stops, acceptsEconomicStops: false, sourceId, ct);
+
+    private async Task<(ItineraryWriteResult Result, Guid Id)> SaveNewDraftAsync(Guid editor,
+        ItineraryFields fields, DraftStopChange[] stops, bool acceptsEconomicStops, Guid? sourceId, CancellationToken ct)
     {
         if (HasDuplicateStopIds(stops)) return (ItineraryWriteResult.DuplicateStops, default);
         var id = Guid.NewGuid();
         await using var connection = await dataSource.OpenConnectionAsync(ct);
-        await using var transaction = await connection.BeginTransactionAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        if (sourceId is Guid originalId)
+        {
+            // Hold the source in place while validating its private stops and saving the new route.
+            await using var source = new NpgsqlCommand($"""
+                SELECT 1 FROM fyi.itinerary i WHERE i.id = @id AND {VisibleItinerary} FOR SHARE
+                """, connection, transaction);
+            source.Parameters.AddWithValue("id", originalId);
+            source.Parameters.AddWithValue("confirmed", Confirmed);
+            AddEditorScope(source, editor);
+            if (await source.ExecuteScalarAsync(ct) is null)
+                return (ItineraryWriteResult.NotFound, default);
+        }
+
         await using var command = new NpgsqlCommand("""
             INSERT INTO fyi.itinerary
                 (id, title, theme, description, geographic_area, status, is_customizable,
                  accepts_economic_stops, created_by, created_at)
             VALUES (@id, @title, @theme, @description, @area, @pending, false, @accepts, @editor,
                     CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
-            ON CONFLICT (title) DO NOTHING
             """, connection, transaction);
         command.Parameters.AddWithValue("id", id);
         AddItineraryFields(command, fields);
         command.Parameters.AddWithValue("accepts", acceptsEconomicStops);
         AddEditorScope(command, editor);
-        if (await command.ExecuteNonQueryAsync(ct) == 0)
-        {
-            return (ItineraryWriteResult.TitleConflict, default);
-        }
+        await command.ExecuteNonQueryAsync(ct);
 
-        var selection = await WriteStopsAsync(connection, transaction, id, editor, stops, ct);
+        var selection = await WriteStopsAsync(connection, transaction, id, editor, stops, ct, sourceId);
         if (selection != ItineraryWriteResult.Saved) return (selection, default);
+        if (await HasDuplicateItineraryAsync(connection, transaction, id, ct))
+            return (ItineraryWriteResult.DuplicateItinerary, default);
         await transaction.CommitAsync(ct);
         return (ItineraryWriteResult.Saved, id);
     }
@@ -203,7 +225,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IItineraryS
     {
         if (HasDuplicateStopIds(stops)) return ItineraryWriteResult.DuplicateStops;
         await using var connection = await dataSource.OpenConnectionAsync(ct);
-        await using var transaction = await connection.BeginTransactionAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         await using var itinerary = new NpgsqlCommand("""
             SELECT status, title, theme, description, geographic_area, accepts_economic_stops
             FROM fyi.itinerary WHERE id = @id AND created_by = @editor FOR UPDATE
@@ -238,6 +260,8 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IItineraryS
         var update = await UpdateItineraryAsync(connection, transaction, id, editor,
             fieldsChanged ? fields : null, accepts, status, ct);
         if (update != ItineraryWriteResult.Saved) return update;
+        if ((routeChanged || fieldsChanged) && await HasDuplicateItineraryAsync(connection, transaction, id, ct))
+            return ItineraryWriteResult.DuplicateItinerary;
         await transaction.CommitAsync(ct);
         return ItineraryWriteResult.Saved;
     }
@@ -283,13 +307,15 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IItineraryS
     {
         if (HasDuplicateStopIds(stops)) return ItineraryWriteResult.DuplicateStops;
         await using var connection = await dataSource.OpenConnectionAsync(ct);
-        await using var transaction = await connection.BeginTransactionAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         var update = await UpdateItineraryAsync(connection, transaction, id, editor,
             fields, acceptsEconomicStops, revisedStatus: null, ct);
         if (update != ItineraryWriteResult.Saved) return update;
 
         var selection = await WriteStopsAsync(connection, transaction, id, editor, stops, ct);
         if (selection != ItineraryWriteResult.Saved) return selection;
+        if (await HasDuplicateItineraryAsync(connection, transaction, id, ct))
+            return ItineraryWriteResult.DuplicateItinerary;
         await transaction.CommitAsync(ct);
         return ItineraryWriteResult.Saved;
     }
@@ -312,35 +338,33 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IItineraryS
         update.Parameters.AddWithValue("accepts", NpgsqlDbType.Boolean, (object?)acceptsEconomicStops ?? DBNull.Value);
         if (revisedStatus is not null) update.Parameters.AddWithValue("revisedStatus", revisedStatus);
         if (fields is not null) AddItineraryFields(update, fields);
-        try
-        {
-            return await update.ExecuteNonQueryAsync(ct) == 0
-                ? ItineraryWriteResult.NotFound : ItineraryWriteResult.Saved;
-        }
-        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation)
-        {
-            return ItineraryWriteResult.TitleConflict;
-        }
+        return await update.ExecuteNonQueryAsync(ct) == 0
+            ? ItineraryWriteResult.NotFound : ItineraryWriteResult.Saved;
     }
 
     /// <summary>Replaces stop links, obsoletes proposals on lost segments, and clears abandoned private stops.</summary>
     /// <remarks>The caller owns the transaction so these changes commit with the itinerary's fields and status.</remarks>
     private static async Task<ItineraryWriteResult> WriteStopsAsync(
         NpgsqlConnection connection, NpgsqlTransaction transaction, Guid id, Guid editor,
-        DraftStopChange[] stops, CancellationToken ct)
+        DraftStopChange[] stops, CancellationToken ct, Guid? sourceId = null)
     {
         if (stops.Length < 2) return ItineraryWriteResult.IncompleteItinerary;
 
         var existingIds = stops.Where(stop => stop.StopId.HasValue).Select(stop => stop.StopId!.Value).ToArray();
-        if (!await LockFixedStopsAsync(connection, transaction, id, existingIds, ct))
+        if (!await LockFixedStopsAsync(connection, transaction, id, existingIds, ct, sourceId))
             return ItineraryWriteResult.UnavailableStops;
 
+        var copiedStops = sourceId.HasValue
+            ? await CopyPrivateStopsAsync(connection, transaction, id, editor, sourceId.Value,
+                stops.Where(stop => stop.Details is null).Select(stop => stop.StopId!.Value).ToArray(), ct)
+            : null;
         var stopIds = new Guid[stops.Length];
         for (var index = 0; index < stops.Length; index++)
         {
             var stop = stops[index];
+            var existingId = stop.StopId.GetValueOrDefault();
             stopIds[index] = stop.Details is null
-                ? stop.StopId!.Value
+                ? copiedStops?.GetValueOrDefault(existingId, existingId) ?? existingId
                 : (await InsertStopAsync(connection, transaction, id, editor, stop.Details, ct)).Id;
         }
         if (!await HasDistinctStopsAsync(connection, transaction, stopIds, ct))
@@ -366,11 +390,43 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IItineraryS
         return ItineraryWriteResult.Saved;
     }
 
+    /// <summary>Gives the new draft its own rows for private stops while preserving their stored details.</summary>
+    private static async Task<Dictionary<Guid, Guid>> CopyPrivateStopsAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, Guid id, Guid editor, Guid sourceId,
+        Guid[] selectedIds, CancellationToken ct)
+    {
+        await using var command = new NpgsqlCommand("""
+            WITH copies AS (
+                SELECT s.*, gen_random_uuid() AS copy_id FROM fyi.stop s
+                WHERE draft_itinerary_id = @source AND id = ANY(@stops)
+            ), saved AS (
+                INSERT INTO fyi.stop
+                    (id, draft_itinerary_id, name, description, coordinatex, coordinatey,
+                     municipality, province, source_url, status, is_fixed, cap, price,
+                     proposed_by, approved_by, created_at, approved_at)
+                SELECT copy_id, @id, name, description, coordinatex, coordinatey,
+                       municipality, province, source_url, status, is_fixed, cap, price,
+                       @editor, @editor, CURRENT_TIMESTAMP AT TIME ZONE 'UTC', CURRENT_TIMESTAMP AT TIME ZONE 'UTC'
+                FROM copies RETURNING id
+            )
+            SELECT copies.id, saved.id FROM copies JOIN saved ON saved.id = copies.copy_id
+            """, connection, transaction);
+        command.Parameters.AddWithValue("id", id);
+        command.Parameters.AddWithValue("editor", editor);
+        command.Parameters.AddWithValue("source", sourceId);
+        command.Parameters.AddWithValue("stops", selectedIds);
+        var copiedStops = new Dictionary<Guid, Guid>();
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+            copiedStops.Add(reader.GetGuid(0), reader.GetGuid(1));
+        return copiedStops;
+    }
+
     /// <inheritdoc />
     public async Task<ItineraryWriteResult> ConfirmItineraryAsync(Guid editor, Guid id, CancellationToken ct)
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
-        await using var transaction = await connection.BeginTransactionAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         await using var draft = new NpgsqlCommand("""
             SELECT status, btrim(title) <> '' AND btrim(coalesce(theme, '')) <> '' AND btrim(description) <> ''
             FROM fyi.itinerary
@@ -394,6 +450,8 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IItineraryS
             return ItineraryWriteResult.UnavailableStops;
         if (!await HasDistinctStopsAsync(connection, transaction, ids, ct))
             return ItineraryWriteResult.IncompleteItinerary;
+        if (await HasDuplicateItineraryAsync(connection, transaction, id, ct, forPublication: true))
+            return ItineraryWriteResult.DuplicateItinerary;
 
         await using var confirm = new NpgsqlCommand("""
             UPDATE fyi.itinerary
@@ -428,20 +486,26 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IItineraryS
     }
 
     private static async Task<bool> LockFixedStopsAsync(
-        NpgsqlConnection connection, NpgsqlTransaction transaction, Guid itineraryId, Guid[] stopIds, CancellationToken ct)
+        NpgsqlConnection connection, NpgsqlTransaction transaction, Guid itineraryId, Guid[] stopIds,
+        CancellationToken ct, Guid? sourceId = null)
     {
         if (stopIds.Length == 0) return true;
-        // Keep the selected catalog rows eligible until the itinerary transaction commits.
+        // Keep eligible catalog, target and source stops in place until the transaction commits.
         await using var command = new NpgsqlCommand($"""
             SELECT count(*) FROM (
                 SELECT s.id FROM fyi.stop s
                 WHERE s.id = ANY(@stops) AND ({ValidFixedStop})
-                  AND (draft_itinerary_id IS NULL OR draft_itinerary_id = @id)
+                  AND (draft_itinerary_id IS NULL OR draft_itinerary_id = @id
+                       OR (draft_itinerary_id = @source AND EXISTS (
+                           SELECT 1 FROM fyi.itinerary_stops links
+                           WHERE links.itinerary_id = @source AND links.stop_id = s.id
+                       )))
                 ORDER BY id FOR SHARE
             ) AS selected
             """, connection, transaction);
         command.Parameters.AddWithValue("stops", stopIds);
         command.Parameters.AddWithValue("id", itineraryId);
+        command.Parameters.AddWithValue("source", NpgsqlDbType.Uuid, (object?)sourceId ?? DBNull.Value);
         command.Parameters.AddWithValue("accepted", Accepted);
         return (long)(await command.ExecuteScalarAsync(ct))! == stopIds.Length;
     }
@@ -449,12 +513,52 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IItineraryS
     private static async Task<bool> HasDistinctStopsAsync(
         NpgsqlConnection connection, NpgsqlTransaction transaction, Guid[] stopIds, CancellationToken ct)
     {
-        await using var command = new NpgsqlCommand("""
-            SELECT count(DISTINCT (lower(btrim(name)), coordinatex, coordinatey))
-            FROM fyi.stop WHERE id = ANY(@stops)
+        await using var command = new NpgsqlCommand($"""
+            SELECT count(DISTINCT ({StopIdentity}))
+            FROM fyi.stop s WHERE s.id = ANY(@stops)
             """, connection, transaction);
         command.Parameters.AddWithValue("stops", stopIds);
         return (long)(await command.ExecuteScalarAsync(ct))! == stopIds.Length;
+    }
+
+    /// <summary>Checks whether the itinerary already exists with the same title and visit order.</summary>
+    private static async Task<bool> HasDuplicateItineraryAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, Guid id, CancellationToken ct,
+        bool forPublication = false)
+    {
+        // The automatic suffix distinguishes drafts. Publication compares their titles without it.
+        var titleKey = forPublication
+            ? "regexp_replace(btrim(title), '([[:space:]]+[(]copia( [0-9]+)?[)])+$', '', 'i')"
+            : "title";
+        // Serialize equivalent writes so the comparison sees any itinerary committed while waiting.
+        await using var titleLock = new NpgsqlCommand($"""
+            SELECT pg_advisory_xact_lock(hashtextextended({titleKey}, 0))
+            FROM fyi.itinerary WHERE id = @id
+            """, connection, transaction);
+        titleLock.Parameters.AddWithValue("id", id);
+        await titleLock.ExecuteNonQueryAsync(ct);
+
+        await using var check = new NpgsqlCommand($"""
+            WITH stop_orders AS (
+                SELECT i.id, jsonb_agg(jsonb_build_array({StopIdentity})
+                                      ORDER BY links."order", links.id) AS visits
+                FROM fyi.itinerary i
+                JOIN fyi.itinerary_stops links ON links.itinerary_id = i.id
+                JOIN fyi.stop s ON s.id = links.stop_id
+                WHERE {titleKey} = (SELECT {titleKey} FROM fyi.itinerary WHERE id = @id)
+                  AND (i.id = @id OR NOT @forPublication OR i.status = @confirmed)
+                GROUP BY i.id
+            )
+            SELECT EXISTS (
+                SELECT 1 FROM stop_orders submitted
+                JOIN stop_orders existing ON existing.visits = submitted.visits
+                WHERE submitted.id = @id AND existing.id <> @id
+            )
+            """, connection, transaction);
+        check.Parameters.AddWithValue("id", id);
+        check.Parameters.AddWithValue("forPublication", forPublication);
+        check.Parameters.AddWithValue("confirmed", Confirmed);
+        return (bool)(await check.ExecuteScalarAsync(ct))!;
     }
 
     private static async Task<Guid[]> ReadStopOrderAsync(
@@ -527,8 +631,8 @@ public enum ItineraryWriteResult
 {
     /// <summary>The operation succeeded.</summary>
     Saved,
-    /// <summary>Another itinerary already uses the requested title.</summary>
-    TitleConflict,
+    /// <summary>Another itinerary has the same title and ordered stops.</summary>
+    DuplicateItinerary,
     /// <summary>The itinerary is absent or outside the operation's owner and state scope.</summary>
     NotFound,
     /// <summary>One or more selected stops are missing or ineligible for the itinerary.</summary>

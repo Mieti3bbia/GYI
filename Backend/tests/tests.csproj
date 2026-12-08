@@ -10,7 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="unit_tests/**/*.cs" />
+    <Compile Include="TEST-unit_tests/**/*.cs" />
     <PackageReference Include="MSTest" Version="4.0.1" />
     <ProjectReference Include="ConsoleLogger/Gyi.TestLogger.csproj" />
     <!-- Build a test copy so a running development API can keep its own assembly open. -->

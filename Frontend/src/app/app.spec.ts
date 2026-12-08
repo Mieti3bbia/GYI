@@ -678,8 +678,11 @@ describe('App', () => {
     harness.detectChanges();
     const page = harness.routeNativeElement!;
     const bell = page.querySelector<HTMLButtonElement>(
-      'header > .notification-trigger:first-child',
+      'header > .workspace-brand:first-child + .notification-trigger',
     )!;
+    const brand = page.querySelector<HTMLAnchorElement>('header .workspace-brand');
+    expect(brand?.querySelector('span')?.textContent).toBe('Area operatore economico');
+    expect(brand?.getAttribute('href')).toBe('/home');
     const dialog = dialogIn(page, '#operator-inbox');
     expect(bell.getAttribute('aria-label')).toContain('2 da leggere');
     expect(dialog.open).toBe(false);
@@ -1032,11 +1035,39 @@ describe('App', () => {
         (button) => button.textContent?.trim() === label,
       );
     findButton('Conferma itinerario')!.click();
+    const duplicate = 'Esiste già un itinerario pubblicato con le stesse tappe nello stesso ordine.';
+    http.expectOne({ method: 'PUT', url: endpoint + '/confirm' }).flush(
+      { detail: duplicate },
+      { status: 409, statusText: 'Conflict' },
+    );
+    harness.detectChanges();
+    expect(page.querySelector('[role=alert]')?.textContent).toContain(duplicate);
+    expect(page.textContent).toContain('In attesa di conferma');
+    http.expectNone(endpoint);
+
+    findButton('Modifica itinerario')!.click();
+    harness.detectChanges();
+    http.expectOne('/api/stops').flush([]);
+    const updatedTitle = 'Percorso nelle Marche in primavera';
+    const title = page.querySelector<HTMLInputElement>('#title')!;
+    title.value = updatedTitle;
+    title.dispatchEvent(new Event('input', { bubbles: true }));
+    harness.detectChanges();
+    findButton('Salva modifiche')!.click();
+    const update = http.expectOne({ method: 'PUT', url: endpoint });
+    expect(update.request.body.title).toBe(updatedTitle);
+    update.flush(null, { status: 204, statusText: 'No Content' });
+    const revised = { ...itinerary, title: updatedTitle };
+    http.expectOne(endpoint).flush({ ...revised, status: 'pending' });
+    harness.detectChanges();
+    expect(page.textContent).not.toContain(duplicate);
+
+    findButton('Conferma itinerario')!.click();
     http.expectOne({ method: 'PUT', url: endpoint + '/confirm' }).flush(null, {
       status: 204,
       statusText: 'No Content',
     });
-    http.expectOne(endpoint).flush({ ...itinerary, status: 'confirmed' });
+    http.expectOne(endpoint).flush({ ...revised, status: 'confirmed' });
     harness.detectChanges();
 
     expect(page.textContent).toContain('Confermato');
@@ -1365,6 +1396,129 @@ describe('App', () => {
         (button) => button.textContent?.trim() === 'Conferma itinerario',
       )?.disabled,
     ).toBe(false);
+  });
+
+  // US21 uses the same editable form for copies of draft and published routes.
+  it.each(['pending', 'confirmed'])('prefills and saves an independent copy of a %s route', async (status) => {
+    const editor = await loginEditor();
+    const harness = await RouterTestingHarness.create('/editor/' + editor);
+    const http = TestBed.inject(HttpTestingController);
+    const summary = { id: 'source', title: 'Tra i borghi', status };
+    const fields = { theme: 'Storia', description: 'Visita ai borghi', geographicArea: 'Marche' };
+    const stops = [
+      { id: 'b', name: 'Rocca', description: 'Tappa alta', latitude: 43.5, longitude: 13.5 },
+      { id: 'a', name: 'Museo', description: 'Tappa culturale', latitude: 43.6, longitude: 13.6 },
+    ];
+    http.expectOne('/api/itineraries/mine').flush([
+      summary,
+      { id: 'previous-copy', title: summary.title + ' (copia)', status: 'pending' },
+    ]);
+    harness.detectChanges();
+
+    const page = harness.routeNativeElement!;
+    const button = (label: string) =>
+      [...page.querySelectorAll('button')].find(
+        (node) => (node.getAttribute('aria-label') ?? node.textContent?.trim()) === label,
+      )!;
+    button('Inserisci itinerario').click();
+    harness.detectChanges();
+    http.expectOne('/api/stops').flush([]);
+    const select = page.querySelector<HTMLSelectElement>('#draft-source')!;
+    const group = select.querySelector<HTMLOptGroupElement>(`optgroup:has(option[value="${summary.id}"])`);
+    expect(group?.label).toBe(status === 'pending' ? 'Bozze' : 'Pubblicati');
+    select.value = summary.id;
+    select.dispatchEvent(new Event('change'));
+    harness.detectChanges();
+    expect(button('Proponi itinerario').disabled).toBe(true);
+
+    http.expectOne('/api/itineraries/source').flush({
+      ...summary,
+      ...fields,
+      stops,
+      segments: [],
+      acceptsEconomicStops: true,
+      proposals: [experience],
+      variants: [experience],
+    });
+    harness.detectChanges();
+    const field = (id: string) =>
+      page.querySelector<HTMLInputElement | HTMLTextAreaElement>('#' + id)!;
+    expect(field('title').value).toBe(summary.title);
+    for (const [id, value] of Object.entries(fields)) expect(field(id).value).toBe(value);
+    const map = harness.routeDebugElement!.query(By.directive(RouteMap)).componentInstance as RouteMap;
+    expect(map.stops().map(({ id }) => id)).toEqual(['b', 'a']);
+    expect(page.querySelector('.participation input')).toBeNull();
+    expect(page.querySelector('.participation')?.textContent).toContain('chiusa');
+    http.expectNone({ method: 'POST', url: '/api/itineraries' });
+
+    button('Proponi itinerario').click();
+    const unchangedCopy = http.expectOne({ method: 'POST', url: '/api/itineraries' });
+    expect(unchangedCopy.request.body.title).toBe(summary.title);
+    expect(unchangedCopy.request.body.stops).toEqual([{ stopId: 'b' }, { stopId: 'a' }]);
+    const duplicate = 'Esiste già un itinerario con lo stesso titolo e le stesse tappe nello stesso ordine.';
+    unchangedCopy.flush({ detail: duplicate }, { status: 409, statusText: 'Conflict' });
+    harness.detectChanges();
+    expect(page.querySelector('[role=alert]')?.textContent).toContain(duplicate);
+
+    field('title').value = 'Borghi in primavera';
+    field('title').dispatchEvent(new Event('input'));
+    button('Sposta prima: Museo').click();
+    harness.detectChanges();
+    button('Proponi itinerario').click();
+
+    const create = http.expectOne({ method: 'POST', url: '/api/itineraries' });
+    expect(create.request.body).toEqual({
+      ...fields,
+      title: 'Borghi in primavera',
+      sourceItineraryId: summary.id,
+      stops: [{ stopId: 'a' }, { stopId: 'b' }],
+      participation: { acceptsEconomicStops: false },
+    });
+    const copied = { id: 'new-draft', title: 'Borghi in primavera', status: 'pending' };
+    create.flush(copied, { status: 201, statusText: 'Created' });
+    await harness.fixture.whenStable();
+    http.expectOne('/api/itineraries/new-draft').flush({
+      ...copied, ...fields, stops: [...stops].reverse(), segments: [], acceptsEconomicStops: false,
+    });
+    harness.detectChanges();
+    expect(TestBed.inject(Router).url).toBe('/editor/new-draft');
+  });
+
+  it('keeps the form from falling back to ordinary creation when a copy source is unavailable', async () => {
+    const editor = await loginEditor();
+    const harness = await RouterTestingHarness.create('/editor/' + editor);
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/itineraries/mine').flush([
+      { id: 'stale', title: 'Vecchia selezione', status: 'pending' },
+      { id: 'source', title: 'Itinerario rimosso', status: 'confirmed' },
+    ]);
+    harness.detectChanges();
+    const page = harness.routeNativeElement!;
+    [...page.querySelectorAll('button')].find((node) => node.textContent?.trim() === 'Inserisci itinerario')!.click();
+    harness.detectChanges();
+    http.expectOne('/api/stops').flush([]);
+    const select = page.querySelector<HTMLSelectElement>('#draft-source')!;
+    const choose = (id: string) => {
+      select.value = id;
+      select.dispatchEvent(new Event('change'));
+      harness.detectChanges();
+      return http.expectOne('/api/itineraries/' + id);
+    };
+    const stale = choose('stale');
+    choose('source').flush(null, { status: 404, statusText: 'Not Found' });
+    stale.flush({ title: 'Vecchia selezione', stops: [{ id: 'a' }, { id: 'b' }] });
+    harness.detectChanges();
+
+    expect(page.textContent).toContain('L’itinerario originale non esiste più o non è accessibile.');
+    expect(page.querySelector<HTMLInputElement>('#title')?.value).toBe('');
+    const submit = page.querySelector<HTMLButtonElement>('button[type=submit]')!;
+    expect(submit.disabled).toBe(true);
+    submit.click();
+    http.expectNone({ method: 'POST', url: '/api/itineraries' });
+    select.value = '';
+    select.dispatchEvent(new Event('change'));
+    harness.detectChanges();
+    expect(page.querySelector('.participation input[type=checkbox]')).not.toBeNull();
   });
 
   it.each([

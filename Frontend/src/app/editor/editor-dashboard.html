@@ -2,7 +2,7 @@
 <div class="workspace">
   <header class="workspace-header">
     <div class="editor-width row">
-      <a class="editor-brand" routerLink="/home" aria-label="GYI, torna alla home">
+      <a class="workspace-brand" routerLink="/home" aria-label="GYI, torna alla home">
         <img src="gyi-mark.png" width="32" height="32" alt="" />
         <strong>GYI.</strong><span>Area editor</span>
       </a>
@@ -115,11 +115,50 @@
       } @else if (tab === 'create' || editing()) {
         @let published = publishedEdit();
         @let requiresConfirmation = needsConfirmation();
+        @let source = draftSource();
         <div class="editor-layout">
           <section class="panel" aria-labelledby="edit-fields">
+            @if (tab === 'create') {
+              <section class="duplicate-draft" aria-labelledby="duplicate-title">
+                <h2 id="duplicate-title">Duplica un itinerario</h2>
+                @if (loading()) {
+                  <p role="status">Caricamento degli itinerari…</p>
+                } @else if (listError()) {
+                  <p class="error" role="alert">Impossibile caricare gli itinerari da duplicare.</p>
+                  <button type="button" class="secondary" (click)="loadItineraries()">Riprova</button>
+                } @else if (itineraryGroups().length) {
+                  <div class="field">
+                    <label for="draft-source">Itinerario di origine</label>
+                    <select
+                      id="draft-source"
+                      #sourceSelect
+                      [value]="source?.id ?? ''"
+                      [disabled]="saving()"
+                      (change)="selectDraftSource(sourceSelect.value)"
+                    >
+                      <option value="">Inizia da una bozza vuota</option>
+                      @for (group of itineraryGroups(); track group.id) {
+                        <optgroup [label]="group.title">
+                          @for (itinerary of group.items; track itinerary.id) {
+                            <option [value]="itinerary.id">{{ itinerary.title }}</option>
+                          }
+                        </optgroup>
+                      }
+                    </select>
+                  </div>
+                  @if (source?.loading) {
+                    <p role="status">Caricamento dell’itinerario originale…</p>
+                  } @else if (source?.error; as error) {
+                    <p class="error" role="alert">{{ error }}</p>
+                  }
+                } @else {
+                  <p>Non hai ancora itinerari da duplicare.</p>
+                }
+              </section>
+            }
             <h2 id="edit-fields">Dati e tappe</h2>
             <form [formGroup]="form" (ngSubmit)="save()">
-              <fieldset [disabled]="saving()">
+              <fieldset [disabled]="saving() || !!source?.loading">
                 @for (field of fields; track field.key) {
                   @let error = fieldError(field.key);
                   <div class="field">
@@ -149,9 +188,13 @@
                 }
                 <fieldset class="participation">
                   <legend>Partecipazione degli operatori economici</legend>
-                  <ng-container *ngTemplateOutlet="participationFields" />
-                  @if (participationOpen.value && (!published || requiresConfirmation)) {
-                    <p>Le proposte potranno essere inviate dalla pubblicazione dell’itinerario.</p>
+                  @if (source) {
+                    <p>La nuova bozza parte con la partecipazione <strong>chiusa</strong>.</p>
+                  } @else {
+                    <ng-container *ngTemplateOutlet="participationFields" />
+                    @if (participationOpen.value && (!published || requiresConfirmation)) {
+                      <p>Le proposte potranno essere inviate dalla pubblicazione dell’itinerario.</p>
+                    }
                   }
                 </fieldset>
                 <app-stop-picker

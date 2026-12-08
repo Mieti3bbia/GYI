@@ -171,7 +171,8 @@ export class ItinerariesApi {
     return this.http.post<CatalogStop>('/api/stops', details);
   }
 
-  create(input: DraftSubmission): Observable<ItinerarySummary> {
+  /** Saves a new draft and lets the server verify the source of a prefilled copy. */
+  create(input: DraftSubmission & { sourceItineraryId?: string }): Observable<ItinerarySummary> {
     return this.http.post<ItinerarySummary>(this.path, input);
   }
 

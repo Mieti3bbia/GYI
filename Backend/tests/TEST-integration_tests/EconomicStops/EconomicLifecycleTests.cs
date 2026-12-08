@@ -248,15 +248,15 @@ public sealed class EconomicLifecycleTests : ApiTest
     }
 
     /// <summary>
-    /// Forces a title conflict after attempting to change a segment and checks that the itinerary, variant,
+    /// Proposes a duplicate itinerary after changing a segment and checks that the itinerary, variant,
     /// and history all roll back together.
     /// </summary>
     [TestMethod]
-    public async Task ATitleConflictRollsBackRouteChangesAndProposalArchiving()
+    public async Task ADuplicateItineraryRollsBackRouteChangesAndProposalArchiving()
     {
         var (editor, economicOperator, id, stops) = await CreateOpenRouteAsync();
         const string takenTitle = "Altro percorso";
-        await CreateItineraryAsync(editor, stops, title: takenTitle);
+        await CreateItineraryAsync(editor, stops[..2], title: takenTitle);
         var proposal = await SubmitAsync(economicOperator, Experience(id, stops[1], stops[2]));
         await ReviewAsync(editor, id, proposal);
 
@@ -265,7 +265,7 @@ public sealed class EconomicLifecycleTests : ApiTest
         var problem = await SendAsync<JsonElement>(editor, HttpMethod.Put, $"{Itineraries}/{id}/revision",
             invalid, HttpStatusCode.Conflict);
 
-        HasError(problem, "title");
+        StringAssert.Contains(problem.GetProperty("detail").GetString(), "nello stesso ordine");
         var original = await GetAsync<ItineraryDetail>(NewClient(), $"{Public}/{id}");
         Assert.AreEqual(Editorial.Title, original.Title);
         Assert.IsTrue(original.AcceptsEconomicStops);

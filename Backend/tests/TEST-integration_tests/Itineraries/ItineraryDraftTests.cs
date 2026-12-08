@@ -319,25 +319,27 @@ public sealed class ItineraryDraftTests : ApiTest
     }
 
     /// <summary>
-    /// Checks the global title constraint on both create and update while two editors retain their respective
-    /// data.
+    /// Rejects the same title and visit sequence on create and update, across editors and publication states.
     /// </summary>
     [TestMethod]
-    public async Task ConflictingTitlesDoNotOverwriteEitherEditorsDraft()
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task DuplicateItinerariesDoNotOverwriteEitherEditorsRoute(bool published)
     {
         var editor = await LoginAsync();
         var other = await LoginAsync("editor2");
         var stops = await CreateStopsAsync(editor);
-        await CreateItineraryAsync(editor, stops);
+        await CreateItineraryAsync(editor, stops, publish: published);
         var path = $"{Itineraries}/{await CreateItineraryAsync(other, stops, title: "Titolo distinto")}";
 
-        var create = await SendAsync<JsonElement>(other, HttpMethod.Post, Itineraries, Draft(stops), HttpStatusCode.Conflict);
-        HasError(create, "title");
+        var create = await SendAsync<JsonElement>(other, HttpMethod.Post, Itineraries,
+            Draft(stops) with { Description = "Descrizione diversa" }, HttpStatusCode.Conflict);
+        StringAssert.Contains(create.GetProperty("detail").GetString(), "nello stesso ordine");
         var update = await SendAsync<JsonElement>(other, HttpMethod.Put, path,
-            new UpdateDraft(Editorial.Title, "Nuovo tema", "Nuova descrizione", "Lazio", Selection(stops[2], stops[0])),
+            new UpdateDraft(Editorial.Title, "Nuovo tema", "Nuova descrizione", "Lazio", Selection(stops)),
             HttpStatusCode.Conflict);
 
-        HasError(update, "title");
+        StringAssert.Contains(update.GetProperty("detail").GetString(), "nello stesso ordine");
         var detail = await GetAsync<ItineraryDetail>(other, path);
         Assert.AreEqual("Titolo distinto", detail.Title);
         CollectionAssert.AreEqual(stops, detail.Stops.Select(stop => stop.Id).ToArray());
@@ -346,23 +348,46 @@ public sealed class ItineraryDraftTests : ApiTest
     }
 
     /// <summary>
-    /// Races two editors on the same title and checks that the single surviving itinerary has a complete set
-    /// of links.
+    /// Accepts the same title for different visits, then rejects a reorder that would create a duplicate.
     /// </summary>
     [TestMethod]
-    public async Task ConcurrentCreatesWithTheSameTitleCommitOnlyOneRoute()
+    public async Task AnExistingTitleIsAllowedWhenTheStopsOrTheirOrderDiffer()
+    {
+        var editor = await LoginAsync();
+        var stops = await CreateStopsAsync(editor);
+        await CreateItineraryAsync(editor, stops[..2]);
+        var reversed = new[] { stops[1], stops[0] };
+        var differentOrder = await CreateItineraryAsync(editor, reversed);
+        await CreateItineraryAsync(editor, [stops[0], stops[2]]);
+
+        var path = $"{Itineraries}/{differentOrder}";
+        await ExpectAsync(editor, HttpMethod.Put, $"{path}/stops", HttpStatusCode.Conflict,
+            new UpdateDraftStops(stops[..2]));
+
+        var detail = await GetAsync<ItineraryDetail>(editor, path);
+        CollectionAssert.AreEqual(reversed, detail.Stops.Select(stop => stop.Id).ToArray());
+        Assert.HasCount(3, await GetAsync<ItinerarySummary[]>(editor, Itineraries + "/mine"));
+    }
+
+    /// <summary>Races two editors with the same title and checks that each committed route has all its links.</summary>
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task ConcurrentCreatesUseTheWholeVisitSequence(bool identical)
     {
         var editor = await LoginAsync();
         var other = await LoginAsync("editor2");
         var stops = await CreateStopsAsync(editor);
         var firstWrite = RequestAsync(editor, HttpMethod.Post, Itineraries, Draft(stops));
-        var secondWrite = RequestAsync(other, HttpMethod.Post, Itineraries, Draft(stops));
+        var secondStops = identical ? stops : stops.Reverse().ToArray();
+        var secondWrite = RequestAsync(other, HttpMethod.Post, Itineraries, Draft(secondStops));
         using var first = await firstWrite;
         using var second = await secondWrite;
 
-        CollectionAssert.AreEquivalent(new[] { HttpStatusCode.Created, HttpStatusCode.Conflict },
+        CollectionAssert.AreEquivalent(new[] { HttpStatusCode.Created, identical ? HttpStatusCode.Conflict : HttpStatusCode.Created },
             new[] { first.StatusCode, second.StatusCode });
-        Assert.AreEqual(1L, await ScalarAsync<long>("SELECT count(*) FROM fyi.itinerary"));
-        Assert.AreEqual((long)stops.Length, await ScalarAsync<long>("SELECT count(*) FROM fyi.itinerary_stops"));
+        var expectedRoutes = identical ? 1L : 2L;
+        Assert.AreEqual(expectedRoutes, await ScalarAsync<long>("SELECT count(*) FROM fyi.itinerary"));
+        Assert.AreEqual(expectedRoutes * stops.Length, await ScalarAsync<long>("SELECT count(*) FROM fyi.itinerary_stops"));
     }
 }

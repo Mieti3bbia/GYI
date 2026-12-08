@@ -21,14 +21,8 @@
   width: min(100% - clamp(2rem, 6vw, 5rem), 75rem);
   margin-inline: auto;
 }
-.operator-brand {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
+.operator-bar .workspace-brand {
   margin-inline-end: auto;
-  color: #215a44;
-  font-weight: 750;
-  text-decoration: none;
 }
 main {
   display: grid;

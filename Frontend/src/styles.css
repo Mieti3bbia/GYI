@@ -101,6 +101,20 @@ button:disabled {
 .row {
   justify-content: space-between;
 }
+.workspace-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: #215a44;
+  font-weight: 650;
+  text-decoration: none;
+}
+.workspace-brand span {
+  border-inline-start: 1px solid #d7dfd2;
+  padding-inline-start: 0.6rem;
+  color: #4f675a;
+  font-size: 0.9rem;
+}
 .notification-trigger {
   position: relative;
   display: grid;

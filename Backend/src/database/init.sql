@@ -56,7 +56,7 @@ END $$;
 -- Distinct catalog sites may share a name or a building. Keep both legacy constraints for manual stops.
 CREATE TABLE IF NOT EXISTS fyi.itinerary (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    title varchar NOT NULL UNIQUE,
+    title varchar NOT NULL,
     theme varchar,
     description varchar NOT NULL,
     geographic_area varchar,
@@ -72,8 +72,11 @@ ALTER TABLE fyi.itinerary
     ADD COLUMN IF NOT EXISTS theme varchar,
     ADD COLUMN IF NOT EXISTS geographic_area varchar,
     ADD COLUMN IF NOT EXISTS accepts_economic_stops boolean NOT NULL DEFAULT false,
+    DROP CONSTRAINT IF EXISTS itinerary_title_key,
     DROP CONSTRAINT IF EXISTS itinerary_participation_valid,
     DROP CONSTRAINT IF EXISTS itinerary_participation_values_valid;
+
+CREATE INDEX IF NOT EXISTS itinerary_title_lookup ON fyi.itinerary (title);
 
 UPDATE fyi.itinerary SET status = 'pending' WHERE status IN ('Draft', 'draft');
 

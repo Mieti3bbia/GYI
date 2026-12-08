@@ -108,12 +108,63 @@ public sealed class ItinerariesControllerTests
         Assert.AreEqual(new ItinerarySummary(Route, Fields.Title, ItineraryStatus.Pending), created.Value);
     }
 
+    /// <summary>Forwards the source and the edited form, then returns the location of the new pending itinerary.</summary>
+    [TestMethod]
+    public async Task DuplicatingReturnsANewDraftLocation()
+    {
+        var newId = Guid.NewGuid();
+        var fields = Fields with { Title = "Borghi (copia)", Theme = "Storia" };
+        DraftStopChange[] stops = [new(Arrival, null), new(Departure, StopsControllerTests.Valid)];
+        using var store = SingleCall<IItineraryStore>.Expect(nameof(IItineraryStore.DuplicateItineraryAsync),
+            Task.FromResult((ItineraryWriteResult.Saved, newId)), Actor, Route, fields, stops, CancellationToken.None);
+        using var proposals = SingleCall<IEconomicStopStore>.NoCalls();
+        var input = new CreateDraft(fields.Title, fields.Theme, fields.Description, fields.GeographicArea,
+            null, stops, new(true), Route);
+
+        var result = (await Controller(store.Object, proposals.Object).Create(input, default)).Result;
+
+        Status(result, 201);
+        var created = (CreatedAtActionResult)result!;
+        Assert.AreEqual(nameof(ItinerariesController.Detail), created.ActionName);
+        Assert.AreEqual(newId, created.RouteValues!["id"]);
+        Assert.AreEqual(new ItinerarySummary(newId, fields.Title, ItineraryStatus.Pending), created.Value);
+    }
+
+    /// <summary>Reports a missing or inaccessible source without falling back to ordinary draft creation.</summary>
+    [TestMethod]
+    public async Task DuplicatingAnUnavailableItineraryExplainsTheFailure()
+    {
+        using var store = SingleCall<IItineraryStore>.Expect(nameof(IItineraryStore.DuplicateItineraryAsync),
+            Task.FromResult((ItineraryWriteResult.NotFound, Guid.Empty)), Actor, Route, Fields, Legs, CancellationToken.None);
+        using var proposals = SingleCall<IEconomicStopStore>.NoCalls();
+
+        var result = (await Controller(store.Object, proposals.Object)
+            .Create(Draft with { SourceItineraryId = Route }, default)).Result;
+
+        Status(result, 404);
+        var problem = (ProblemDetails)((ObjectResult)result!).Value!;
+        Assert.AreEqual("L’itinerario originale non esiste più o non è accessibile.", problem.Detail);
+    }
+
+    /// <summary>Applies the minimum stop count to the editor's modified copy before saving anything.</summary>
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(1)]
+    public async Task DuplicatingRequiresAtLeastTwoStops(int count)
+    {
+        using var store = SingleCall<IItineraryStore>.NoCalls();
+        using var proposals = SingleCall<IEconomicStopStore>.NoCalls();
+        var input = Draft with { SourceItineraryId = Route, StopIds = Draft.StopIds![..count] };
+
+        Validation((await Controller(store.Object, proposals.Object).Create(input, default)).Result, "stopIds");
+    }
+
     /// <summary>
-    /// Maps duplicate titles to conflict and unavailable, repeated, or insufficient stops to selection
+    /// Maps duplicate itineraries to conflict and unavailable, repeated, or insufficient stops to selection
     /// validation errors.
     /// </summary>
     [TestMethod]
-    [DataRow(ItineraryWriteResult.TitleConflict, 409)]
+    [DataRow(ItineraryWriteResult.DuplicateItinerary, 409)]
     [DataRow(ItineraryWriteResult.DuplicateStops, 400)]
     [DataRow(ItineraryWriteResult.UnavailableStops, 400)]
     [DataRow(ItineraryWriteResult.IncompleteItinerary, 400)]
@@ -123,8 +174,15 @@ public sealed class ItinerariesControllerTests
             Task.FromResult((outcome, Guid.Empty)), Actor, Fields, Legs, false, CancellationToken.None);
         using var proposals = SingleCall<IEconomicStopStore>.NoCalls();
         var result = (await Controller(store.Object, proposals.Object).Create(Draft, default)).Result;
-        if (expected == 400) Validation(result, "stopIds");
-        else Status(result, expected);
+        if (expected == 400)
+        {
+            Validation(result, "stopIds");
+            return;
+        }
+
+        Status(result, expected);
+        var problem = (ProblemDetails)((ObjectResult)result!).Value!;
+        Assert.AreEqual("Esiste già un itinerario con lo stesso titolo e le stesse tappe nello stesso ordine.", problem.Detail);
     }
 
     /// <summary>
@@ -134,7 +192,7 @@ public sealed class ItinerariesControllerTests
     [TestMethod]
     [DataRow(ItineraryWriteResult.Saved, 204)]
     [DataRow(ItineraryWriteResult.NotFound, 404)]
-    [DataRow(ItineraryWriteResult.TitleConflict, 409)]
+    [DataRow(ItineraryWriteResult.DuplicateItinerary, 409)]
     public async Task UpdateForwardsFieldsAndNewStopDetails(ItineraryWriteResult outcome, int expected)
     {
         DraftStopChange[] stops = [new(Arrival, null), new(null, StopsControllerTests.Valid)];
@@ -152,7 +210,7 @@ public sealed class ItinerariesControllerTests
     [TestMethod]
     [DataRow(ItineraryWriteResult.Saved, 204)]
     [DataRow(ItineraryWriteResult.DuplicateStops, 400)]
-    [DataRow(ItineraryWriteResult.TitleConflict, 404)]
+    [DataRow(ItineraryWriteResult.DuplicateItinerary, 409)]
     public async Task StopReplacementDoesNotSendItineraryFields(ItineraryWriteResult outcome, int expected)
     {
         DraftStopChange[] reversed = [new(Arrival, null), new(Departure, null)];
@@ -171,7 +229,7 @@ public sealed class ItinerariesControllerTests
     [DataRow(ItineraryWriteResult.NotFound, 404)]
     [DataRow(ItineraryWriteResult.NotPublished, 409)]
     [DataRow(ItineraryWriteResult.InvalidRevision, 400)]
-    [DataRow(ItineraryWriteResult.TitleConflict, 409)]
+    [DataRow(ItineraryWriteResult.DuplicateItinerary, 409)]
     public async Task PublishedRevisionForwardsTheEditorAndRevisedRoute(ItineraryWriteResult outcome, int expected)
     {
         using var store = SingleCall<IItineraryStore>.Expect(nameof(IItineraryStore.ProposeRevisionAsync),
@@ -195,13 +253,14 @@ public sealed class ItinerariesControllerTests
 
     /// <summary>
     /// Checks publication response mapping for success, missing ownership or itinerary, and persistently
-    /// invalid drafts.
+    /// invalid or duplicate drafts.
     /// </summary>
     [TestMethod]
     [DataRow(ItineraryWriteResult.Saved, 204)]
     [DataRow(ItineraryWriteResult.NotFound, 404)]
     [DataRow(ItineraryWriteResult.IncompleteItinerary, 409)]
     [DataRow(ItineraryWriteResult.UnavailableStops, 409)]
+    [DataRow(ItineraryWriteResult.DuplicateItinerary, 409)]
     public async Task ConfirmMapsPersistenceOutcomes(ItineraryWriteResult outcome, int expected)
     {
         using var store = SingleCall<IItineraryStore>.Expect(nameof(IItineraryStore.ConfirmItineraryAsync),

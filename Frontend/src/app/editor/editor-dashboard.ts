@@ -116,6 +116,9 @@ export class EditorDashboard {
   protected readonly dashboardLink = ['/editor', this.session.id];
   protected readonly selectedStops = signal<EditorStop[]>([]);
   protected readonly stopError = signal<string | null>(null);
+  protected readonly draftSource = signal<{ id: string; loading: boolean; error?: string } | null>(
+    null,
+  );
   protected readonly editing = signal(false);
   protected readonly publishedEdit = computed(
     () => this.editing() && this.detail()?.status === 'confirmed',
@@ -253,8 +256,49 @@ export class EditorDashboard {
     this.activeTab.set('create');
   }
 
+  /** Prefills the new draft from an owned route. It is persisted only when the editor saves it. */
+  protected selectDraftSource(id: string): void {
+    this.form.reset();
+    this.participationOpen.reset(false);
+    this.participationError.set(null);
+    this.saveError.set(null);
+    this.stopFormOpen.set(false);
+    this.changeStops([]);
+    if (!id) {
+      this.draftSource.set(null);
+      return;
+    }
+
+    const selection = { id, loading: true };
+    this.draftSource.set(selection);
+    this.api
+      .detail(id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (original) => {
+          // Ignore a response for a selection the editor has since changed or left.
+          if (this.draftSource() !== selection) return;
+          this.fillItineraryFields(original);
+          this.changeStops(original.stops);
+          this.draftSource.set({ id, loading: false });
+        },
+        error: (response: HttpErrorResponse) => {
+          if (this.draftSource() !== selection) return;
+          this.draftSource.set({
+            id,
+            loading: false,
+            error:
+              response.status === 404 || response.status === 403
+                ? 'L’itinerario originale non esiste più o non è accessibile.'
+                : 'Impossibile caricare l’itinerario originale. Cambia la selezione e riprova.',
+          });
+        },
+      });
+  }
+
   protected canSaveItinerary(requiresConfirmation: boolean): boolean {
-    if (this.selectedStops().length < 2) return false;
+    const source = this.draftSource();
+    if (source?.loading || source?.error || this.selectedStops().length < 2) return false;
     if (!this.publishedEdit() || requiresConfirmation) return true;
     const original = this.detail();
     return this.participationOpen.value !== original?.acceptsEconomicStops;
@@ -287,7 +331,8 @@ export class EditorDashboard {
     )
       return;
     this.participationError.set(null);
-    const participation = { acceptsEconomicStops: this.participationOpen.value };
+    const source = this.draftSource();
+    const participation = { acceptsEconomicStops: !source && this.participationOpen.value };
 
     const id = this.editing() ? this.detailId() : null;
     const fields = this.form.getRawValue();
@@ -298,12 +343,13 @@ export class EditorDashboard {
           ? this.api.proposeRevision(id, stops, participation, fieldsChanged ? fields : undefined)
           : this.api.update(id, submission)
         ).pipe(map(() => null))
-      : this.api.create(submission);
+      : this.api.create(source ? { ...submission, sourceItineraryId: source.id } : submission);
     this.performWrite(request, {
       next: (draft) => {
         if (draft) {
           void this.router.navigate(['/editor', draft.id]);
         } else if (id === this.detailId()) {
+          this.confirmError.set(null);
           if (this.editingRoute) {
             void this.router.navigate(['/editor', id], { replaceUrl: true });
           } else {
@@ -326,17 +372,21 @@ export class EditorDashboard {
 
   /** Loads editorial fields and preserves the first position of each stop in older saved routes. */
   protected editItinerary(draft: ItineraryDetail): void {
+    this.fillItineraryFields(draft);
+    this.changeStops([...new Map(draft.stops.map((stop) => [stop.id, stop])).values()]);
+    this.saved.set(false);
+    this.saveError.set(null);
+    this.participationError.set(null);
+    this.editing.set(true);
+  }
+
+  private fillItineraryFields(draft: ItineraryDetail): void {
     this.form.reset({
       title: draft.title,
       description: draft.description,
       theme: draft.theme ?? '',
       geographicArea: draft.geographicArea ?? '',
     });
-    this.changeStops([...new Map(draft.stops.map((stop) => [stop.id, stop])).values()]);
-    this.saved.set(false);
-    this.saveError.set(null);
-    this.participationError.set(null);
-    this.editing.set(true);
   }
 
   protected cancelEdit(): void {
@@ -350,6 +400,7 @@ export class EditorDashboard {
 
   private resetEdit(): void {
     this.activeTab.set('itineraries');
+    this.draftSource.set(null);
     this.editing.set(false);
     this.stopFormOpen.set(false);
   }

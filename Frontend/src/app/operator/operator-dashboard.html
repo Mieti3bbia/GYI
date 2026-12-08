@@ -1,6 +1,10 @@
 <!-- The operator can open the inbox from the header while keeping the proposal workflow in context. -->
 <div class="operator-workspace">
   <header class="operator-bar">
+    <a class="workspace-brand" routerLink="/home" aria-label="GYI, torna alla home">
+      <img src="gyi-mark.png" width="32" height="32" alt="" />
+      <strong>GYI.</strong><span>Area operatore economico</span>
+    </a>
     <button
       type="button"
       class="secondary notification-trigger"
@@ -15,14 +19,10 @@
         <span class="notification-count" aria-hidden="true">{{ count }}</span>
       }
     </button>
-    <a routerLink="/home" class="operator-brand">
-      <img src="gyi-mark.png" width="32" height="32" alt="" /> GYI.
-    </a>
     <button class="secondary" type="button" [disabled]="saving()" (click)="logout()">Esci</button>
   </header>
 
   <main class="operator-width">
-    <h1>Area operatore economico</h1>
     @if (logoutError()) {
       <p class="error" role="alert">Impossibile terminare la sessione.</p>
     }
@@ -32,9 +32,9 @@
     <section class="proposal-workspace" aria-labelledby="proposal-title">
       @let edited = editing();
       <div class="row">
-        <h2 id="proposal-title" #proposalHeading tabindex="-1">
+        <h1 id="proposal-title" #proposalHeading tabindex="-1">
           {{ resubmitting() ? 'Riproponi esperienza' : edited ? 'Modifica esperienza' : 'Proponi un’esperienza' }}
-        </h2>
+        </h1>
         @if (edited) {
           <button class="secondary" type="button" [disabled]="saving()" (click)="cancelEdit()">
             {{ resubmitting() ? 'Annulla riproposizione' : 'Annulla modifica' }}
@@ -102,7 +102,7 @@
             </div>
             <section class="placement-panel" aria-labelledby="placement-title">
               <div class="placement-heading">
-                <h3 id="placement-title">Posizione della tappa</h3>
+                <h2 id="placement-title">Posizione della tappa</h2>
                 @if (selectedSegment() && detail()) {
                   <p>Seleziona un punto sulla mappa o inserisci le coordinate della tappa.</p>
                 } @else if (edited && !loadingDetail() && !detail()) {
@@ -150,7 +150,7 @@
               }
             </section>
             <div class="panel experience-fields">
-              <h3>Dati della tappa</h3>
+              <h2>Dati della tappa</h2>
               <div class="field">
                 <label for="economic-name">Titolo dell’esperienza</label>
                 <input id="economic-name" formControlName="name" required />
