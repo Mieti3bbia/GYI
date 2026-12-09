@@ -90,6 +90,34 @@ The users table stores password hashes. [Schema](Backend/src/database/init.sql)
 ## Run
 
 Install the .NET SDK matching the target framework in [FYI.csproj](Backend/FYI.csproj).
+
+### Local development with the existing demo database
+
+Start Docker Desktop, then run this from the repository root in PowerShell.
+
+```powershell
+.\Backend\start-local.ps1
+```
+
+The launcher starts the existing `gyi-us01-demo` container if needed, waits for
+PostgreSQL, and configures the API to use that container for this run. If the
+container is unavailable, the launcher stops with an error so the API cannot
+start with a different database. The container holds the demo itineraries.
+
+In a second terminal at the repository root, start Angular.
+
+```powershell
+Set-Location Frontend
+npm ci
+npm start
+```
+
+Open `http://localhost:4200/` to see the published itineraries. The editor area
+also shows drafts. You can check the public list at
+`http://localhost:5000/api/itineraries/public`.
+
+### Run against Supabase
+
 Create a `.env` file in the `Backend` directory containing `url`, the PostgreSQL
 connection URI from Supabase. Never commit real credentials.
 
