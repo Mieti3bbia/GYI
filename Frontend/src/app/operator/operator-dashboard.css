@@ -1,0 +1,171 @@
+:host {
+  --operator-ink: #192d25;
+  --operator-muted: #52675d;
+  --operator-pine: #215a44;
+  --operator-paper: #f7f7ee;
+  --operator-card: #fffef9;
+  --operator-line: #d8ded2;
+  display: block;
+  min-height: 100dvh;
+  color: var(--operator-ink);
+  background: var(--operator-paper);
+}
+
+.operator-width {
+  width: min(100% - clamp(2rem, 8vw, 8rem), 68rem);
+  margin-inline: auto;
+}
+
+.operator-header {
+  border-bottom: 1px solid var(--operator-line);
+}
+
+.operator-header-content,
+.operator-heading,
+.proposal-heading,
+.proposal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.operator-header-content {
+  min-height: 4.7rem;
+}
+
+.operator-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--operator-ink);
+  font-size: 1.15rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.operator-brand img {
+  display: block;
+}
+
+.operator-main {
+  display: grid;
+  align-content: start;
+  gap: 1.25rem;
+  padding-block: clamp(2rem, 5vw, 4rem);
+}
+
+.operator-heading h1 {
+  font:
+    400 clamp(2rem, 5vw, 3.2rem) / 1.05 Georgia,
+    'Times New Roman',
+    serif;
+  letter-spacing: -0.05em;
+}
+
+.operator-eyebrow {
+  color: var(--operator-pine);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.operator-panel,
+.operator-empty {
+  padding: clamp(1rem, 3vw, 1.6rem);
+  border: 1px solid var(--operator-line);
+  border-radius: 1rem;
+  background: var(--operator-card);
+}
+
+.operator-panel {
+  display: grid;
+  gap: 1rem;
+}
+
+.operator-panel h2 {
+  font:
+    400 1.55rem / 1.12 Georgia,
+    'Times New Roman',
+    serif;
+}
+
+.operator-note,
+.proposal-description,
+.proposal-heading > div > p:last-child {
+  color: var(--operator-muted);
+}
+
+.proposal-list {
+  display: grid;
+  gap: 0.9rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.proposal-status {
+  margin-bottom: 0.25rem;
+  color: var(--operator-pine);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.proposal-status[data-status='Withdrawn'] {
+  color: #6b706c;
+}
+
+.proposal-price {
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.proposal-actions {
+  flex-wrap: wrap;
+  justify-content: start;
+}
+
+.proposal-history {
+  display: grid;
+  gap: 0.65rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--operator-line);
+}
+
+.proposal-history h3 {
+  font-size: 1rem;
+}
+
+.proposal-history ol {
+  display: grid;
+  gap: 0.7rem;
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.proposal-history li {
+  display: grid;
+  gap: 0.1rem;
+  font-size: 0.9rem;
+}
+
+.proposal-history li span,
+.proposal-history time {
+  color: var(--operator-muted);
+}
+
+.operator-empty {
+  background: #f4f7ee;
+}
+
+.operator-empty p {
+  margin-top: 0.35rem;
+  color: var(--operator-muted);
+}
+
+@media (max-width: 560px) {
+  .operator-heading,
+  .proposal-heading {
+    align-items: start;
+    flex-direction: column;
+  }
+}

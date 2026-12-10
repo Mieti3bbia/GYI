@@ -1,9 +1,11 @@
-using FYI.Managers.Database;
+using GYI.Managers.Database;
 using GYI.src.dataModels;
 using GYI.src.enumerations;
 using GYI.src.factories;
+using StopEntity = GYI.DataModels.Entities.Stop;
+using ProposalHistoryEntry = GYI.src.dataModels.ProposalHistoryEntry;
 
-namespace FYI.Application;
+namespace GYI.Application;
 
 /// <summary>
 /// Orchestrates itinerary and stop use cases, authorizing the acting editor and translating
@@ -11,6 +13,8 @@ namespace FYI.Application;
 /// </summary>
 public sealed class Coordinator(SecurityManager security, ItineraryFactory factory, DBManager database)
 {
+    private const double EarthRadiusKm = 6371.0088;
+
     /// <summary>
     /// Creates a fixed catalog stop proposed by the acting editor.
     /// </summary>
@@ -21,6 +25,36 @@ public sealed class Coordinator(SecurityManager security, ItineraryFactory facto
         var stop = await database.CreateCatalogStopAsync(security.AuthorizeEditor(), details, ct);
         return stop is null ? null : factory.CreateNewStop(stop);
     }
+
+    /// <summary>Returns the acting operator's proposals, including withdrawn ones.</summary>
+    public async Task<IReadOnlyList<Stop>> GetOperatorProposalsAsync(CancellationToken ct)
+    {
+        var proposals = await database.GetOperatorProposalsAsync(security.AuthorizeOperator(), ct);
+        return proposals.Select(factory.CreateNewStop).ToArray();
+    }
+
+    /// <summary>Creates a pending experience proposal for the acting operator.</summary>
+    public async Task<Stop?> CreateOperatorProposalAsync(DraftStopDetails details, CancellationToken ct)
+    {
+        var proposal = await database.CreateOperatorProposalAsync(security.AuthorizeOperator(), details, ct);
+        return proposal is null ? null : factory.CreateNewStop(proposal);
+    }
+
+    /// <summary>Updates an operator-owned proposal.</summary>
+    public Task<bool> UpdateOperatorProposalAsync(Guid id, DraftStopDetails details, CancellationToken ct) =>
+        database.UpdateOperatorProposalAsync(security.AuthorizeOperator(), id, details, ct);
+
+    /// <summary>Withdraws an operator-owned proposal.</summary>
+    public Task<bool> WithdrawOperatorProposalAsync(Guid id, CancellationToken ct) =>
+        database.WithdrawOperatorProposalAsync(security.AuthorizeOperator(), id, ct);
+
+    /// <summary>Approves a pending operator proposal as the acting editor.</summary>
+    public Task<bool> ApproveOperatorProposalAsync(Guid id, CancellationToken ct) =>
+        database.ApproveOperatorProposalAsync(security.AuthorizeEditor(), id, ct);
+
+    /// <summary>Returns an operator's proposal history, or null when it is not owned by them.</summary>
+    public Task<IReadOnlyList<ProposalHistoryEntry>?> GetOperatorProposalHistoryAsync(Guid id, CancellationToken ct) =>
+        database.GetOperatorProposalHistoryAsync(security.AuthorizeOperator(), id, ct);
 
     /// <summary>
     /// Returns every catalog stop that is not owned by a draft itinerary.
@@ -53,6 +87,37 @@ public sealed class Coordinator(SecurityManager security, ItineraryFactory facto
     /// </summary>
     public Task<IReadOnlyList<(Guid Id, string Title, ItineraryStatus Status)>> GetPublicItinerariesAsync(
         CancellationToken ct) => database.GetItinerariesAsync(null, ct);
+
+    /// <summary>
+    /// Finds open-participation itineraries with at least one route segment within the given radius.
+    /// </summary>
+    public async Task<IReadOnlyList<ItineraryOpportunity>> FindOpportunitiesAsync(
+        double latitude, double longitude, double radiusKm, CancellationToken ct)
+    {
+        var candidates = await database.GetParticipationItinerariesAsync(ct);
+        return candidates.Select(itinerary =>
+        {
+            var matchingSegments = itinerary.Stops
+                .Zip(itinerary.Stops.Skip(1), (departure, arrival) => (departure, arrival))
+                .Select((pair, index) => (pair.departure, pair.arrival, order: index + 1))
+                .Where(segment => DistanceToSegmentKm(
+                    latitude, longitude, segment.departure, segment.arrival) <= radiusKm)
+                .Select(segment => new OpportunitySegment(
+                    segment.order,
+                    segment.departure.Name,
+                    segment.departure.Municipality,
+                    segment.arrival.Name,
+                    segment.arrival.Municipality))
+                .ToArray();
+
+            return matchingSegments.Length == 0
+                ? null
+                : new ItineraryOpportunity(itinerary.Metadata.Id, itinerary.Metadata.Title, matchingSegments);
+        })
+        .Where(opportunity => opportunity is not null)
+        .Select(opportunity => opportunity!)
+        .ToArray();
+    }
 
     /// <summary>
     /// Publishes a draft itinerary owned by the acting editor.
@@ -152,6 +217,74 @@ public sealed class Coordinator(SecurityManager security, ItineraryFactory facto
             throw new StopSelectionException("Scegli tappe fisse distinte.");
         }
     }
+
+    // Stops are points, so each route leg is approximated by the shorter great-circle arc between them.
+    private static double DistanceToSegmentKm(
+        double latitude, double longitude, StopEntity departure, StopEntity arrival)
+    {
+        var startLatitude = (double)departure.CoordinateY;
+        var startLongitude = (double)departure.CoordinateX;
+        var endLatitude = (double)arrival.CoordinateY;
+        var endLongitude = (double)arrival.CoordinateX;
+        if (!IsValidPosition(latitude, longitude) ||
+            !IsValidPosition(startLatitude, startLongitude) ||
+            !IsValidPosition(endLatitude, endLongitude))
+        {
+            return double.PositiveInfinity;
+        }
+
+        var startToEnd = AngularDistance(startLatitude, startLongitude, endLatitude, endLongitude);
+        var startToCenter = AngularDistance(startLatitude, startLongitude, latitude, longitude);
+        if (startToEnd < 1e-12)
+        {
+            return startToCenter * EarthRadiusKm;
+        }
+
+        var startBearingToEnd = InitialBearing(startLatitude, startLongitude, endLatitude, endLongitude);
+        var startBearingToCenter = InitialBearing(startLatitude, startLongitude, latitude, longitude);
+        var bearingDifference = startBearingToCenter - startBearingToEnd;
+        var crossTrack = Math.Asin(Math.Clamp(
+            Math.Sin(startToCenter) * Math.Sin(bearingDifference), -1, 1));
+        var alongTrack = Math.Atan2(
+            Math.Sin(startToCenter) * Math.Cos(bearingDifference),
+            Math.Cos(startToCenter));
+        if (alongTrack < 0 || alongTrack > startToEnd)
+        {
+            var endToCenter = AngularDistance(endLatitude, endLongitude, latitude, longitude);
+            return Math.Min(startToCenter, endToCenter) * EarthRadiusKm;
+        }
+
+        return Math.Abs(crossTrack) * EarthRadiusKm;
+    }
+
+    private static bool IsValidPosition(double latitude, double longitude) =>
+        double.IsFinite(latitude) && double.IsFinite(longitude) &&
+        latitude is >= -90 and <= 90 && longitude is >= -180 and <= 180;
+
+    private static double AngularDistance(double latitude1, double longitude1, double latitude2, double longitude2)
+    {
+        var latitudeDelta = ToRadians(latitude2 - latitude1);
+        var longitudeDelta = ToRadians(longitude2 - longitude1);
+        var haversine = Math.Clamp(
+            Math.Pow(Math.Sin(latitudeDelta / 2), 2) +
+            Math.Cos(ToRadians(latitude1)) * Math.Cos(ToRadians(latitude2)) *
+            Math.Pow(Math.Sin(longitudeDelta / 2), 2),
+            0, 1);
+        return 2 * Math.Atan2(Math.Sqrt(haversine), Math.Sqrt(1 - haversine));
+    }
+
+    private static double InitialBearing(double latitude1, double longitude1, double latitude2, double longitude2)
+    {
+        var firstLatitude = ToRadians(latitude1);
+        var secondLatitude = ToRadians(latitude2);
+        var longitudeDelta = ToRadians(longitude2 - longitude1);
+        return Math.Atan2(
+            Math.Sin(longitudeDelta) * Math.Cos(secondLatitude),
+            Math.Cos(firstLatitude) * Math.Sin(secondLatitude) -
+            Math.Sin(firstLatitude) * Math.Cos(secondLatitude) * Math.Cos(longitudeDelta));
+    }
+
+    private static double ToRadians(double degrees) => degrees * Math.PI / 180;
 }
 
 /// <summary>

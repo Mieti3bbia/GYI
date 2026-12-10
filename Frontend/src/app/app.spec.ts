@@ -12,9 +12,11 @@ import { RouteMap } from './map/route-map';
 
 async function loginEditor(): Promise<string> {
   const response = firstValueFrom(TestBed.inject(DemoSession).login('editor', 'editor'));
-  TestBed.inject(HttpTestingController)
-    .expectOne({ method: 'POST', url: '/api/session' })
-    .flush({ id: 'f0820e61-db30-478b-a0b1-8870abc7e00e' });
+  TestBed.inject(HttpTestingController).expectOne({ method: 'POST', url: '/api/session' }).flush({
+    id: 'f0820e61-db30-478b-a0b1-8870abc7e00e',
+    email: 'editor',
+    role: 'Editor',
+  });
   return (await response).id;
 }
 
@@ -63,6 +65,191 @@ describe('App', () => {
       'L’Italia, tappa dopo tappa.',
     );
     expect(harness.routeNativeElement?.textContent).toContain('Nessun itinerario disponibile');
+  });
+
+  it('finds matching itinerary opportunities and shows only their relevant segments', async () => {
+    const harness = await RouterTestingHarness.create('/home');
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/itineraries/public').flush([]);
+    harness.detectChanges();
+
+    for (const [id, value] of [
+      ['opportunity-latitude', '43.6158'],
+      ['opportunity-longitude', '13.5189'],
+    ]) {
+      const field = harness.routeNativeElement!.querySelector<HTMLInputElement>('#' + id)!;
+      field.value = value;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    harness
+      .routeNativeElement!.querySelector<HTMLButtonElement>(
+        '.opportunity-fields button[type="submit"]',
+      )!
+      .click();
+    const request = http.expectOne(
+      (candidate) =>
+        candidate.url === '/api/itineraries/opportunities' &&
+        candidate.params.get('latitude') === '43.6158' &&
+        candidate.params.get('longitude') === '13.5189' &&
+        candidate.params.get('radiusKm') === '25',
+    );
+    request.flush([
+      {
+        id: 'open-route',
+        title: 'Tra i borghi',
+        segments: [
+          {
+            order: 2,
+            departureStopName: 'Ancona',
+            departureMunicipality: 'Ancona',
+            arrivalStopName: 'Portonovo',
+            arrivalMunicipality: 'Ancona',
+          },
+        ],
+      },
+    ]);
+    harness.detectChanges();
+
+    expect(harness.routeNativeElement?.textContent).toContain('Tra i borghi');
+    expect(harness.routeNativeElement?.textContent).toContain('Tratto 2');
+    expect(harness.routeNativeElement?.textContent).toContain('Ancona');
+    expect(harness.routeNativeElement?.textContent).toContain('Portonovo');
+  });
+
+  it('communicates when no matching itinerary opportunities are found', async () => {
+    const harness = await RouterTestingHarness.create('/home');
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/itineraries/public').flush([]);
+    harness.detectChanges();
+
+    for (const [id, value] of [
+      ['opportunity-latitude', '43.6158'],
+      ['opportunity-longitude', '13.5189'],
+    ]) {
+      const field = harness.routeNativeElement!.querySelector<HTMLInputElement>('#' + id)!;
+      field.value = value;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    harness
+      .routeNativeElement!.querySelector<HTMLButtonElement>(
+        '.opportunity-fields button[type="submit"]',
+      )!
+      .click();
+    http.expectOne((candidate) => candidate.url === '/api/itineraries/opportunities').flush([]);
+    harness.detectChanges();
+
+    expect(harness.routeNativeElement?.textContent).toContain(
+      'Non sono stati trovati itinerari pertinenti.',
+    );
+  });
+
+  it('registers an operator and supports editing, withdrawal, and proposal history', async () => {
+    const harness = await RouterTestingHarness.create('/home');
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/itineraries/public').flush([]);
+    harness.detectChanges();
+
+    const registrationDialog =
+      harness.routeNativeElement!.querySelectorAll<HTMLDialogElement>('dialog')[1];
+    registrationDialog.showModal = () => registrationDialog.setAttribute('open', '');
+    harness
+      .routeNativeElement!.querySelector<HTMLButtonElement>(
+        '.account-actions button.register-access',
+      )!
+      .click();
+    expect(registrationDialog.open).toBe(true);
+
+    const registration = [
+      ['register-first-name', 'Ada'],
+      ['register-last-name', 'Lovelace'],
+      ['register-email', 'ada@example.test'],
+      ['register-password', 'SicuraPassword123'],
+    ];
+    for (const [id, value] of registration) {
+      const field = harness.routeNativeElement!.querySelector<HTMLInputElement>('#' + id)!;
+      field.value = value;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    registrationDialog.querySelector<HTMLButtonElement>('form button[type="submit"]')!.click();
+    const createAccount = http.expectOne({ method: 'POST', url: '/api/session/register' });
+    expect(createAccount.request.body.email).toBe('ada@example.test');
+    expect(createAccount.request.body.password).toBe('SicuraPassword123');
+    createAccount.flush(
+      { id: 'operator-1', email: 'ada@example.test', role: 'Operator' },
+      { status: 201, statusText: 'Created' },
+    );
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+
+    const acceptedProposal = {
+      id: 'proposal-1',
+      name: 'Visita guidata',
+      description: 'Un’esperienza nel centro storico.',
+      latitude: 43.6,
+      longitude: 13.5,
+      cap: '00144',
+      price: 8.5,
+      municipality: 'Ancona',
+      province: 'AN',
+      sourceUrl: null,
+      status: 'Accepted',
+      createdAt: '2026-12-10T10:00:00Z',
+      updatedAt: null,
+    };
+    http.expectOne('/api/operator/proposals').flush([acceptedProposal]);
+    harness.detectChanges();
+    expect(TestBed.inject(Router).url).toBe('/operator');
+    expect(harness.routeNativeElement?.textContent).toContain('Approvata e pubblicata');
+
+    const page = harness.routeNativeElement!;
+    Array.from(page.querySelectorAll('button'))
+      .find((button) => button.textContent?.trim() === 'Modifica')!
+      .click();
+    harness.detectChanges();
+    const price = page.querySelector<HTMLInputElement>('#stop-price')!;
+    price.value = '12.5';
+    price.dispatchEvent(new Event('input', { bubbles: true }));
+    Array.from(page.querySelectorAll('button'))
+      .find((button) => button.textContent?.trim() === 'Salva modifiche')!
+      .click();
+    const update = http.expectOne({ method: 'PUT', url: '/api/operator/proposals/proposal-1' });
+    expect(update.request.body.price).toBe(12.5);
+    update.flush(null, { status: 204, statusText: 'No Content' });
+    const updatedProposal = { ...acceptedProposal, status: 'Proposed', price: 12.5 };
+    http.expectOne('/api/operator/proposals').flush([updatedProposal]);
+    harness.detectChanges();
+    expect(page.textContent).toContain('In attesa di approvazione');
+
+    Array.from(page.querySelectorAll('button'))
+      .find((button) => button.textContent?.trim() === 'Mostra storico')!
+      .click();
+    http.expectOne('/api/operator/proposals/proposal-1/history').flush([
+      {
+        id: 'history-1',
+        action: 'Updated',
+        previousStatus: 'Accepted',
+        newStatus: 'Proposed',
+        createdAt: '2026-12-10T11:00:00Z',
+      },
+    ]);
+    harness.detectChanges();
+    expect(page.textContent).toContain('Dati modificati');
+    expect(page.textContent).toContain('Approvata e pubblicata → In attesa di approvazione');
+
+    Array.from(page.querySelectorAll('button'))
+      .find((button) => button.textContent?.trim() === 'Ritira proposta')!
+      .click();
+    http
+      .expectOne({ method: 'PUT', url: '/api/operator/proposals/proposal-1/withdraw' })
+      .flush(null, { status: 204, statusText: 'No Content' });
+    http.expectOne('/api/operator/proposals').flush([{ ...updatedProposal, status: 'Withdrawn' }]);
+    harness.detectChanges();
+    expect(page.textContent).toContain('Ritirata');
+    expect(
+      Array.from(page.querySelectorAll('button')).some(
+        (button) => button.textContent?.trim() === 'Modifica',
+      ),
+    ).toBe(false);
   });
 
   it('shows confirmed itineraries only and sends the selected visit order to the map', async () => {

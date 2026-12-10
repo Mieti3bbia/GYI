@@ -1,7 +1,7 @@
-﻿using GYI.src.dataModels;
-using ItineraryEntity = FYI.DataModels.Entities.Itinerary;
+using GYI.src.dataModels;
+using ItineraryEntity = GYI.DataModels.Entities.Itinerary;
 using GYI.src.enumerations;
-using StopEntity = FYI.DataModels.Entities.Stop;
+using StopEntity = GYI.DataModels.Entities.Stop;
 
 namespace GYI.src.factories;
 

@@ -1,12 +1,12 @@
-﻿using FYI.Application;
+using GYI.Application;
 using GYI.src.dataModels;
 using GYI.src.enumerations;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
-using FYI.Managers.Database;
+using GYI.Managers.Database;
 using System.ComponentModel.DataAnnotations;
 
-namespace FYI.Controllers;
+namespace GYI.Controllers;
 
 /// <summary>
 /// Manages draft and confirmed itineraries for the acting editor, and exposes confirmed ones publicly.
@@ -79,6 +79,19 @@ public sealed class ItinerariesController(Coordinator coordinator) : ControllerB
     {
         var itineraries = await coordinator.GetPublicItinerariesAsync(ct);
         return Ok(itineraries.Select(item => new ItinerarySummary(item.Id, item.Title, item.Status)));
+    }
+
+    /// <summary>
+    /// Finds published itineraries open to economic participation near a geographic position.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpGet("opportunities")]
+    public async Task<ActionResult<IReadOnlyList<ItineraryOpportunity>>> Opportunities(
+        [FromQuery] OpportunitySearchInput input, CancellationToken ct)
+    {
+        var opportunities = await coordinator.FindOpportunitiesAsync(
+            input.Latitude!.Value, input.Longitude!.Value, input.RadiusKm!.Value, ct);
+        return Ok(opportunities);
     }
 
     /// <summary>
@@ -257,6 +270,20 @@ public sealed record UpdateDraftStops([Required] Guid[] StopIds);
 /// <param name="AcceptsEconomicStops">Whether the itinerary accepts stops that charge a fee.</param>
 /// <param name="AverageTripPrice">The average trip price in euro, required when economic stops are accepted.</param>
 public sealed record ParticipationInput([Required] bool? AcceptsEconomicStops, decimal? AverageTripPrice);
+
+/// <summary>
+/// Geographic search parameters for open-participation itinerary opportunities.
+/// </summary>
+public sealed record OpportunitySearchInput(
+    [Required(ErrorMessage = "Inserisci la latitudine.")]
+    [Range(-90, 90, ErrorMessage = "La latitudine deve essere compresa tra -90 e 90.")]
+    double? Latitude,
+    [Required(ErrorMessage = "Inserisci la longitudine.")]
+    [Range(-180, 180, ErrorMessage = "La longitudine deve essere compresa tra -180 e 180.")]
+    double? Longitude,
+    [Required(ErrorMessage = "Inserisci il raggio di ricerca.")]
+    [Range(0, 20016, ErrorMessage = "Il raggio deve essere compreso tra 0 e 20.016 km.")]
+    double? RadiusKm);
 
 /// <summary>
 /// A summary of an itinerary for list views.

@@ -1,7 +1,7 @@
 using Npgsql;
-using FYI.Demo;
+using GYI.Demo;
 
-namespace FYI.Managers.Database;
+namespace GYI.Managers.Database;
 
 /// <summary>
 /// Applies the <c>init.sql</c> schema and, in development, provisions the demo editor and seed data.

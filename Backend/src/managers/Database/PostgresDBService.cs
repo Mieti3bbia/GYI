@@ -1,4 +1,4 @@
-using FYI.DataModels.Entities;
+using GYI.DataModels.Entities;
 using GYI.src.enumerations;
 using Npgsql;
 using NpgsqlTypes;
@@ -6,8 +6,9 @@ using System.Globalization;
 using DraftChanges = GYI.src.dataModels.DraftChanges;
 using DraftStopChange = GYI.src.dataModels.DraftStopChange;
 using DraftStopDetails = GYI.src.dataModels.DraftStopDetails;
+using ProposalHistoryEntry = GYI.src.dataModels.ProposalHistoryEntry;
 
-namespace FYI.Managers.Database;
+namespace GYI.Managers.Database;
 
 /// <summary>
 /// Npgsql implementation of <see cref="IDBService"/> over the <c>fyi</c> schema.
@@ -19,6 +20,8 @@ namespace FYI.Managers.Database;
 public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IDBService
 {
     private const string Accepted = nameof(PublicationStatusEnum.Accepted);
+    private const string Proposed = nameof(PublicationStatusEnum.Proposed);
+    private const string Withdrawn = nameof(PublicationStatusEnum.Withdrawn);
     private static readonly string Pending = ToDatabaseStatus(ItineraryStatus.Pending);
     private static readonly string Confirmed = ToDatabaseStatus(ItineraryStatus.Confirmed);
     private const string StopColumns = """
@@ -43,6 +46,295 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IDBService
         {
             return null;
         }
+    }
+
+    /// <inheritdoc/>
+    public async Task<UserAccount?> FindUserByEmailAsync(string email, CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand("""
+            SELECT u.id, u.firstname, u.lastname, u.email, u.password, u.role_id, u.created_at,
+                   u.updated_at, r.name
+            FROM fyi.users u
+            JOIN fyi.roles r ON r.id = u.role_id
+            WHERE lower(u.email) = @email
+            ORDER BY u.id
+            LIMIT 1
+            """);
+        command.Parameters.AddWithValue("email", email);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct) ? ReadUserAccount(reader) : null;
+    }
+
+    /// <inheritdoc/>
+    public async Task<UserAccount?> CreateOperatorAccountAsync(User user, CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand("""
+            INSERT INTO fyi.users (firstname, lastname, email, password, role_id, created_at)
+            SELECT @firstname, @lastname, @email, @password, role.id, CURRENT_TIMESTAMP AT TIME ZONE 'UTC'
+            FROM (
+                SELECT id FROM fyi.roles WHERE lower(name) = 'operator' ORDER BY id LIMIT 1
+            ) role
+            WHERE NOT EXISTS (SELECT 1 FROM fyi.users WHERE lower(email) = @email)
+            ON CONFLICT (email) DO NOTHING
+            RETURNING id, firstname, lastname, email, password, role_id, created_at, updated_at
+            """);
+        command.Parameters.AddWithValue("firstname", user.FirstName);
+        command.Parameters.AddWithValue("lastname", user.LastName);
+        command.Parameters.AddWithValue("email", user.Email);
+        command.Parameters.AddWithValue("password", user.Password);
+
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        if (await reader.ReadAsync(ct))
+        {
+            var created = ReadUser(reader);
+            return new UserAccount(created, "Operator");
+        }
+
+        await reader.DisposeAsync();
+        await using var roleCheck = dataSource.CreateCommand("""
+            SELECT EXISTS (SELECT 1 FROM fyi.roles WHERE lower(name) = 'operator')
+            """);
+        if (await roleCheck.ExecuteScalarAsync(ct) is not true)
+        {
+            throw new InvalidOperationException("The Operator role is not provisioned in the database.");
+        }
+        return null;
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<Stop>> GetOperatorProposalsAsync(Guid operatorId, CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand($"""
+            SELECT {StopColumns} FROM fyi.stop s
+            WHERE s.proposed_by = @operator AND s.is_fixed
+            ORDER BY s.created_at DESC NULLS LAST, s.id
+            """);
+        command.Parameters.AddWithValue("operator", operatorId);
+
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        var proposals = new List<Stop>();
+        while (await reader.ReadAsync(ct))
+        {
+            proposals.Add(ReadStop(reader, 0));
+        }
+        return proposals;
+    }
+
+    /// <inheritdoc/>
+    public async Task<Stop?> CreateOperatorProposalAsync(
+        Guid operatorId, DraftStopDetails details, CancellationToken ct)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        try
+        {
+            var proposal = await InsertStopAsync(
+                connection, transaction, null, operatorId, details, ct, Proposed);
+            await RecordProposalHistoryAsync(
+                connection, transaction, proposal.Id, operatorId, "Created", null, Proposed, null, ct);
+            await transaction.CommitAsync(ct);
+            return proposal;
+        }
+        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            return null;
+        }
+    }
+
+    /// <inheritdoc/>
+    public async Task<bool> UpdateOperatorProposalAsync(
+        Guid operatorId, Guid proposalId, DraftStopDetails details, CancellationToken ct)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        await using var select = new NpgsqlCommand($"""
+            SELECT {StopColumns}, to_jsonb(s)::text
+            FROM fyi.stop s
+            WHERE s.id = @id AND s.proposed_by = @operator AND s.is_fixed
+              AND s.status IN (@proposed, @accepted)
+            FOR UPDATE
+            """, connection, transaction);
+        select.Parameters.AddWithValue("id", proposalId);
+        select.Parameters.AddWithValue("operator", operatorId);
+        select.Parameters.AddWithValue("proposed", Proposed);
+        select.Parameters.AddWithValue("accepted", Accepted);
+        Stop current;
+        string beforeData;
+        await using (var reader = await select.ExecuteReaderAsync(ct))
+        {
+            if (!await reader.ReadAsync(ct))
+            {
+                return false;
+            }
+            current = ReadStop(reader, 0);
+            beforeData = reader.GetString(17);
+        }
+
+        if (!ProposalDetailsChanged(current, details))
+        {
+            await transaction.CommitAsync(ct);
+            return true;
+        }
+
+        await using var update = new NpgsqlCommand("""
+            UPDATE fyi.stop
+            SET name = @name, description = @description, coordinatex = @longitude,
+                coordinatey = @latitude, municipality = @municipality, province = @province,
+                source_url = @sourceUrl, cap = @cap, price = @price, status = @proposed,
+                approved_by = NULL, approved_at = NULL, updated_by = @operator,
+                updated_at = CURRENT_TIMESTAMP AT TIME ZONE 'UTC'
+            WHERE id = @id AND proposed_by = @operator AND is_fixed
+              AND status IN (@proposed, @accepted)
+            """, connection, transaction);
+        AddProposalDetails(update, details);
+        update.Parameters.AddWithValue("id", proposalId);
+        update.Parameters.AddWithValue("operator", operatorId);
+        update.Parameters.AddWithValue("proposed", Proposed);
+        update.Parameters.AddWithValue("accepted", Accepted);
+        if (await update.ExecuteNonQueryAsync(ct) != 1)
+        {
+            return false;
+        }
+
+        await RecordProposalHistoryAsync(
+            connection, transaction, proposalId, operatorId, "Updated", current.Status, Proposed, beforeData, ct);
+        await transaction.CommitAsync(ct);
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public async Task<bool> WithdrawOperatorProposalAsync(Guid operatorId, Guid proposalId, CancellationToken ct)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        string previousStatus;
+        string beforeData;
+        await using (var select = new NpgsqlCommand("""
+            SELECT s.status, to_jsonb(s)::text
+            FROM fyi.stop s
+            WHERE s.id = @id AND s.proposed_by = @operator AND s.is_fixed
+            FOR UPDATE
+            """, connection, transaction))
+        {
+            select.Parameters.AddWithValue("id", proposalId);
+            select.Parameters.AddWithValue("operator", operatorId);
+            await using var reader = await select.ExecuteReaderAsync(ct);
+            if (!await reader.ReadAsync(ct))
+            {
+                return false;
+            }
+            previousStatus = reader.GetString(0);
+            beforeData = reader.GetString(1);
+        }
+
+        if (previousStatus == Withdrawn)
+        {
+            await transaction.CommitAsync(ct);
+            return true;
+        }
+        if (previousStatus is not (Proposed or Accepted))
+        {
+            return false;
+        }
+
+        await using var update = new NpgsqlCommand("""
+            UPDATE fyi.stop
+            SET status = @withdrawn, approved_by = NULL, approved_at = NULL,
+                updated_by = @operator, updated_at = CURRENT_TIMESTAMP AT TIME ZONE 'UTC'
+            WHERE id = @id AND proposed_by = @operator AND status = @previousStatus
+            """, connection, transaction);
+        update.Parameters.AddWithValue("id", proposalId);
+        update.Parameters.AddWithValue("operator", operatorId);
+        update.Parameters.AddWithValue("previousStatus", previousStatus);
+        update.Parameters.AddWithValue("withdrawn", Withdrawn);
+        if (await update.ExecuteNonQueryAsync(ct) != 1)
+        {
+            return false;
+        }
+
+        await RecordProposalHistoryAsync(
+            connection, transaction, proposalId, operatorId, "Withdrawn", previousStatus, Withdrawn, beforeData, ct);
+        await transaction.CommitAsync(ct);
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public async Task<bool> ApproveOperatorProposalAsync(Guid editorId, Guid proposalId, CancellationToken ct)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        string beforeData;
+        await using (var select = new NpgsqlCommand("""
+            SELECT to_jsonb(s)::text
+            FROM fyi.stop s
+            WHERE s.id = @id AND s.is_fixed AND s.status = @proposed
+            FOR UPDATE
+            """, connection, transaction))
+        {
+            select.Parameters.AddWithValue("id", proposalId);
+            select.Parameters.AddWithValue("proposed", Proposed);
+            var snapshot = await select.ExecuteScalarAsync(ct);
+            if (snapshot is not string data)
+            {
+                return false;
+            }
+            beforeData = data;
+        }
+
+        await using var update = new NpgsqlCommand("""
+            UPDATE fyi.stop
+            SET status = @accepted, approved_by = @editor,
+                approved_at = CURRENT_TIMESTAMP AT TIME ZONE 'UTC',
+                updated_by = @editor, updated_at = CURRENT_TIMESTAMP AT TIME ZONE 'UTC'
+            WHERE id = @id AND is_fixed AND status = @proposed
+            """, connection, transaction);
+        update.Parameters.AddWithValue("id", proposalId);
+        update.Parameters.AddWithValue("editor", editorId);
+        update.Parameters.AddWithValue("proposed", Proposed);
+        update.Parameters.AddWithValue("accepted", Accepted);
+        if (await update.ExecuteNonQueryAsync(ct) != 1)
+        {
+            return false;
+        }
+
+        await RecordProposalHistoryAsync(
+            connection, transaction, proposalId, editorId, "Approved", Proposed, Accepted, beforeData, ct);
+        await transaction.CommitAsync(ct);
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<ProposalHistoryEntry>?> GetOperatorProposalHistoryAsync(
+        Guid operatorId, Guid proposalId, CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand("""
+            SELECT history.id, history.action, history.previous_status, history.new_status, history.created_at
+            FROM fyi.stop_history history
+            JOIN fyi.stop s ON s.id = history.stop_id
+            WHERE s.id = @id AND s.proposed_by = @operator AND s.is_fixed
+            ORDER BY history.created_at, history.id
+            """);
+        command.Parameters.AddWithValue("id", proposalId);
+        command.Parameters.AddWithValue("operator", operatorId);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        var history = new List<ProposalHistoryEntry>();
+        while (await reader.ReadAsync(ct))
+        {
+            history.Add(new ProposalHistoryEntry(
+                reader.GetGuid(0), reader.GetString(1), ReadText(reader, 2), reader.GetString(3),
+                reader.GetDateTime(4)));
+        }
+
+        if (history.Count > 0) return history;
+        await reader.DisposeAsync();
+        await using var exists = dataSource.CreateCommand("""
+            SELECT EXISTS (
+                SELECT 1 FROM fyi.stop
+                WHERE id = @id AND proposed_by = @operator AND is_fixed
+            )
+            """);
+        exists.Parameters.AddWithValue("id", proposalId);
+        return await exists.ExecuteScalarAsync(ct) is true ? history : null;
     }
 
     /// <inheritdoc/>
@@ -93,6 +385,69 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IDBService
         {
             itineraries.Add((reader.GetGuid(0), reader.GetString(1), ReadItineraryStatus(reader, 2)));
         }
+        return itineraries;
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<StoredItinerary>> GetParticipationItinerariesAsync(CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand($"""
+            SELECT i.id, i.title, i.theme, i.description, i.geographic_area, i.is_customizable, i.created_at,
+                   i.updated_by, i.updated_at, i.status, i.created_by, i.accepts_economic_stops,
+                   i.average_trip_price, {StopColumns}
+            FROM fyi.itinerary i
+            LEFT JOIN fyi.itinerary_stops links ON links.itinerary_id = i.id
+            LEFT JOIN fyi.stop s ON s.id = links.stop_id
+            WHERE i.status = @confirmed AND i.accepts_economic_stops
+            ORDER BY i.created_at DESC NULLS LAST, i.id, links."order", links.id
+            """);
+        command.Parameters.AddWithValue("confirmed", Confirmed);
+
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        var itineraries = new List<StoredItinerary>();
+        Itinerary? metadata = null;
+        var stops = new List<Stop>();
+
+        void SaveCurrent()
+        {
+            if (metadata is not null)
+            {
+                itineraries.Add(new StoredItinerary(metadata, stops.ToArray()));
+            }
+        }
+
+        while (await reader.ReadAsync(ct))
+        {
+            var id = reader.GetGuid(0);
+            if (metadata?.Id != id)
+            {
+                SaveCurrent();
+                stops.Clear();
+                metadata = new Itinerary
+                {
+                    Id = id,
+                    Title = reader.GetString(1),
+                    Theme = ReadText(reader, 2),
+                    Description = reader.GetString(3),
+                    GeographicArea = ReadText(reader, 4),
+                    IsCustomizable = reader.GetBoolean(5),
+                    CreatedAt = ReadNullable<DateTime>(reader, 6),
+                    UpdatedBy = ReadNullable<Guid>(reader, 7),
+                    UpdatedAt = ReadNullable<DateTime>(reader, 8),
+                    Status = ReadItineraryStatus(reader, 9),
+                    CreatedBy = ReadNullable<Guid>(reader, 10),
+                    AcceptsEconomicStops = reader.GetBoolean(11),
+                    AverageTripPrice = ReadNullable<decimal>(reader, 12)
+                };
+            }
+
+            if (!reader.IsDBNull(13))
+            {
+                stops.Add(ReadStop(reader, 13));
+            }
+        }
+
+        SaveCurrent();
         return itineraries;
     }
 
@@ -192,7 +547,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IDBService
 
     private static async Task<Stop> InsertStopAsync(
         NpgsqlConnection connection, NpgsqlTransaction? transaction, Guid? id, Guid editor,
-        DraftStopDetails details, CancellationToken ct)
+        DraftStopDetails details, CancellationToken ct, string status = Accepted)
     {
         var stopId = Guid.NewGuid();
         await using var command = new NpgsqlCommand($"""
@@ -202,12 +557,25 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IDBService
                  status, is_fixed, cap, price, proposed_by, approved_by, created_at, approved_at)
             VALUES (@stopId, @id, @name, @description, @longitude, @latitude,
                     @municipality, @province, @sourceUrl,
-                    @accepted, true, @cap, @price, @editor, @editor,
-                    CURRENT_TIMESTAMP AT TIME ZONE 'UTC', CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
+                    @status, true, @cap, @price, @editor,
+                    CASE WHEN @status = @accepted THEN @editor ELSE NULL END,
+                    CURRENT_TIMESTAMP AT TIME ZONE 'UTC',
+                    CASE WHEN @status = @accepted THEN CURRENT_TIMESTAMP AT TIME ZONE 'UTC' ELSE NULL END)
             RETURNING {StopColumns}
             """, connection, transaction);
         command.Parameters.AddWithValue("stopId", stopId);
         command.Parameters.AddWithValue("id", NpgsqlDbType.Uuid, (object?)id ?? DBNull.Value);
+        AddProposalDetails(command, details);
+        command.Parameters.AddWithValue("editor", editor);
+        command.Parameters.AddWithValue("status", status);
+        command.Parameters.AddWithValue("accepted", Accepted);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        await reader.ReadAsync(ct);
+        return ReadStop(reader, 0);
+    }
+
+    private static void AddProposalDetails(NpgsqlCommand command, DraftStopDetails details)
+    {
         command.Parameters.AddWithValue("name", details.Name!.Trim());
         command.Parameters.AddWithValue("description", details.Description!.Trim());
         command.Parameters.AddWithValue("longitude", details.Longitude!.Value);
@@ -218,12 +586,56 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IDBService
         command.Parameters.AddWithValue("province", details.Province!.Trim());
         command.Parameters.AddWithValue("sourceUrl", NpgsqlDbType.Varchar,
             string.IsNullOrWhiteSpace(details.SourceUrl) ? DBNull.Value : details.SourceUrl.Trim());
-        command.Parameters.AddWithValue("accepted", Accepted);
-        command.Parameters.AddWithValue("editor", editor);
-        await using var reader = await command.ExecuteReaderAsync(ct);
-        await reader.ReadAsync(ct);
-        return ReadStop(reader, 0);
     }
+
+    private static bool ProposalDetailsChanged(Stop current, DraftStopDetails details) =>
+        current.Name != details.Name!.Trim() ||
+        current.Description != details.Description!.Trim() ||
+        current.CoordinateX != details.Longitude!.Value ||
+        current.CoordinateY != details.Latitude!.Value ||
+        current.Municipality != details.Municipality!.Trim() ||
+        current.Province != details.Province!.Trim() ||
+        current.SourceUrl != (string.IsNullOrWhiteSpace(details.SourceUrl) ? null : details.SourceUrl.Trim()) ||
+        current.Cap != decimal.Parse(details.Cap!, CultureInfo.InvariantCulture) ||
+        current.Price != details.Price!.Value;
+
+    private static async Task RecordProposalHistoryAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, Guid proposalId, Guid actorId,
+        string action, string? previousStatus, string newStatus, string? previousData, CancellationToken ct)
+    {
+        await using var command = new NpgsqlCommand("""
+            INSERT INTO fyi.stop_history
+                (stop_id, actor_id, action, previous_status, new_status, previous_data, new_data, created_at)
+            SELECT s.id, @actor, @action, @previousStatus, @newStatus, @previousData::jsonb, to_jsonb(s),
+                   CURRENT_TIMESTAMP AT TIME ZONE 'UTC'
+            FROM fyi.stop s
+            WHERE s.id = @id
+            """, connection, transaction);
+        command.Parameters.AddWithValue("id", proposalId);
+        command.Parameters.AddWithValue("actor", actorId);
+        command.Parameters.AddWithValue("action", action);
+        command.Parameters.AddWithValue("previousStatus", NpgsqlDbType.Varchar,
+            (object?)previousStatus ?? DBNull.Value);
+        command.Parameters.AddWithValue("newStatus", newStatus);
+        command.Parameters.AddWithValue("previousData", NpgsqlDbType.Jsonb,
+            (object?)previousData ?? DBNull.Value);
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    private static UserAccount ReadUserAccount(NpgsqlDataReader reader) =>
+        new(ReadUser(reader), reader.GetString(8));
+
+    private static User ReadUser(NpgsqlDataReader reader) => new()
+    {
+        Id = reader.GetGuid(0),
+        FirstName = reader.GetString(1),
+        LastName = reader.GetString(2),
+        Email = reader.GetString(3),
+        Password = reader.GetString(4),
+        RoleId = reader.GetGuid(5),
+        CreatedAt = ReadNullable<DateTime>(reader, 6),
+        UpdatedAt = ReadNullable<DateTime>(reader, 7)
+    };
 
     private async Task<ItineraryWriteResult> UpdateDraftAsync(
         Guid editor, Guid id, DraftStopChange[] stops, DraftChanges? changes, CancellationToken ct)

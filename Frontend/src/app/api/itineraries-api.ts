@@ -32,6 +32,23 @@ export interface FixedStop {
 
 export interface CatalogStop extends FixedStop {
   canAddToItinerary: boolean;
+  status?: ProposalStatus;
+}
+
+export type ProposalStatus = 'Proposed' | 'Accepted' | 'Withdrawn';
+
+export interface OperatorProposal extends FixedStop {
+  status: ProposalStatus;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface ProposalHistoryEntry {
+  id: string;
+  action: 'Created' | 'Updated' | 'Approved' | 'Withdrawn';
+  previousStatus: ProposalStatus | null;
+  newStatus: ProposalStatus;
+  createdAt: string;
 }
 
 export type StopPosition = Pick<FixedStop, 'name' | 'description' | 'latitude' | 'longitude'>;
@@ -65,6 +82,20 @@ export interface ItineraryDetail extends ItinerarySummary {
   averageTripPrice: number | null;
 }
 
+export interface ItineraryOpportunity {
+  id: string;
+  title: string;
+  segments: OpportunitySegment[];
+}
+
+export interface OpportunitySegment {
+  order: number;
+  departureStopName: string;
+  departureMunicipality: string | null;
+  arrivalStopName: string;
+  arrivalMunicipality: string | null;
+}
+
 export type ParticipationInput = Pick<ItineraryDetail, 'acceptsEconomicStops' | 'averageTripPrice'>;
 
 @Injectable({ providedIn: 'root' })
@@ -88,12 +119,46 @@ export class ItinerariesApi {
     return this.http.get<ItineraryDetail>(`${this.path}/public/${id}`);
   }
 
+  opportunities(
+    latitude: number,
+    longitude: number,
+    radiusKm: number,
+  ): Observable<ItineraryOpportunity[]> {
+    return this.http.get<ItineraryOpportunity[]>(`${this.path}/opportunities`, {
+      params: { latitude, longitude, radiusKm },
+    });
+  }
+
   stops(): Observable<CatalogStop[]> {
     return this.http.get<CatalogStop[]>('/api/stops');
   }
 
   createStop(details: StopDetails): Observable<CatalogStop> {
     return this.http.post<CatalogStop>('/api/stops', details);
+  }
+
+  myProposals(): Observable<OperatorProposal[]> {
+    return this.http.get<OperatorProposal[]>('/api/operator/proposals');
+  }
+
+  createProposal(details: StopDetails): Observable<OperatorProposal> {
+    return this.http.post<OperatorProposal>('/api/operator/proposals', details);
+  }
+
+  updateProposal(id: string, details: StopDetails): Observable<void> {
+    return this.http.put<void>(`/api/operator/proposals/${id}`, details);
+  }
+
+  withdrawProposal(id: string): Observable<void> {
+    return this.http.put<void>(`/api/operator/proposals/${id}/withdraw`, null);
+  }
+
+  proposalHistory(id: string): Observable<ProposalHistoryEntry[]> {
+    return this.http.get<ProposalHistoryEntry[]>(`/api/operator/proposals/${id}/history`);
+  }
+
+  approveProposal(id: string): Observable<void> {
+    return this.http.put<void>(`/api/stops/${id}/approve`, null);
   }
 
   create(input: DraftInput & { stops: DraftStopChange[] }): Observable<ItinerarySummary> {

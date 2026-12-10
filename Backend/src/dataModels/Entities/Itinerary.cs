@@ -1,6 +1,6 @@
 using GYI.src.enumerations;
 
-namespace FYI.DataModels.Entities;
+namespace GYI.DataModels.Entities;
 
 /// <summary>
 /// An itinerary stored in <c>fyi.itinerary</c>.

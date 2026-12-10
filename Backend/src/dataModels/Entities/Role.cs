@@ -1,4 +1,4 @@
-namespace FYI.DataModels.Entities;
+namespace GYI.DataModels.Entities;
 
 /// <summary>
 /// A user role stored in <c>fyi.roles</c>.

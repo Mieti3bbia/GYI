@@ -1,7 +1,7 @@
 using GYI.src.dataModels;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 
-namespace FYI.Controllers;
+namespace GYI.Controllers;
 
 internal static class StopInputValidation
 {

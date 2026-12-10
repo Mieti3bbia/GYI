@@ -1,9 +1,9 @@
-using FYI.Application;
+using GYI.Application;
 using GYI.src.dataModels;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 
-namespace FYI.Controllers;
+namespace GYI.Controllers;
 
 /// <summary>
 /// Exposes fixed catalog stops and lets editors create them.
@@ -44,4 +44,9 @@ public sealed class StopsController(Coordinator coordinator) : ControllerBase
     [HttpGet("fixed")]
     public async Task<ActionResult<IReadOnlyList<Stop>>> Fixed(CancellationToken ct) =>
         Ok(await coordinator.GetFixedStopsAsync(ct));
+
+    /// <summary>Approves a pending operator proposal.</summary>
+    [HttpPut("{id:guid}/approve")]
+    public async Task<IActionResult> Approve(Guid id, CancellationToken ct) =>
+        await coordinator.ApproveOperatorProposalAsync(id, ct) ? NoContent() : NotFound();
 }

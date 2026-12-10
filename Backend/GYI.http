@@ -1,0 +1,4 @@
+@GYI_HostAddress = http://localhost:5000
+
+GET {{GYI_HostAddress}}/api/health
+Accept: application/json

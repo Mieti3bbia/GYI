@@ -5,6 +5,10 @@ CREATE TABLE IF NOT EXISTS fyi.roles (
     name varchar NOT NULL
 );
 
+INSERT INTO fyi.roles (name)
+SELECT 'Operator'
+WHERE NOT EXISTS (SELECT 1 FROM fyi.roles WHERE lower(name) = 'operator');
+
 CREATE TABLE IF NOT EXISTS fyi.users (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     firstname varchar NOT NULL,
@@ -104,3 +108,18 @@ CREATE TABLE IF NOT EXISTS fyi.itinerary_stops (
 
 CREATE INDEX IF NOT EXISTS itinerary_stops_itinerary_order
     ON fyi.itinerary_stops (itinerary_id, "order");
+
+CREATE TABLE IF NOT EXISTS fyi.stop_history (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    stop_id uuid NOT NULL REFERENCES fyi.stop (id),
+    actor_id uuid NOT NULL REFERENCES fyi.users (id),
+    action varchar NOT NULL CHECK (action IN ('Created', 'Updated', 'Approved', 'Withdrawn')),
+    previous_status varchar,
+    new_status varchar NOT NULL,
+    previous_data jsonb,
+    new_data jsonb NOT NULL,
+    created_at timestamp NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS stop_history_stop_created
+    ON fyi.stop_history (stop_id, created_at, id);

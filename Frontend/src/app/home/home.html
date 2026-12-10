@@ -5,9 +5,14 @@
         <img class="brand-mark" src="gyi-mark.png" width="32" height="32" alt="" />
         <span>GYI.</span>
       </a>
-      <button class="editor-access" type="button" (click)="loginDialog.showModal()">
-        Login <span aria-hidden="true">↗</span>
-      </button>
+      <div class="account-actions">
+        <button class="editor-access" type="button" (click)="loginDialog.showModal()">
+          Accedi <span aria-hidden="true">↗</span>
+        </button>
+        <button class="register-access" type="button" (click)="registerDialog.showModal()">
+          Registrati
+        </button>
+      </div>
     </div>
   </header>
 
@@ -17,6 +22,96 @@
       <p>
         Scegli un itinerario e scopri sulla mappa i luoghi da visitare, nell’ordine del percorso.
       </p>
+    </section>
+
+    <section class="opportunity-search" aria-labelledby="opportunity-title">
+      <div>
+        <p class="itinerary-theme">Per operatori economici</p>
+        <h2 id="opportunity-title">Trova itinerari nella tua zona</h2>
+        <p class="itinerary-description">
+          Indica una posizione e un raggio per vedere i percorsi aperti a nuove esperienze.
+        </p>
+      </div>
+      <form [formGroup]="opportunityForm" (ngSubmit)="searchOpportunities()">
+        <div class="opportunity-fields">
+          <div class="opportunity-field">
+            <label for="opportunity-latitude">Latitudine</label>
+            <input
+              id="opportunity-latitude"
+              type="number"
+              step="any"
+              min="-90"
+              max="90"
+              formControlName="latitude"
+              required
+            />
+          </div>
+          <div class="opportunity-field">
+            <label for="opportunity-longitude">Longitudine</label>
+            <input
+              id="opportunity-longitude"
+              type="number"
+              step="any"
+              min="-180"
+              max="180"
+              formControlName="longitude"
+              required
+            />
+          </div>
+          <div class="opportunity-field">
+            <label for="opportunity-radius">Raggio (km)</label>
+            <input
+              id="opportunity-radius"
+              type="number"
+              step="any"
+              min="0"
+              max="20016"
+              formControlName="radiusKm"
+              required
+            />
+          </div>
+          <button type="submit" [disabled]="searchingOpportunities()">
+            {{ searchingOpportunities() ? 'Ricerca…' : 'Cerca opportunità' }}
+          </button>
+        </div>
+        @if (opportunitySearchStarted()) {
+          <div class="opportunity-results" aria-live="polite">
+            @if (searchingOpportunities()) {
+              <p class="catalog-note" role="status">Ricerca degli itinerari pertinenti…</p>
+            } @else if (opportunitySearchError()) {
+              <p class="catalog-note" role="alert">
+                Impossibile cercare itinerari in questo momento.
+              </p>
+            } @else if (!opportunities().length) {
+              <p class="catalog-note" role="status">Non sono stati trovati itinerari pertinenti.</p>
+            } @else {
+              @for (opportunity of opportunities(); track opportunity.id) {
+                <article class="opportunity-result">
+                  <h3>{{ opportunity.title }}</h3>
+                  <ul>
+                    @for (segment of opportunity.segments; track segment.order) {
+                      <li>
+                        <span class="segment-order">Tratto {{ segment.order }}</span>
+                        <span>
+                          <strong>{{ segment.departureStopName }}</strong>
+                          @if (segment.departureMunicipality) {
+                            ({{ segment.departureMunicipality }})
+                          }
+                          →
+                          <strong>{{ segment.arrivalStopName }}</strong>
+                          @if (segment.arrivalMunicipality) {
+                            ({{ segment.arrivalMunicipality }})
+                          }
+                        </span>
+                      </li>
+                    }
+                  </ul>
+                </article>
+              }
+            }
+          </div>
+        }
+      </form>
     </section>
 
     <section class="explorer" aria-labelledby="explorer-title">
@@ -130,8 +225,8 @@
   <h2 id="login-title">Accedi a GYI</h2>
   <form [formGroup]="form" (ngSubmit)="login()">
     <div class="field">
-      <label for="username">Nome utente</label>
-      <input id="username" autocomplete="username" formControlName="username" required />
+      <label for="login-email">Email o account editor demo</label>
+      <input id="login-email" autocomplete="username" formControlName="email" required />
     </div>
     <div class="field">
       <label for="password">Password</label>
@@ -144,8 +239,71 @@
       />
     </div>
     @if (failed()) {
-      <p class="error" role="alert">Nome utente o password non validi.</p>
+      <p class="error" role="alert">Email o password non valide.</p>
     }
     <button type="submit" [disabled]="signingIn()">Accedi</button>
+  </form>
+</dialog>
+
+<dialog #registerDialog class="login-dialog" aria-labelledby="register-title">
+  <button
+    class="close-dialog"
+    type="button"
+    (click)="registerDialog.close()"
+    aria-label="Chiudi registrazione"
+  >
+    ×
+  </button>
+  <h2 id="register-title">Crea un account operatore</h2>
+  <form [formGroup]="registrationForm" (ngSubmit)="register()">
+    <div class="field">
+      <label for="register-first-name">Nome</label>
+      <input
+        id="register-first-name"
+        autocomplete="given-name"
+        formControlName="firstName"
+        required
+      />
+    </div>
+    <div class="field">
+      <label for="register-last-name">Cognome</label>
+      <input
+        id="register-last-name"
+        autocomplete="family-name"
+        formControlName="lastName"
+        required
+      />
+    </div>
+    <div class="field">
+      <label for="register-email">Email</label>
+      <input
+        id="register-email"
+        type="email"
+        autocomplete="email"
+        formControlName="email"
+        required
+      />
+    </div>
+    <div class="field">
+      <label for="register-password">Password</label>
+      <input
+        id="register-password"
+        type="password"
+        autocomplete="new-password"
+        formControlName="password"
+        minlength="12"
+        maxlength="128"
+        required
+      />
+      <small>Almeno 12 caratteri.</small>
+    </div>
+    @if (registrationFailed()) {
+      <p class="error" role="alert">
+        Registrazione non riuscita. L’email potrebbe essere già usata.
+      </p>
+    }
+    <button type="submit" [disabled]="registering()">
+      {{ registering() ? 'Registrazione…' : 'Crea account' }}
+    </button>
   </form>
 </dialog>

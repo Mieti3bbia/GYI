@@ -1,0 +1,126 @@
+<div class="operator">
+  <header class="operator-header">
+    <div class="operator-width operator-header-content">
+      <a class="operator-brand" routerLink="/home" aria-label="GYI, torna alla home">
+        <img src="gyi-mark.png" width="32" height="32" alt="" />
+        <span>GYI.</span> Area operatore
+      </a>
+      <button type="button" class="secondary" (click)="logout()">Esci</button>
+    </div>
+  </header>
+
+  <main class="operator-width operator-main">
+    <div class="operator-heading">
+      <div>
+        <p class="operator-eyebrow">Le tue esperienze</p>
+        <h1>Proposte</h1>
+      </div>
+      @if (!creating() && !selected()) {
+        <button type="button" (click)="newProposal()">Proponi un’esperienza</button>
+      }
+    </div>
+
+    @if (logoutError()) {
+      <p class="error" role="alert">Impossibile terminare la sessione. Riprova.</p>
+    }
+    @if (message()) {
+      <p class="success" role="status">{{ message() }}</p>
+    }
+    @if (error(); as message) {
+      <p class="error" role="alert">{{ message }}</p>
+    }
+
+    @if (creating() || selected()) {
+      <section class="operator-panel" aria-labelledby="proposal-form-title">
+        <h2 id="proposal-form-title">
+          {{ creating() ? 'Nuova esperienza' : 'Modifica esperienza' }}
+        </h2>
+        @if (selected()?.status === 'Accepted') {
+          <p class="operator-note">
+            Modificando i dati, l’esperienza tornerà in attesa di approvazione.
+          </p>
+        }
+        <app-stop-form
+          [initial]="selected()"
+          [submitLabel]="creating() ? 'Invia proposta' : 'Salva modifiche'"
+          [busy]="saving()"
+          (submitted)="save($event)"
+          (cancelled)="cancelForm()"
+        />
+      </section>
+    } @else if (loading()) {
+      <p role="status">Caricamento delle proposte…</p>
+    } @else if (loadError()) {
+      <div class="operator-panel">
+        <p class="error" role="alert">Impossibile caricare le proposte.</p>
+        <button type="button" class="secondary" (click)="loadProposals()">Riprova</button>
+      </div>
+    } @else if (!proposals().length) {
+      <section class="operator-empty" role="status">
+        <strong>Non hai ancora proposte</strong>
+        <p>Invia un’esperienza per proporla agli itinerari GYI.</p>
+      </section>
+    } @else {
+      <ul class="proposal-list">
+        @for (proposal of proposals(); track proposal.id) {
+          <li class="operator-panel">
+            <div class="proposal-heading">
+              <div>
+                <p class="proposal-status" [attr.data-status]="proposal.status">
+                  {{ statusLabel(proposal.status) }}
+                </p>
+                <h2>{{ proposal.name }}</h2>
+                <p>{{ proposal.municipality }}, {{ proposal.province }}</p>
+              </div>
+              <span class="proposal-price">{{ proposal.price | currency: 'EUR' : 'symbol' }}</span>
+            </div>
+            <p class="proposal-description">{{ proposal.description }}</p>
+            <div class="proposal-actions">
+              @if (proposal.status !== 'Withdrawn') {
+                <button type="button" class="secondary" (click)="edit(proposal)">Modifica</button>
+                <button
+                  type="button"
+                  class="secondary"
+                  [disabled]="actionId() === proposal.id"
+                  (click)="withdraw(proposal)"
+                >
+                  {{ actionId() === proposal.id ? 'Ritiro…' : 'Ritira proposta' }}
+                </button>
+              }
+              <button
+                type="button"
+                class="secondary"
+                [attr.aria-expanded]="openHistoryId() === proposal.id"
+                (click)="toggleHistory(proposal.id)"
+              >
+                {{ openHistoryId() === proposal.id ? 'Nascondi storico' : 'Mostra storico' }}
+              </button>
+            </div>
+            @if (openHistoryId() === proposal.id) {
+              <div class="proposal-history">
+                <h3>Modifiche e cambi di stato</h3>
+                @if (historyLoadingId() === proposal.id) {
+                  <p role="status">Caricamento dello storico…</p>
+                } @else if (historyErrorId() === proposal.id) {
+                  <p class="error" role="alert">Impossibile caricare lo storico.</p>
+                } @else {
+                  <ol>
+                    @for (entry of histories()[proposal.id] ?? []; track entry.id) {
+                      <li>
+                        <strong>{{ actionLabel(entry.action) }}</strong>
+                        <span>{{ statusChange(entry) }}</span>
+                        <time [attr.datetime]="entry.createdAt">{{
+                          formatDate(entry.createdAt)
+                        }}</time>
+                      </li>
+                    }
+                  </ol>
+                }
+              </div>
+            }
+          </li>
+        }
+      </ul>
+    }
+  </main>
+</div>

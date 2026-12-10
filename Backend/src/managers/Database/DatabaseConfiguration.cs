@@ -1,6 +1,6 @@
 using Npgsql;
 
-namespace FYI.Managers.Database;
+namespace GYI.Managers.Database;
 
 /// <summary>
 /// Builds an Npgsql connection string from application configuration.

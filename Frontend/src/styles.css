@@ -183,3 +183,124 @@ dd {
   margin: 0;
   white-space: pre-wrap;
 }
+
+.opportunity-search {
+  display: grid;
+  gap: 1.25rem;
+  margin-bottom: 1.75rem;
+  padding: clamp(1.1rem, 3vw, 1.8rem);
+  border: 1px solid #d8ded2;
+  border-radius: 1.2rem;
+  background: #eef3e9;
+}
+
+.opportunity-search h2 {
+  font:
+    400 clamp(1.45rem, 3vw, 2rem) / 1.12 Georgia,
+    'Times New Roman',
+    serif;
+  letter-spacing: -0.045em;
+}
+
+.opportunity-search form,
+.opportunity-results {
+  display: grid;
+  gap: 1rem;
+}
+
+.opportunity-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 0.75rem;
+}
+
+.opportunity-field {
+  display: grid;
+  min-width: 0;
+  gap: 0.4rem;
+}
+
+.opportunity-field label {
+  font-size: 0.83rem;
+}
+
+.opportunity-field input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.68rem;
+  border: 1px solid #bacdbd;
+  border-radius: 0.7rem;
+  color: #192d25;
+  background: #fffef9;
+  font: inherit;
+}
+
+.opportunity-fields button {
+  min-height: 2.75rem;
+  padding-inline: 1rem;
+  border: 1px solid #215a44;
+  border-radius: 0.7rem;
+  color: white;
+  background: #215a44;
+  font: inherit;
+  font-weight: 680;
+}
+
+.opportunity-fields button:disabled {
+  opacity: 0.7;
+}
+
+.opportunity-results {
+  gap: 0.8rem;
+}
+
+.opportunity-result {
+  padding: 0.95rem 1rem;
+  border: 1px solid #d8ded2;
+  border-radius: 0.85rem;
+  background: #fffef9;
+}
+
+.opportunity-result h3 {
+  margin-bottom: 0.5rem;
+  font:
+    400 1.2rem / 1.2 Georgia,
+    'Times New Roman',
+    serif;
+}
+
+.opportunity-result ul {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0;
+  list-style: none;
+}
+
+.opportunity-result li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.65rem;
+  color: #52675d;
+  font-size: 0.9rem;
+}
+
+.opportunity-result li strong {
+  color: #192d25;
+}
+
+.segment-order {
+  color: #215a44;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+@media (max-width: 720px) {
+  .opportunity-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .opportunity-fields button {
+    grid-column: 1 / -1;
+  }
+}

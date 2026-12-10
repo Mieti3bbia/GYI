@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   AbstractControl,
@@ -85,9 +85,16 @@ export class EditorDashboard {
   protected readonly saved = signal(false);
   protected readonly logoutError = signal(false);
   protected readonly insertingStop = signal(false);
+  protected readonly reviewingProposals = signal(false);
   protected readonly catalogStopPreview = signal<FixedStop[]>([]);
   protected readonly catalogStopSaved = signal<CatalogStop | null>(null);
   protected readonly catalogStopError = signal<string | null>(null);
+  protected readonly pendingProposals = computed(() =>
+    this.catalog().filter((stop) => stop.status === 'Proposed'),
+  );
+  protected readonly approvingProposalId = signal<string | null>(null);
+  protected readonly proposalApprovalError = signal<string | null>(null);
+  protected readonly proposalApprovalMessage = signal<string | null>(null);
   protected readonly participationOpen = new FormControl(false, { nonNullable: true });
   protected readonly averageTripPrice = new FormControl<number | null>(null);
   protected readonly participationError = signal<string | null>(null);
@@ -100,6 +107,7 @@ export class EditorDashboard {
         switchMap((id) => {
           this.creating.set(false);
           this.insertingStop.set(false);
+          this.reviewingProposals.set(false);
           this.editing.set(false);
           this.stopFormOpen.set(false);
           this.saved.set(false);
@@ -177,6 +185,7 @@ export class EditorDashboard {
 
   protected newDraft(): void {
     this.insertingStop.set(false);
+    this.reviewingProposals.set(false);
     this.form.reset();
     this.saveError.set(null);
     this.changeStops([]);
@@ -261,6 +270,7 @@ export class EditorDashboard {
   protected showCatalogStopForm(): void {
     this.cancelEdit();
     this.insertingStop.set(true);
+    this.reviewingProposals.set(false);
     this.catalogStopSaved.set(null);
     this.catalogStopError.set(null);
     this.catalogStopPreview.set([]);
@@ -269,6 +279,40 @@ export class EditorDashboard {
   protected showItineraries(): void {
     this.cancelEdit();
     this.insertingStop.set(false);
+    this.reviewingProposals.set(false);
+  }
+
+  protected showProposalReview(): void {
+    this.cancelEdit();
+    this.insertingStop.set(false);
+    this.reviewingProposals.set(true);
+    this.proposalApprovalError.set(null);
+    this.proposalApprovalMessage.set(null);
+    this.loadCatalog();
+  }
+
+  protected approveProposal(id: string): void {
+    if (this.approvingProposalId()) return;
+    this.approvingProposalId.set(id);
+    this.proposalApprovalError.set(null);
+    this.proposalApprovalMessage.set(null);
+    this.api
+      .approveProposal(id)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.approvingProposalId.set(null)),
+      )
+      .subscribe({
+        next: () => {
+          this.catalog.update((stops) =>
+            stops.map((stop) =>
+              stop.id === id ? { ...stop, status: 'Accepted', canAddToItinerary: true } : stop,
+            ),
+          );
+          this.proposalApprovalMessage.set('Esperienza approvata e aggiunta al catalogo.');
+        },
+        error: () => this.proposalApprovalError.set('Impossibile approvare questa proposta.'),
+      });
   }
 
   protected previewCatalogStop(details: StopPosition | null): void {

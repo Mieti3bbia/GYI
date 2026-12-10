@@ -12,6 +12,9 @@ namespace GYI.src.enumerations
         Proposed,
 
         /// <summary>An editor approved the model and it is available.</summary>
-        Accepted
+        Accepted,
+
+        /// <summary>The owner withdrew the proposal from publication.</summary>
+        Withdrawn
     }
 }

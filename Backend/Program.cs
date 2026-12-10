@@ -1,8 +1,14 @@
-using FYI.Application;
-using FYI.Managers.Database;
+using GYI.Application;
+using GYI.Managers.Database;
 using GYI.src.factories;
-using Microsoft.AspNetCore.Authentication.Cookies;
+using GYI.DataModels.Entities;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.IdentityModel.Tokens;
 using Npgsql;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 
 var envPath = Path.Combine(Environment.CurrentDirectory, ".env");
 if (File.Exists(envPath))
@@ -14,20 +20,41 @@ if (File.Exists(envPath))
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
 builder.Services.AddHttpContextAccessor();
-builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options =>
+var signingKey = builder.Configuration["Authentication:Jwt:SigningKey"];
+if (string.IsNullOrWhiteSpace(signingKey) && builder.Environment.IsDevelopment())
 {
-    options.Cookie.Name = "gyi.editor";
-    options.Cookie.SameSite = SameSiteMode.Strict;
-    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
-    options.Events.OnRedirectToLogin = context =>
+    signingKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+    Console.WriteLine("Using an ephemeral development JWT key; tokens expire when the app restarts.");
+}
+if (string.IsNullOrWhiteSpace(signingKey) || Encoding.UTF8.GetByteCount(signingKey) < 32)
+{
+    throw new InvalidOperationException(
+        "Configure Authentication:Jwt:SigningKey with at least 32 bytes before starting the API.");
+}
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
+{
+    options.MapInboundClaims = false;
+    options.TokenValidationParameters = new TokenValidationParameters
     {
-        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-        return Task.CompletedTask;
+        ValidateIssuer = true,
+        ValidIssuer = JwtTokenIssuer.Issuer,
+        ValidateAudience = true,
+        ValidAudience = JwtTokenIssuer.Audience,
+        ValidateLifetime = true,
+        ClockSkew = TimeSpan.FromSeconds(30),
+        ValidateIssuerSigningKey = true,
+        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey)),
+        NameClaimType = "email",
+        RoleClaimType = "role"
     };
-    options.Events.OnRedirectToAccessDenied = context =>
+    options.Events = new JwtBearerEvents
     {
-        context.Response.StatusCode = StatusCodes.Status403Forbidden;
-        return Task.CompletedTask;
+        OnMessageReceived = context =>
+        {
+            context.Token = context.Request.Cookies[JwtTokenIssuer.CookieName];
+            return Task.CompletedTask;
+        }
     };
 });
 builder.Services.AddAuthorization();
@@ -51,6 +78,9 @@ builder.Services.AddSingleton<IDBService, PostgresDBService>();
 builder.Services.AddSingleton<DBManager>();
 builder.Services.AddSingleton<ItineraryFactory>();
 builder.Services.AddSingleton<SecurityManager>();
+builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
+builder.Services.AddSingleton<AuthenticationManager>();
+builder.Services.AddSingleton(new JwtTokenIssuer(signingKey));
 builder.Services.AddSingleton<Coordinator>();
 
 await using var app = builder.Build();
@@ -61,12 +91,9 @@ if (!await initializer.InitializeAsync())
     return 1;
 }
 
-if (app.Environment.IsDevelopment())
-{
-    app.UseAuthentication();
-    app.UseAuthorization();
-    app.MapControllers();
-}
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapControllers();
 
 await app.RunAsync();
 return 0;

@@ -1,4 +1,4 @@
-namespace FYI.DataModels.Entities;
+namespace GYI.DataModels.Entities;
 
 /// <summary>
 /// The link between an itinerary and a stop stored in <c>fyi.itinerary_stops</c>.

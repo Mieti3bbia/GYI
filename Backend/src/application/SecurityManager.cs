@@ -1,8 +1,8 @@
 using System.Security.Claims;
-using FYI.Demo;
+using GYI.Demo;
 using Microsoft.AspNetCore.Authentication.Cookies;
 
-namespace FYI.Application;
+namespace GYI.Application;
 
 /// <summary>
 /// Authenticates the demo editor and resolves the acting editor's identity from the request.
@@ -15,6 +15,9 @@ public sealed class SecurityManager(
 {
     /// <summary>The role required to access editor-only routes.</summary>
     public const string EditorRole = "Editor";
+
+    /// <summary>The role required to manage an operator's own proposals.</summary>
+    public const string OperatorRole = "Operator";
 
     /// <summary>
     /// Authenticates the demo editor from a username and password.
@@ -44,13 +47,22 @@ public sealed class SecurityManager(
     /// <returns>The authenticated editor's identifier.</returns>
     /// <exception cref="UnauthorizedAccessException">The current request is not an authenticated editor.</exception>
     public Guid AuthorizeEditor()
+        => AuthorizeRole(EditorRole);
+
+    /// <summary>
+    /// Returns the acting operator's identifier from the current request.
+    /// </summary>
+    public Guid AuthorizeOperator()
+        => AuthorizeRole(OperatorRole);
+
+    private Guid AuthorizeRole(string role)
     {
         var actor = httpContext.HttpContext?.User;
-        if (actor?.IsInRole(EditorRole) == true &&
-            Guid.TryParse(actor.FindFirstValue(ClaimTypes.NameIdentifier), out var id))
+        if (actor?.IsInRole(role) == true &&
+            Guid.TryParse(actor.FindFirstValue("sub"), out var id))
         {
             return id;
         }
-        throw new UnauthorizedAccessException();
+        throw new UnauthorizedAccessException($"The current request is not authenticated as {role}.");
     }
 }

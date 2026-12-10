@@ -21,6 +21,8 @@
           Inserisci itinerario
         } @else if (insertingStop()) {
           Inserisci tappa
+        } @else if (reviewingProposals()) {
+          Proposte da approvare
         } @else {
           {{ detail()?.title ?? (detailId() ? 'Dettaglio itinerario' : 'I miei itinerari') }}
         }
@@ -36,6 +38,15 @@
           (click)="showItineraries()"
         >
           I miei itinerari
+        </button>
+        <button
+          type="button"
+          class="secondary"
+          [attr.aria-pressed]="reviewingProposals()"
+          [disabled]="saving() || reviewingProposals()"
+          (click)="showProposalReview()"
+        >
+          Proposte operatori
         </button>
         <button
           type="button"
@@ -64,7 +75,47 @@
       <p class="success" role="status">Modifiche salvate.</p>
     }
 
-    @if (insertingStop()) {
+    @if (reviewingProposals()) {
+      <section class="panel" aria-labelledby="operator-proposals-title">
+        <div class="row">
+          <h2 id="operator-proposals-title">Proposte in attesa di approvazione</h2>
+          <button type="button" class="secondary" (click)="loadCatalog()">Aggiorna</button>
+        </div>
+        @if (catalogLoading()) {
+          <p role="status">Caricamento delle proposte…</p>
+        } @else if (catalogError()) {
+          <p class="error" role="alert">Impossibile caricare le proposte.</p>
+          <button type="button" class="secondary" (click)="loadCatalog()">Riprova</button>
+        } @else if (!pendingProposals().length) {
+          <p>Non ci sono proposte da approvare.</p>
+        } @else {
+          <ul class="drafts">
+            @for (proposal of pendingProposals(); track proposal.id) {
+              <li class="row">
+                <div>
+                  <strong>{{ proposal.name }}</strong>
+                  <p>{{ proposal.municipality }} · {{ proposal.province }}</p>
+                  <p>{{ proposal.description }}</p>
+                </div>
+                <button
+                  type="button"
+                  [disabled]="approvingProposalId() !== null"
+                  (click)="approveProposal(proposal.id)"
+                >
+                  {{ approvingProposalId() === proposal.id ? 'Approvazione…' : 'Approva' }}
+                </button>
+              </li>
+            }
+          </ul>
+        }
+        @if (proposalApprovalMessage()) {
+          <p class="success" role="status">{{ proposalApprovalMessage() }}</p>
+        }
+        @if (proposalApprovalError()) {
+          <p class="error" role="alert">{{ proposalApprovalError() }}</p>
+        }
+      </section>
+    } @else if (insertingStop()) {
       <div class="editor-layout editing-layout">
         <section class="panel" aria-labelledby="catalog-stop-title">
           <h2 id="catalog-stop-title">Tappa di catalogo</h2>

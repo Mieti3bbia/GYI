@@ -43,11 +43,8 @@
   text-decoration: none;
 }
 
-.brand-mark {
-  display: block;
-}
-
 .editor-access,
+.register-access,
 .retry {
   border-color: var(--line);
   border-radius: 99px;
@@ -55,6 +52,18 @@
   background: var(--card);
   font-size: 0.88rem;
   font-weight: 680;
+}
+
+.account-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.register-access {
+  border-color: var(--pine);
+  color: white;
+  background: var(--pine);
 }
 
 .intro {
@@ -198,7 +207,6 @@
 
 .stop {
   display: flex;
-  width: 100%;
   align-items: center;
   gap: 0.7rem;
   padding: 0.5rem;

@@ -1,4 +1,4 @@
-# FYI
+# GYI
 
 ASP.NET Core controller-based API backed by PostgreSQL on Supabase.
 
@@ -14,7 +14,7 @@ ASP.NET Core controller-based API backed by PostgreSQL on Supabase.
 - [src/managers/](src/managers/): business and persistence operations.
   [Database/](src/managers/Database/) contains connection configuration, initialization and SQL.
 - [tests/](tests/): future test projects, excluded from the API project's compilation and content.
-- [FYI.http](FYI.http): a sample health-check request.
+- [GYI.http](GYI.http): a sample health-check request.
 
 Add business services, persistence queries and request/response models as features
 need them; controllers should handle HTTP concerns rather than SQL or business rules.
@@ -22,7 +22,7 @@ need them; controllers should handle HTTP concerns rather than SQL or business r
 ## Entities
 
 Folder names follow the requested casing; C# namespaces use PascalCase (for
-example, `FYI.DataModels.Entities`). Empty folders contain `.gitkeep` placeholders.
+example, `GYI.DataModels.Entities`). Empty folders contain `.gitkeep` placeholders.
 
 Entities mirror [init.sql](src/managers/Database/init.sql): UUIDs use `Guid`,
 numeric columns use `decimal`, and nullable timestamps use `DateTime?`.
@@ -37,7 +37,7 @@ response DTOs for APIs; never return this property to clients.
 
 ## Run
 
-Install the .NET SDK matching the target framework in [FYI.csproj](FYI.csproj).
+Install the .NET SDK matching the target framework in [GYI.csproj](GYI.csproj).
 Create a `.env` file in the project directory containing `url`, the PostgreSQL
 connection URI from Supabase. Never commit real credentials.
 
@@ -47,6 +47,20 @@ dotnet run --urls http://localhost:5000
 
 `GET http://localhost:5000/api/health` returns `{"status":"ok"}`.
 The endpoint reports application liveness, not ongoing database health.
+
+Operator accounts can register from the home page; their role is assigned by the
+server. Passwords are stored as ASP.NET Identity hashes. Authentication uses
+one-hour JWTs in HTTP-only, same-site cookies. Development generates an
+ephemeral signing key; configure `Authentication__Jwt__SigningKey` with at
+least 32 random bytes in every other environment. The `editor` demo login is
+available only in Development.
+
+The public home page lets economic operators search published itineraries that
+accept participation by latitude, longitude, and radius in kilometres. The API
+endpoint is `GET /api/itineraries/opportunities?latitude=43.6&longitude=13.5&radiusKm=25`;
+it returns only matching route segments. Since itinerary legs store stop points
+but not route geometry, proximity is measured against the great-circle arc
+between each pair of consecutive stops.
 
 Startup loads `.env` without overwriting existing environment variables and
 executes [init.sql](src/managers/Database/init.sql) in a

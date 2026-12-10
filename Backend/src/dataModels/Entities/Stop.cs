@@ -1,4 +1,4 @@
-namespace FYI.DataModels.Entities;
+namespace GYI.DataModels.Entities;
 
 /// <summary>
 /// A stop (point of interest) stored in <c>fyi.stop</c>.

@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { editorGuard } from './auth/demo-session';
+import { editorGuard, operatorGuard } from './auth/demo-session';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'home' },
@@ -12,5 +12,11 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./editor/editor-dashboard').then(({ EditorDashboard }) => EditorDashboard),
     canActivate: [editorGuard],
+  },
+  {
+    path: 'operator',
+    loadComponent: () =>
+      import('./operator/operator-dashboard').then(({ OperatorDashboard }) => OperatorDashboard),
+    canActivate: [operatorGuard],
   },
 ];

@@ -1,11 +1,13 @@
 using Itinerary = GYI.src.dataModels.Itinerary;
-using Stop = FYI.DataModels.Entities.Stop;
+using Stop = GYI.DataModels.Entities.Stop;
+using User = GYI.DataModels.Entities.User;
 using GYI.src.enumerations;
 using DraftChanges = GYI.src.dataModels.DraftChanges;
 using DraftStopChange = GYI.src.dataModels.DraftStopChange;
 using DraftStopDetails = GYI.src.dataModels.DraftStopDetails;
+using ProposalHistoryEntry = GYI.src.dataModels.ProposalHistoryEntry;
 
-namespace FYI.Managers.Database;
+namespace GYI.Managers.Database;
 
 /// <summary>
 /// Coordinates persistence calls for the application layer, delegating to an <see cref="IDBService"/>.
@@ -24,6 +26,40 @@ public sealed class DBManager(IDBService service)
     public Task<Stop?> CreateCatalogStopAsync(Guid editor, DraftStopDetails details, CancellationToken ct) =>
         service.CreateCatalogStopAsync(editor, details, ct);
 
+    /// <summary>Looks up an account and its database role by email.</summary>
+    public Task<UserAccount?> FindUserByEmailAsync(string email, CancellationToken ct) =>
+        service.FindUserByEmailAsync(email, ct);
+
+    /// <summary>Creates an account with the Operator role.</summary>
+    public Task<UserAccount?> CreateOperatorAccountAsync(User user, CancellationToken ct) =>
+        service.CreateOperatorAccountAsync(user, ct);
+
+    /// <summary>Returns proposals owned by an operator.</summary>
+    public Task<IReadOnlyList<Stop>> GetOperatorProposalsAsync(Guid operatorId, CancellationToken ct) =>
+        service.GetOperatorProposalsAsync(operatorId, ct);
+
+    /// <summary>Creates a proposal for an operator.</summary>
+    public Task<Stop?> CreateOperatorProposalAsync(Guid operatorId, DraftStopDetails details, CancellationToken ct) =>
+        service.CreateOperatorProposalAsync(operatorId, details, ct);
+
+    /// <summary>Updates an operator-owned proposal.</summary>
+    public Task<bool> UpdateOperatorProposalAsync(
+        Guid operatorId, Guid proposalId, DraftStopDetails details, CancellationToken ct) =>
+        service.UpdateOperatorProposalAsync(operatorId, proposalId, details, ct);
+
+    /// <summary>Withdraws an operator-owned proposal.</summary>
+    public Task<bool> WithdrawOperatorProposalAsync(Guid operatorId, Guid proposalId, CancellationToken ct) =>
+        service.WithdrawOperatorProposalAsync(operatorId, proposalId, ct);
+
+    /// <summary>Approves a pending operator proposal.</summary>
+    public Task<bool> ApproveOperatorProposalAsync(Guid editorId, Guid proposalId, CancellationToken ct) =>
+        service.ApproveOperatorProposalAsync(editorId, proposalId, ct);
+
+    /// <summary>Returns an operator's proposal audit history.</summary>
+    public Task<IReadOnlyList<ProposalHistoryEntry>?> GetOperatorProposalHistoryAsync(
+        Guid operatorId, Guid proposalId, CancellationToken ct) =>
+        service.GetOperatorProposalHistoryAsync(operatorId, proposalId, ct);
+
     /// <summary>
     /// Returns fixed, accepted catalog stops, optionally restricted to a set of identifiers.
     /// </summary>
@@ -35,6 +71,12 @@ public sealed class DBManager(IDBService service)
     /// </summary>
     public Task<IReadOnlyList<(Guid Id, string Title, ItineraryStatus Status)>> GetItinerariesAsync(
         Guid? editor, CancellationToken ct) => service.GetItinerariesAsync(editor, ct);
+
+    /// <summary>
+    /// Returns confirmed itineraries that accept economic stops, with their stops in visit order.
+    /// </summary>
+    public Task<IReadOnlyList<StoredItinerary>> GetParticipationItinerariesAsync(CancellationToken ct) =>
+        service.GetParticipationItinerariesAsync(ct);
 
     /// <summary>
     /// Loads one itinerary with its stops in visit order, when the given editor may see it.

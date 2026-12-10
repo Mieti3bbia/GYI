@@ -1,6 +1,6 @@
 using Npgsql;
 
-namespace FYI.Demo;
+namespace GYI.Demo;
 
 internal static class DemoEditor
 {

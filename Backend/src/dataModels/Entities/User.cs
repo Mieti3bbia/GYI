@@ -1,4 +1,4 @@
-namespace FYI.DataModels.Entities;
+namespace GYI.DataModels.Entities;
 
 /// <summary>
 /// An application user stored in <c>fyi.users</c>.

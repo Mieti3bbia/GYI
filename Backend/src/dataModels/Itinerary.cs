@@ -1,4 +1,4 @@
-﻿using System.Text.Json.Nodes;
+using System.Text.Json.Nodes;
 using GYI.src.dataModels.interfaces;
 using GYI.src.enumerations;
 
@@ -9,13 +9,13 @@ namespace GYI.src.dataModels;
 /// </summary>
 public sealed class Itinerary : IDataModel
 {
-    internal Itinerary(FYI.DataModels.Entities.Itinerary metadata, IEnumerable<Stop> stops)
+    internal Itinerary(GYI.DataModels.Entities.Itinerary metadata, IEnumerable<Stop> stops)
     {
         Metadata = metadata;
         Stops = Array.AsReadOnly(stops.ToArray());
     }
 
-    internal FYI.DataModels.Entities.Itinerary Metadata { get; }
+    internal GYI.DataModels.Entities.Itinerary Metadata { get; }
 
     /// <summary>The itinerary's unique identifier.</summary>
     public Guid Id => Metadata.Id;
@@ -56,3 +56,19 @@ public sealed class Itinerary : IDataModel
     /// <inheritdoc/>
     public JsonObject GetJSONData() => IDataModel.Serialize(this);
 }
+
+/// <summary>
+/// An itinerary with route segments near an economic operator's location.
+/// </summary>
+public sealed record ItineraryOpportunity(
+    Guid Id, string Title, IReadOnlyList<OpportunitySegment> Segments);
+
+/// <summary>
+/// A matching itinerary segment, with the names of its endpoint stops.
+/// </summary>
+public sealed record OpportunitySegment(
+    int Order,
+    string DepartureStopName,
+    string? DepartureMunicipality,
+    string ArrivalStopName,
+    string? ArrivalMunicipality);
