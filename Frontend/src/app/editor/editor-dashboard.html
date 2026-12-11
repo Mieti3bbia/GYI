@@ -1,0 +1,88 @@
+<main class="shell dashboard">
+  <header class="row">
+    <h1>GYI · Area editor</h1>
+    <button type="button" class="secondary" (click)="logout()">Esci</button>
+  </header>
+  @if (error(); as message) {
+    <p class="error" role="alert">{{ message }}</p>
+  }
+  @if (saved()) {
+    <p class="success" role="status">Bozza salvata.</p>
+  }
+  <section class="panel">
+    <h2>Nuovo itinerario</h2>
+    <form [formGroup]="form" (ngSubmit)="save()">
+      <fieldset [disabled]="saving()">
+        @for (field of fields; track field.key) {
+          <div class="field">
+            <label [for]="field.key">{{ field.label }}</label>
+            @if (field.key === 'description') {
+              <textarea [id]="field.key" [formControlName]="field.key" required></textarea>
+            } @else {
+              <input [id]="field.key" [formControlName]="field.key" required />
+            }
+            @if (form.controls[field.key].touched && form.controls[field.key].invalid) {
+              <p class="error" role="alert">
+                {{
+                  form.controls[field.key].hasError('required')
+                    ? 'Campo obbligatorio.'
+                    : 'Il campo contiene un carattere non valido.'
+                }}
+              </p>
+            }
+          </div>
+        }
+        <div>
+          <button type="submit">{{ saving() ? 'Salvataggio…' : 'Salva bozza' }}</button>
+        </div>
+      </fieldset>
+    </form>
+  </section>
+  <section class="panel">
+    <div class="row">
+      <h2>Le mie bozze</h2>
+      <button type="button" class="secondary" (click)="loadDrafts()" [disabled]="loading()">
+        Aggiorna
+      </button>
+    </div>
+    @if (loading()) {
+      <p role="status">Caricamento delle bozze…</p>
+    } @else if (listError()) {
+      <p class="error" role="alert">Impossibile caricare le bozze. Riprova.</p>
+    } @else if (!drafts().length) {
+      <p>Non hai ancora bozze.</p>
+    } @else {
+      <ul class="drafts">
+        @for (draft of drafts(); track draft.id) {
+          <li class="row">
+            <strong>{{ draft.title }}</strong
+            ><button
+              type="button"
+              class="secondary"
+              (click)="open(draft.id)"
+              [disabled]="opening()"
+            >
+              Apri bozza
+            </button>
+          </li>
+        }
+      </ul>
+    }
+  </section>
+  @if (opening()) {
+    <p role="status">Apertura della bozza…</p>
+  } @else if (selected(); as draft) {
+    <section class="panel">
+      <h2>{{ draft.title }}</h2>
+      <p>Stato: bozza</p>
+      <dl>
+        <dt>Tema</dt>
+        <dd>{{ draft.theme ?? '—' }}</dd>
+        <dt>Descrizione</dt>
+        <dd>{{ draft.description }}</dd>
+        <dt>Area geografica</dt>
+        <dd>{{ draft.geographicArea ?? '—' }}</dd>
+      </dl>
+    </section>
+  }
+</main>

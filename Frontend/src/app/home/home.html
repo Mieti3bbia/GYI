@@ -1,0 +1,26 @@
+<main class="shell dashboard">
+  <h1>GYI</h1>
+  <section class="panel">
+    <h2>Accedi come editor</h2>
+    <form [formGroup]="form" (ngSubmit)="login()">
+      <label class="field" for="username"
+        >Nome utente
+        <input id="username" formControlName="username" autocomplete="username" required />
+      </label>
+      <label class="field" for="password"
+        >Password
+        <input
+          id="password"
+          type="password"
+          formControlName="password"
+          autocomplete="current-password"
+          required
+        />
+      </label>
+      @if (failed()) {
+        <p class="error" role="alert">Accesso non riuscito. Controlla le credenziali e riprova.</p>
+      }
+      <div><button type="submit" [disabled]="signingIn()">Accedi</button></div>
+    </form>
+  </section>
+</main>
