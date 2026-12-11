@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using GYI.Application;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -6,42 +7,39 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace GYI.Controllers;
 
-/// <summary>
-/// Manages the demo editor's cookie session.
-/// </summary>
 [ApiController]
 [Route("api/session")]
 public sealed class SessionController(SecurityManager security) : ControllerBase
 {
-    /// <summary>
-    /// Signs the demo editor in and starts a session cookie.
-    /// </summary>
-    /// <param name="input">The submitted credentials.</param>
-    /// <returns>The editor's identifier, or 401 when the credentials are invalid.</returns>
+    [AllowAnonymous]
     [HttpPost]
-    public async Task<IActionResult> Login(EditorCredentials input)
+    public async Task<IActionResult> Login(LoginInput input, CancellationToken ct)
     {
-        var actor = security.AuthenticateEditor(input.Username, input.Password);
-        if (actor is null)
-        {
-            return Unauthorized();
-        }
-        await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, actor);
-        HttpContext.User = actor;
-        return Ok(new { id = security.AuthorizeEditor() });
+        var user = await security.AuthenticateAsync(input.Email, input.Password, ct);
+        if (user is null) return Unauthorized(new { message = "Email o password non validi." });
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(
+        [
+            new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
+            new Claim(ClaimTypes.Email, user.Email),
+            new Claim(ClaimTypes.Role, user.Role)
+        ], CookieAuthenticationDefaults.AuthenticationScheme));
+        await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal);
+        return Ok(user);
     }
 
-    /// <summary>
-    /// Returns the signed-in editor's identifier.
-    /// </summary>
-    /// <returns>The editor's identifier, or 401 when no editor is signed in.</returns>
+    [Authorize]
     [HttpGet]
-    [Authorize(Roles = SecurityManager.EditorRole)]
-    public IActionResult Current() => Ok(new { id = security.AuthorizeEditor() });
+    public IActionResult Current()
+    {
+        var id = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var email = User.FindFirstValue(ClaimTypes.Email);
+        var role = User.FindFirstValue(ClaimTypes.Role);
+        return Guid.TryParse(id, out var userId) && !string.IsNullOrEmpty(email) &&
+               role is not null && SecurityManager.CanonicalRole(role) == role
+            ? Ok(new SessionUser(userId, email, role))
+            : Unauthorized();
+    }
 
-    /// <summary>
-    /// Ends the current session.
-    /// </summary>
     [HttpDelete]
     public async Task<IActionResult> Logout()
     {
@@ -50,9 +48,4 @@ public sealed class SessionController(SecurityManager security) : ControllerBase
     }
 }
 
-/// <summary>
-/// The credentials submitted when signing in.
-/// </summary>
-/// <param name="Username">The editor username.</param>
-/// <param name="Password">The editor password.</param>
-public sealed record EditorCredentials(string? Username, string? Password);
+public sealed record LoginInput(string? Email, string? Password);

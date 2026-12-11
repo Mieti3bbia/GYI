@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { editorGuard } from './auth/demo-session';
+import { editorGuard } from './auth/auth-session';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'home' },
