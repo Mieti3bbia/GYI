@@ -1,26 +1,42 @@
 <main class="shell dashboard">
   <h1>GYI</h1>
-  <section class="panel">
-    <h2>Accedi come editor</h2>
-    <form [formGroup]="form" (ngSubmit)="login()">
-      <label class="field" for="username"
-        >Nome utente
-        <input id="username" formControlName="username" autocomplete="username" required />
-      </label>
-      <label class="field" for="password"
-        >Password
-        <input
-          id="password"
-          type="password"
-          formControlName="password"
-          autocomplete="current-password"
-          required
-        />
-      </label>
-      @if (failed()) {
-        <p class="error" role="alert">Accesso non riuscito. Controlla le credenziali e riprova.</p>
+  @if (session.notice(); as notice) {
+    <p class="error" role="alert">{{ notice }}</p>
+  }
+  @if (restoring()) {
+    <p role="status">Verifica della sessione…</p>
+  } @else if (session.user(); as user) {
+    <section class="panel">
+      <h2>Sessione attiva</h2>
+      <p>{{ user.email }} — {{ roleLabels[user.role] }}</p>
+      @if (user.role === 'Editor') {
+        <div><a routerLink="/editor">Apri area editor</a></div>
       }
-      <div><button type="submit" [disabled]="signingIn()">Accedi</button></div>
-    </form>
-  </section>
+      <div><button type="button" class="secondary" (click)="logout()" [disabled]="signingOut()">Esci</button></div>
+    </section>
+  } @else {
+    <section class="panel">
+      <h2>Accedi</h2>
+      <form [formGroup]="form" (ngSubmit)="login()">
+        <label class="field" for="email"
+          >Email
+          <input id="email" type="email" formControlName="email" autocomplete="username" required />
+        </label>
+        <label class="field" for="password"
+          >Password
+          <input
+            id="password"
+            type="password"
+            formControlName="password"
+            autocomplete="current-password"
+            required
+          />
+        </label>
+        @if (error(); as message) {
+          <p class="error" role="alert">{{ message }}</p>
+        }
+        <div><button type="submit" [disabled]="signingIn()">Accedi</button></div>
+      </form>
+    </section>
+  }
 </main>

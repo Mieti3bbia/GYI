@@ -5,7 +5,7 @@ import { AbstractControl, NonNullableFormBuilder, ReactiveFormsModule } from '@a
 import { Router } from '@angular/router';
 import { finalize } from 'rxjs';
 import { DraftDetail, DraftSummary, ItinerariesApi } from '../api/itineraries-api';
-import { DemoSession } from '../auth/demo-session';
+import { AuthSession } from '../auth/auth-session';
 
 function requiredText(control: AbstractControl<string>) {
   if (!control.value.trim()) return { required: true };
@@ -18,7 +18,7 @@ function requiredText(control: AbstractControl<string>) {
 })
 export class EditorDashboard {
   private readonly api = inject(ItinerariesApi);
-  private readonly session = inject(DemoSession);
+  private readonly session = inject(AuthSession);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 

@@ -1,18 +1,16 @@
 using Npgsql;
-using GYI.Demo;
 
 namespace GYI.Managers.Database;
 
 /// <summary>
-/// Applies the <c>init.sql</c> schema and, in development, provisions the demo editor.
+/// Applies the database schema and application roles.
 /// </summary>
 public sealed class DatabaseInitializer(
     NpgsqlDataSource dataSource,
-    IWebHostEnvironment environment,
     ILogger<DatabaseInitializer> logger)
 {
     /// <summary>
-    /// Runs the schema script and development provisioning inside a single transaction.
+    /// Runs the schema and role scripts inside a single transaction.
     /// </summary>
     /// <returns><see langword="true"/> when initialization succeeded; otherwise <see langword="false"/>.</returns>
     public async Task<bool> InitializeAsync(CancellationToken cancellationToken = default)
@@ -32,16 +30,10 @@ public sealed class DatabaseInitializer(
 
             await using var initialization = new NpgsqlCommand(sql, connection, transaction);
             await initialization.ExecuteNonQueryAsync(cancellationToken);
-
-            if (environment.IsDevelopment())
-            {
-                if (!await DemoEditor.EnsureExistsAsync(connection, transaction, cancellationToken))
-                {
-                    logger.LogError("The demo editor UUID is already assigned to a different user.");
-                    return false;
-                }
-
-            }
+            var roles = await File.ReadAllTextAsync(
+                Path.Combine(AppContext.BaseDirectory, "Database", "roles.sql"), cancellationToken);
+            await using var roleInitialization = new NpgsqlCommand(roles, connection, transaction);
+            await roleInitialization.ExecuteNonQueryAsync(cancellationToken);
 
             await transaction.CommitAsync(cancellationToken);
 
@@ -56,6 +48,8 @@ public sealed class DatabaseInitializer(
                 exception.GetType().Name,
                 exception.SqlState,
                 exception.InnerException?.GetType().Name);
+            if (exception is PostgresException { SqlState: "P0001" } migrationError)
+                logger.LogError("Database initialization: {Detail}", migrationError.MessageText);
             return false;
         }
     }
