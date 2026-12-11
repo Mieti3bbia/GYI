@@ -11,13 +11,13 @@ internal static class DemoEditor
     {
         const string sql = """
             WITH existing_role AS (
-                SELECT id FROM fyi.roles WHERE lower(name) = 'editor' ORDER BY id LIMIT 1
+                SELECT id FROM gyi.roles WHERE lower(name) = 'editor' ORDER BY id LIMIT 1
             ), new_role AS (
-                INSERT INTO fyi.roles (name)
+                INSERT INTO gyi.roles (name)
                 SELECT 'Editor' WHERE NOT EXISTS (SELECT 1 FROM existing_role)
                 RETURNING id
             )
-            INSERT INTO fyi.users (id, firstname, lastname, email, password, role_id, created_at)
+            INSERT INTO gyi.users (id, firstname, lastname, email, password, role_id, created_at)
             SELECT @id, 'Editor', 'Demo', 'editor-demo@gyi.invalid', '!', role.id,
                    CURRENT_TIMESTAMP AT TIME ZONE 'UTC'
             FROM (SELECT id FROM existing_role UNION ALL SELECT id FROM new_role) AS role

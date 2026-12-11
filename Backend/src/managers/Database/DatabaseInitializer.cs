@@ -45,7 +45,7 @@ public sealed class DatabaseInitializer(
 
             await transaction.CommitAsync(cancellationToken);
 
-            logger.LogInformation("Schema fyi initialized.");
+            logger.LogInformation("Schema gyi initialized.");
             return true;
         }
         catch (NpgsqlException exception)

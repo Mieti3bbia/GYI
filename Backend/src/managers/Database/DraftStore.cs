@@ -13,7 +13,7 @@ public sealed class DraftStore(NpgsqlDataSource dataSource)
     {
         var id = Guid.NewGuid();
         await using var command = dataSource.CreateCommand("""
-            INSERT INTO fyi.itinerary
+            INSERT INTO gyi.itinerary
                 (id, title, theme, description, geographic_area, status, is_customizable, created_by, created_at)
             VALUES (@id, @title, @theme, @description, @area, 'pending', false, @editor,
                     CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
@@ -33,7 +33,7 @@ public sealed class DraftStore(NpgsqlDataSource dataSource)
     public async Task<IReadOnlyList<DraftSummary>> ListAsync(Guid editor, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand("""
-            SELECT id, title, status FROM fyi.itinerary
+            SELECT id, title, status FROM gyi.itinerary
             WHERE created_by = @editor AND status = 'pending'
             ORDER BY created_at DESC NULLS LAST, id
             """);
@@ -48,7 +48,7 @@ public sealed class DraftStore(NpgsqlDataSource dataSource)
     public async Task<DraftDetail?> GetAsync(Guid editor, Guid id, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand("""
-            SELECT id, title, theme, description, geographic_area, status FROM fyi.itinerary
+            SELECT id, title, theme, description, geographic_area, status FROM gyi.itinerary
             WHERE id = @id AND created_by = @editor AND status = 'pending'
             """);
         command.Parameters.AddWithValue("id", id);

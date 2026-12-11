@@ -4,3 +4,7 @@
 appsettings.Development.json
 bin/
 obj/
+.agents/
+idea/
+angular/
+node_modules/
