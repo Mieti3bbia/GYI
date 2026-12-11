@@ -14,6 +14,7 @@ namespace GYI.Tests;
 public sealed class AuthenticationHttpTests
 {
     private const string Password = "example-password-for-test";
+    private static readonly Guid DraftId = Guid.Parse("a4bbc2c8-f4e2-439f-aebe-200bb81bad51");
 
     [Fact]
     public async Task LoginRestoresSessionAndLogoutRemovesBrowserCookie()
@@ -107,6 +108,63 @@ public sealed class AuthenticationHttpTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/session")).StatusCode);
     }
 
+    [Fact]
+    public async Task StopEndpointsValidateDataAndRestrictAccess()
+    {
+        await using var app = await CreateServerAsync();
+        using var client = app.GetTestClient();
+        var path = $"/api/itineraries/{DraftId}/stops";
+        var valid = new { name = "Museo", description = "Descrizione", latitude = 90m, longitude = -180m };
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync(path, valid)).StatusCode);
+        await LoginAsync(client, "tourist@example.invalid");
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(path, valid)).StatusCode);
+
+        await LoginAsync(client, "editor@example.invalid");
+        var store = app.Services.GetRequiredService<FakeStops>();
+        foreach (var invalid in new[]
+        {
+            new { name = "", description = "Descrizione", latitude = 0m, longitude = 0m },
+            new { name = "Museo", description = " ", latitude = 0m, longitude = 0m },
+            new { name = "Museo", description = "Descrizione", latitude = 90.01m, longitude = 0m },
+            new { name = "Museo", description = "Descrizione", latitude = -90.01m, longitude = 0m },
+            new { name = "Museo", description = "Descrizione", latitude = 0m, longitude = 180.01m },
+            new { name = "Museo", description = "Descrizione", latitude = 0m, longitude = -180.01m }
+        })
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(path, invalid)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(path,
+            new { name = "Museo", description = "Descrizione", latitude = (decimal?)null, longitude = 0m })).StatusCode);
+        Assert.Equal(0, store.CreateCalls);
+
+        var created = await client.PostAsJsonAsync(path, valid);
+        Assert.Equal(HttpStatusCode.OK, created.StatusCode);
+        var stop = await created.Content.ReadFromJsonAsync<FixedStop>();
+        Assert.NotNull(stop);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"{path}/{stop.Id}",
+            new { name = "Museo", description = "Descrizione", latitude = 0m, longitude = 181m })).StatusCode);
+        var unchanged = await client.GetFromJsonAsync<FixedStop[]>(path);
+        Assert.NotNull(unchanged);
+        Assert.Equal(stop, Assert.Single(unchanged));
+        var updated = await client.PutAsJsonAsync($"{path}/{stop.Id}",
+            new { name = "Nuovo nome", description = "Nuova descrizione", latitude = -90m, longitude = 180m });
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        var list = await client.GetFromJsonAsync<FixedStop[]>(path);
+        Assert.NotNull(list);
+        Assert.Equal("Nuovo nome", Assert.Single(list).Name);
+
+        await LoginAsync(client, "other-editor@example.invalid");
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(path, valid)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync($"{path}/{stop.Id}", valid)).StatusCode);
+    }
+
+    private static async Task LoginAsync(HttpClient client, string email)
+    {
+        client.DefaultRequestHeaders.Remove("Cookie");
+        var response = await client.PostAsJsonAsync("/api/session", new { email, password = Password });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        client.DefaultRequestHeaders.Add("Cookie", Assert.Single(response.Headers.GetValues("Set-Cookie")).Split(';')[0]);
+    }
+
     private static async Task<WebApplication> CreateServerAsync(bool isDevelopment = true, TimeProvider? clock = null)
     {
         var hasher = new PasswordHasher<UserAccount>();
@@ -115,8 +173,10 @@ public sealed class AuthenticationHttpTests
             var user = new UserAccount(Guid.NewGuid(), email, "", role);
             return user with { PasswordHash = hasher.HashPassword(user, Password) };
         }
+        var editor = MakeUser("editor@example.invalid", "Editor");
         var users = new FakeUsers(
-            MakeUser("editor@example.invalid", "Editor"),
+            editor,
+            MakeUser("other-editor@example.invalid", "Editor"),
             MakeUser("operator@example.invalid", "EconomicOperator"),
             MakeUser("tourist@example.invalid", "Tourist"));
 
@@ -126,6 +186,8 @@ public sealed class AuthenticationHttpTests
         builder.Services.AddSingleton<IUserStore>(users);
         builder.Services.AddSingleton<IPasswordHasher<UserAccount>>(hasher);
         builder.Services.AddSingleton<SecurityManager>();
+        builder.Services.AddSingleton(new FakeStops(editor.Id));
+        builder.Services.AddSingleton<IStopStore>(services => services.GetRequiredService<FakeStops>());
         builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
             .AddCookie(options =>
             {
@@ -147,6 +209,35 @@ public sealed class AuthenticationHttpTests
         private DateTimeOffset now = DateTimeOffset.UtcNow;
         public override DateTimeOffset GetUtcNow() => now;
         public void Advance(TimeSpan amount) => now = now.Add(amount);
+    }
+
+    private sealed class FakeStops(Guid owner) : IStopStore
+    {
+        private readonly List<FixedStop> stops = [];
+        public int CreateCalls { get; private set; }
+
+        public Task<IReadOnlyList<FixedStop>?> ListAsync(Guid editor, Guid itinerary, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<FixedStop>?>(editor == owner && itinerary == DraftId ? stops.ToArray() : null);
+
+        public Task<FixedStop?> CreateAsync(Guid editor, Guid itinerary, StopInput input, CancellationToken ct)
+        {
+            CreateCalls++;
+            if (editor != owner || itinerary != DraftId) return Task.FromResult<FixedStop?>(null);
+            var stop = new FixedStop(Guid.NewGuid(), input.Name!, input.Description!,
+                input.Latitude!.Value, input.Longitude!.Value);
+            stops.Add(stop);
+            return Task.FromResult<FixedStop?>(stop);
+        }
+
+        public Task<FixedStop?> UpdateAsync(Guid editor, Guid itinerary, Guid id, StopInput input, CancellationToken ct)
+        {
+            if (editor != owner || itinerary != DraftId) return Task.FromResult<FixedStop?>(null);
+            var index = stops.FindIndex(stop => stop.Id == id);
+            if (index < 0) return Task.FromResult<FixedStop?>(null);
+            var updated = new FixedStop(id, input.Name!, input.Description!, input.Latitude!.Value, input.Longitude!.Value);
+            stops[index] = updated;
+            return Task.FromResult<FixedStop?>(updated);
+        }
     }
 
     private sealed class FakeUsers(params UserAccount[] users) : IUserStore

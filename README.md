@@ -2,7 +2,7 @@
 # GYI
 
 Applicazione per la gestione degli itinerari. Il branch corrente comprende la creazione e la
-consultazione delle bozze da parte degli editor e l'autenticazione dei tre ruoli previsti:
+consultazione delle bozze, le loro tappe geolocalizzate e l'autenticazione dei tre ruoli previsti:
 `Editor`, `EconomicOperator` e `Tourist`. Le aree dedicate agli ultimi due ruoli non sono ancora
 implementate.
 
@@ -64,3 +64,7 @@ Per avviare il frontend, eseguire `npm ci` e poi `npm start` dalla directory `Fr
 La sessione usa un cookie HttpOnly valido al massimo un'ora; non serve configurare JWT. Il logout
 rimuove il cookie dal browser, ma una copia già acquisita resta valida fino alla scadenza. Anche
 un cambio di ruolo diventa effettivo al successivo accesso.
+
+Un editor può aggiungere e modificare nome, descrizione e coordinate delle tappe delle proprie
+bozze. La mappa usa le immagini di OpenStreetMap: per visualizzarle occorre una connessione e il
+browser richiede al servizio le porzioni di mappa corrispondenti alle coordinate visualizzate.

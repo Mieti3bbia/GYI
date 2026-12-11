@@ -12,7 +12,7 @@
   <section class="panel">
     <h2>Nuovo itinerario</h2>
     <form [formGroup]="form" (ngSubmit)="save()">
-      <fieldset [disabled]="saving()">
+      <fieldset [disabled]="saving() || stopSaving()">
         @for (field of fields; track field.key) {
           <div class="field">
             <label [for]="field.key">{{ field.label }}</label>
@@ -60,7 +60,7 @@
               type="button"
               class="secondary"
               (click)="open(draft.id)"
-              [disabled]="opening()"
+              [disabled]="opening() || stopSaving()"
             >
               Apri bozza
             </button>
@@ -83,6 +83,66 @@
         <dt>Area geografica</dt>
         <dd>{{ draft.geographicArea ?? '—' }}</dd>
       </dl>
+    </section>
+    <section class="panel">
+      <h2>Tappe della bozza</h2>
+      @if (!stops().length) {
+        <p>Non hai ancora aggiunto tappe.</p>
+      } @else {
+        <ul class="drafts">
+          @for (stop of stops(); track stop.id) {
+            <li>
+              <div class="row">
+                <strong>{{ stop.name }}</strong>
+                <button type="button" class="secondary" (click)="editStop(stop)" [disabled]="stopSaving()">
+                  Modifica
+                </button>
+              </div>
+              <p>{{ stop.description }}</p>
+              <p>Latitudine: {{ stop.latitude }} · Longitudine: {{ stop.longitude }}</p>
+            </li>
+          }
+        </ul>
+      }
+      <app-stop-map [stops]="stops()" />
+      <h3>{{ editingStop() ? 'Modifica tappa' : 'Aggiungi tappa' }}</h3>
+      <form [formGroup]="stopForm" (ngSubmit)="saveStop()">
+        <fieldset [disabled]="stopSaving() || saving()">
+          <label class="field" for="stop-name">Nome
+            <input id="stop-name" formControlName="name" required />
+            @if (stopForm.controls.name.touched && stopForm.controls.name.invalid) {
+              <span class="error">Inserisci un nome valido.</span>
+            }
+          </label>
+          <label class="field" for="stop-description">Descrizione
+            <textarea id="stop-description" formControlName="description" required></textarea>
+            @if (stopForm.controls.description.touched && stopForm.controls.description.invalid) {
+              <span class="error">Inserisci una descrizione valida.</span>
+            }
+          </label>
+          <label class="field" for="stop-latitude">Latitudine
+            <input id="stop-latitude" type="number" step="any" min="-90" max="90" formControlName="latitude" required />
+            @if (stopForm.controls.latitude.touched && stopForm.controls.latitude.invalid) {
+              <span class="error">Inserisci un valore da -90 a 90.</span>
+            }
+          </label>
+          <label class="field" for="stop-longitude">Longitudine
+            <input id="stop-longitude" type="number" step="any" min="-180" max="180" formControlName="longitude" required />
+            @if (stopForm.controls.longitude.touched && stopForm.controls.longitude.invalid) {
+              <span class="error">Inserisci un valore da -180 a 180.</span>
+            }
+          </label>
+          @if (stopError(); as message) {
+            <p class="error" role="alert">{{ message }}</p>
+          }
+          <div class="actions">
+            <button type="submit">{{ stopSaving() ? 'Salvataggio…' : 'Salva tappa' }}</button>
+            @if (editingStop()) {
+              <button type="button" class="secondary" (click)="resetStopForm()">Annulla</button>
+            }
+          </div>
+        </fieldset>
+      </form>
     </section>
   }
 </main>
