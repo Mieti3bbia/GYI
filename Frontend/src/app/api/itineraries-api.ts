@@ -11,6 +11,8 @@ import type {
   EconomicStopProposalHistoryEntry,
   EconomicStopProposal,
   OperatorInbox,
+  ActivityArea,
+  Opportunity,
   ItineraryDetail,
   ParticipationInput,
   DraftSubmission,
@@ -111,6 +113,16 @@ export class ItinerariesApi {
 
   operatorInbox() {
     return this.http.get<OperatorInbox>(`${this.proposalsPath}/notifications`);
+  }
+
+  findOpportunities(area: ActivityArea) {
+    return this.http.get<Opportunity[]>(`${this.proposalsPath}/opportunities`, {
+      params: { ...area },
+    });
+  }
+  setActivityArea(area: ActivityArea | null) {
+    const url = `${this.proposalsPath}/activity-area`;
+    return area ? this.http.put<void>(url, area) : this.http.delete<void>(url);
   }
 
   setActivityCap(cap: string, active: boolean) {

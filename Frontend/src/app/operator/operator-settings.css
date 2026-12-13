@@ -1,0 +1,72 @@
+:host {
+  --dialog-width: 68rem;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+header {
+  position: sticky;
+  top: calc(-1 * clamp(1rem, 3vw, 1.5rem));
+  z-index: 2;
+  background: var(--ui-surface);
+  padding-block: 0.65rem;
+  margin-block: -0.65rem;
+}
+h2,
+.preferences,
+.modes {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+h2 {
+  font-size: clamp(1.05rem, 2.1vw, 1.35rem);
+}
+.preferences {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.preferences .row {
+  font-size: 0.9rem;
+}
+.preferences button {
+  min-height: 2.4rem;
+  padding: 0.45rem 0.75rem;
+  font-size: 0.88rem;
+}
+.modes {
+  gap: 0.15rem;
+  background: var(--ui-field);
+  padding: 0.25rem;
+  border-radius: 0.75rem;
+}
+.modes [aria-pressed='false'] {
+  background: transparent;
+  color: var(--ui-muted);
+  border-color: transparent;
+}
+.modes [aria-pressed='false']:hover {
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+}
+.panel[hidden] {
+  display: none;
+}
+.panel {
+  max-width: 38rem;
+  margin-inline: auto;
+}
+p:not(.error) {
+  font-size: 0.88rem;
+  color: var(--ui-muted);
+}
+@media (max-width: 600px) {
+  .modes,
+  .preferences .row {
+    width: 100%;
+  }
+  .modes button {
+    flex: auto;
+    padding-inline: 0.35rem;
+  }
+}

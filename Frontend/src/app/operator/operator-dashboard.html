@@ -1,10 +1,19 @@
 <!-- The operator can open the inbox from the header while keeping the proposal workflow in context. -->
 <div class="operator-workspace">
   <app-navbar context="Area operatore economico">
-    <a nav-links routerLink="/home"><app-ui-icon name="map" /> Esplora</a>
-    <a nav-links routerLink="/operatore" aria-current="page"
-      ><app-ui-icon name="layers" /> Area operatore</a
+    <button
+      type="button"
+      nav-notifications
+      class="secondary settings-trigger"
+      aria-label="Impostazioni"
+      title="Impostazioni"
+      aria-haspopup="dialog"
+      aria-controls="operator-settings"
+      [disabled]="saving()"
+      (click)="settings.showModal()"
     >
+      <app-ui-icon name="settings" />
+    </button>
     <button
       nav-notifications
       type="button"
@@ -33,10 +42,21 @@
         type="button"
         class="workspace-nav-item"
         aria-controls="operator-proposals"
+        [disabled]="saving()"
         [attr.aria-pressed]="workspaceView() === 'proposals'"
         (click)="showWorkspace('proposals')"
       >
         <app-ui-icon name="list" /> Le mie proposte
+      </button>
+      <button
+        type="button"
+        class="workspace-nav-item"
+        aria-haspopup="dialog"
+        aria-controls="operator-settings"
+        [disabled]="saving()"
+        (click)="settings.showModal()"
+      >
+        <app-ui-icon name="search" /> Cerca itinerari
       </button>
     </nav>
 
@@ -61,6 +81,7 @@
         [(editing)]="editing"
         [(saving)]="saving"
         (submitted)="refresh()"
+        (finished)="showWorkspace('proposals')"
       ></section>
 
       <section
@@ -189,7 +210,7 @@
                             Riproponi
                           </button>
                         }
-                        @if (proposal.status !== 'withdrawn') {
+                        @if (canWithdraw(proposal)) {
                           <button
                             type="button"
                             class="secondary action-danger"
@@ -317,6 +338,15 @@
     }
   </dialog>
 
+  <dialog
+    appOperatorSettings
+    #settings
+    class="modal-dialog operator-settings"
+    id="operator-settings"
+    aria-labelledby="operator-settings-title"
+    [composeDisabled]="saving() || loading() || !!editing()"
+    (chosen)="openOpportunity($event, settings)"
+  ></dialog>
   <dialog
     appOperatorInbox
     #inboxDialog

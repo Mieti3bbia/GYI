@@ -205,6 +205,7 @@ public sealed class EconomicReviewTests : ApiTest
 
         await ExpectAsync(editor, HttpMethod.Delete, ReviewPath(id, remove), HttpStatusCode.NoContent);
         await ExpectAsync(editor, HttpMethod.Delete, ReviewPath(id, remove), HttpStatusCode.NoContent);
+        await ExpectAsync(economicOperator, HttpMethod.Delete, $"{Proposals}/mine/{remove}", HttpStatusCode.Conflict);
 
         var detail = await GetAsync<ItineraryDetail>(NewClient(), $"{Public}/{id}");
         Assert.AreEqual(keep, detail.Variants.Single().Id);

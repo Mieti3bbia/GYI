@@ -20,6 +20,30 @@ public sealed class EconomicStopsController(SecurityManager security, IEconomicS
     [HttpGet("open")]
     public async Task<IActionResult> Open(CancellationToken ct) => Ok(await proposals.GetOpenItinerariesAsync(ct));
 
+    /// <summary>Previews matching routes without changing the saved activity area.</summary>
+    [Authorize(Roles = SecurityManager.OperatorRole)]
+    [HttpGet("opportunities")]
+    public async Task<IActionResult> Opportunities([FromQuery] ActivityAreaInput input, CancellationToken ct) =>
+        Ok(await proposals.FindOpportunitiesAsync(input.ToArea(), ct));
+
+    /// <summary>Assigns the current operator's radius for future opening notices.</summary>
+    [Authorize(Roles = SecurityManager.OperatorRole)]
+    [HttpPut("activity-area")]
+    public async Task<IActionResult> SaveArea(ActivityAreaInput input, CancellationToken ct)
+    {
+        await proposals.SetActivityAreaAsync(security.AuthorizeOperator(), input.ToArea(), ct);
+        return NoContent();
+    }
+
+    /// <summary>Disables radius matching without affecting CAPs or stored messages.</summary>
+    [Authorize(Roles = SecurityManager.OperatorRole)]
+    [HttpDelete("activity-area")]
+    public async Task<IActionResult> ClearArea(CancellationToken ct)
+    {
+        await proposals.SetActivityAreaAsync(security.AuthorizeOperator(), null, ct);
+        return NoContent();
+    }
+
     /// <summary>Lists the acting operator's proposals, ordered by most recent change.</summary>
     [Authorize(Roles = SecurityManager.OperatorRole)]
     [HttpGet("mine")]
@@ -60,7 +84,13 @@ public sealed class EconomicStopsController(SecurityManager security, IEconomicS
     [Authorize(Roles = SecurityManager.OperatorRole)]
     [HttpDelete("mine/{proposalId:guid}")]
     public async Task<IActionResult> Withdraw(Guid proposalId, CancellationToken ct) =>
-        await proposals.WithdrawAsync(security.AuthorizeOperator(), proposalId, ct) ? NoContent() : NotFound();
+        await proposals.WithdrawAsync(security.AuthorizeOperator(), proposalId, ct) switch
+        {
+            ProposalWriteResult.Saved => NoContent(),
+            ProposalWriteResult.Changed => Problem(statusCode: StatusCodes.Status409Conflict,
+                detail: "La proposta è già stata rimossa dall’itinerario."),
+            _ => NotFound()
+        };
 
     /// <summary>Returns the operator's activity CAPs, delivery preference, and messages.</summary>
     [Authorize(Roles = SecurityManager.OperatorRole)]
@@ -110,6 +140,8 @@ public sealed class EconomicStopsController(SecurityManager security, IEconomicS
 
     private async Task<IActionResult> CreateProposal(ProposeEconomicStop input, Guid? sourceId, CancellationToken ct)
     {
+        if (input.Revision.HasValue)
+            ModelState.AddModelError("revision", "Per aggiornare una proposta esistente usa Modifica dalla lista delle proposte.");
         var submission = ReadInput(input);
         if (submission is null) return ValidationProblem(ModelState);
 
@@ -225,3 +257,12 @@ public sealed record ReviewEconomicStop([Required] bool? Approve, string? Reason
 /// <summary>The operator's delivery preference for opportunity notifications.</summary>
 /// <param name="NotificationsEnabled">Whether future matching itinerary openings generate a notice.</param>
 public sealed record NotificationSettingsInput([Required] bool? NotificationsEnabled);
+
+/// <summary>Required coordinates and a positive, finite radius for searches and notifications.</summary>
+public sealed record ActivityAreaInput(
+    [Required, Range(-90d, 90d)] double? Latitude,
+    [Required, Range(-180d, 180d)] double? Longitude,
+    [Required, Range(0d, double.MaxValue, MinimumIsExclusive = true)] double? RadiusKm)
+{
+    public ActivityArea ToArea() => new(Latitude!.Value, Longitude!.Value, RadiusKm!.Value);
+}

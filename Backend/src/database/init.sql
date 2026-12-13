@@ -109,9 +109,10 @@ CREATE INDEX IF NOT EXISTS itinerary_stops_itinerary_order
     ON fyi.itinerary_stops (itinerary_id, "order");
 
 CREATE OR REPLACE VIEW fyi.itinerary_segments AS
-SELECT itinerary_id, departure_stop_id, arrival_stop_id
+SELECT itinerary_id, departure_stop_id, arrival_stop_id, segment_order
 FROM (
     SELECT itinerary_id, stop_id AS departure_stop_id,
+           row_number() OVER (PARTITION BY itinerary_id ORDER BY "order", id) AS segment_order,
            lead(stop_id) OVER (PARTITION BY itinerary_id ORDER BY "order", id) AS arrival_stop_id
     FROM fyi.itinerary_stops
 ) AS ordered
@@ -191,6 +192,59 @@ CREATE TABLE IF NOT EXISTS fyi.economic_operator_cap (
 
 CREATE INDEX IF NOT EXISTS economic_operator_cap_lookup ON fyi.economic_operator_cap (cap);
 
+CREATE TABLE IF NOT EXISTS fyi.economic_operator_area (
+    operator_id uuid PRIMARY KEY REFERENCES fyi.users (id) ON DELETE CASCADE,
+    latitude double precision NOT NULL CHECK (latitude BETWEEN -90 AND 90),
+    longitude double precision NOT NULL CHECK (longitude BETWEEN -180 AND 180),
+    radius_km double precision NOT NULL CHECK (radius_km > 0 AND radius_km < 'Infinity')
+);
+
+-- Shortest spherical distance to the finite arc AB. All inputs are in degrees.
+-- Project onto the great circle, falling back to the nearer endpoint outside the arc.
+CREATE OR REPLACE FUNCTION fyi.segment_distance_km(
+    latitude double precision, longitude double precision,
+    a_lat double precision, a_lon double precision, b_lat double precision, b_lon double precision)
+RETURNS double precision LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
+DECLARE
+    earth_km CONSTANT double precision := 6371.0088;
+    p double precision := radians(latitude);
+    a double precision := radians(a_lat);
+    b double precision := radians(b_lat);
+    ap_lon double precision := radians(longitude - a_lon);
+    ab_lon double precision := radians(b_lon - a_lon);
+    -- Components of P and B in the local east, north and radial frame at A.
+    pe double precision := cos(p) * sin(ap_lon);
+    pn double precision := cos(a) * sin(p) - sin(a) * cos(p) * cos(ap_lon);
+    pr double precision := sin(a) * sin(p) + cos(a) * cos(p) * cos(ap_lon);
+    be double precision := cos(b) * sin(ab_lon);
+    bn double precision := cos(a) * sin(b) - sin(a) * cos(b) * cos(ab_lon);
+    br double precision := sin(a) * sin(b) + cos(a) * cos(b) * cos(ab_lon);
+    norm double precision := sqrt(be * be + bn * bn);
+    along_arc double precision;
+BEGIN
+    IF norm > 1e-14 THEN
+        along_arc := atan2((pe * be + pn * bn) / norm, pr);
+        IF along_arc BETWEEN 0 AND atan2(norm, br) THEN
+            RETURN earth_km * asin(least(1.0, abs(pe * bn - pn * be) / norm));
+        END IF;
+    END IF;
+    -- Also handles coincident endpoints and the ambiguous antipodal case.
+    RETURN earth_km * least(
+        atan2(sqrt(pe * pe + pn * pn), pr),
+        atan2(sqrt(power(pe * br - pr * be, 2) + power(pn * br - pr * bn, 2)
+                   + power(pe * bn - pn * be, 2)), pe * be + pn * bn + pr * br));
+END $$;
+
+CREATE OR REPLACE VIEW fyi.open_segments AS
+SELECT i.id AS itinerary_id, i.title, s.segment_order,
+       a.id AS departure_stop_id, a.name AS departure_name, a.coordinatey AS departure_lat, a.coordinatex AS departure_lon,
+       b.id AS arrival_stop_id, b.name AS arrival_name, b.coordinatey AS arrival_lat, b.coordinatex AS arrival_lon
+FROM fyi.itinerary i
+JOIN fyi.itinerary_segments s ON s.itinerary_id = i.id
+JOIN fyi.stop a ON a.id = s.departure_stop_id
+JOIN fyi.stop b ON b.id = s.arrival_stop_id
+WHERE i.status = 'confirmed' AND i.accepts_economic_stops;
+
 CREATE TABLE IF NOT EXISTS fyi.itinerary_notification (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     operator_id uuid NOT NULL REFERENCES fyi.users (id) ON DELETE CASCADE,
@@ -201,6 +255,7 @@ CREATE TABLE IF NOT EXISTS fyi.itinerary_notification (
 );
 
 ALTER TABLE fyi.itinerary_notification
+    ADD COLUMN IF NOT EXISTS matched_area boolean NOT NULL DEFAULT false,
     ADD COLUMN IF NOT EXISTS proposal_id uuid REFERENCES fyi.economic_stop_proposal (id) ON DELETE CASCADE,
     ADD COLUMN IF NOT EXISTS proposal_revision integer,
     ADD COLUMN IF NOT EXISTS outcome text,
@@ -227,14 +282,28 @@ CREATE INDEX IF NOT EXISTS itinerary_notification_itinerary
 CREATE OR REPLACE FUNCTION fyi.notify_operators_on_itinerary_open()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    INSERT INTO fyi.itinerary_notification (operator_id, itinerary_id, matching_caps)
-    SELECT activity.operator_id, NEW.id, array_agg(DISTINCT activity.cap ORDER BY activity.cap)
-    FROM fyi.itinerary_stops links
-    JOIN fyi.stop s ON s.id = links.stop_id
-    JOIN fyi.economic_operator_cap activity ON activity.cap = s.cap
-    JOIN fyi.users recipient ON recipient.id = activity.operator_id AND recipient.notifications_enabled
-    WHERE links.itinerary_id = NEW.id
-    GROUP BY activity.operator_id;
+    INSERT INTO fyi.itinerary_notification (operator_id, itinerary_id, matching_caps, matched_area)
+    SELECT matches.operator_id, NEW.id,
+           coalesce(array_agg(DISTINCT cap ORDER BY cap) FILTER (WHERE cap IS NOT NULL), '{}'),
+           bool_or(cap IS NULL)
+    FROM (
+        SELECT activity.operator_id, activity.cap
+        FROM fyi.itinerary_stops links
+        JOIN fyi.stop s ON s.id = links.stop_id
+        JOIN fyi.economic_operator_cap activity ON activity.cap = s.cap
+        WHERE links.itinerary_id = NEW.id
+        UNION ALL
+        SELECT area.operator_id, NULL::integer
+        FROM fyi.economic_operator_area area
+        WHERE EXISTS (
+            SELECT 1 FROM fyi.open_segments leg
+            WHERE leg.itinerary_id = NEW.id
+              AND fyi.segment_distance_km(area.latitude, area.longitude, leg.departure_lat, leg.departure_lon,
+                                          leg.arrival_lat, leg.arrival_lon) <= area.radius_km
+        )
+    ) matches
+    JOIN fyi.users recipient ON recipient.id = matches.operator_id AND recipient.notifications_enabled
+    GROUP BY matches.operator_id;
 
     RETURN NEW;
 END $$;

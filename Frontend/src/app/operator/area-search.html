@@ -1,0 +1,178 @@
+<div class="search-layout">
+  <section aria-labelledby="radius-title">
+    <div class="row">
+      <h3 id="radius-title">Zona di ricerca</h3>
+      <button
+        type="button"
+        class="secondary icon-button compact"
+        (click)="locate()"
+        [disabled]="locating()"
+      >
+        <app-ui-icon name="crosshair" />{{ locating() ? 'Localizzazione…' : 'La mia posizione' }}
+      </button>
+    </div>
+    <p>Fai clic per spostare il centro. Trascina il punto bianco per regolare il raggio.</p>
+    @if (locationError()) {
+      <p class="error" role="alert">Posizione non disponibile. Seleziona un punto sulla mappa.</p>
+    }
+    <app-area-map
+      [area]="area()"
+      [segments]="segments()"
+      [highlighted]="highlighted()"
+      (changed)="form.setValue($event)"
+    />
+    <div [formGroup]="form">
+      <div class="radius">
+        <label for="area-km">Raggio (km)</label>
+        <input
+          aria-label="Regola il raggio in km"
+          type="range"
+          min="0.1"
+          max="200"
+          step="0.1"
+          [value]="area().radiusKm"
+          #slider
+          (input)="form.controls.radiusKm.setValue(slider.valueAsNumber)"
+        />
+        <input type="number" step="any" id="area-km" formControlName="radiusKm" required />
+      </div>
+      <details
+        class="coordinates"
+        [open]="form.controls.latitude.invalid || form.controls.longitude.invalid"
+      >
+        <summary>Coordinate del centro · {{ area().latitude }}, {{ area().longitude }}</summary>
+        <div class="coords">
+          <div class="field">
+            <label for="area-lat">Latitudine</label
+            ><input
+              id="area-lat"
+              type="number"
+              min="-90"
+              max="90"
+              step="any"
+              formControlName="latitude"
+            />
+          </div>
+          <div class="field">
+            <label for="area-lon">Longitudine</label
+            ><input
+              id="area-lon"
+              type="number"
+              min="-180"
+              max="180"
+              step="any"
+              formControlName="longitude"
+            />
+          </div>
+        </div>
+      </details>
+    </div>
+    @if (form.invalid) {
+      <p class="error" role="alert">
+        Indica latitudine tra −90 e 90, longitudine tra −180 e 180 e un raggio positivo.
+      </p>
+    }
+    <div class="actions">
+      <button
+        type="button"
+        class="icon-button save-area"
+        [disabled]="form.invalid || saved() || state.inboxBusy()"
+        (click)="state.setArea(area())"
+      >
+        <app-ui-icon [name]="saved() ? 'check' : 'bell'" />{{
+          saved() ? 'Zona salvata' : 'Salva zona per gli avvisi'
+        }}
+      </button>
+      @if (initial()) {
+        <button
+          type="button"
+          class="secondary clear-area"
+          [disabled]="state.inboxBusy()"
+          (click)="state.setArea(null)"
+        >
+          Rimuovi zona
+        </button>
+      }
+    </div>
+    <p role="status">
+      @if (!state.inbox()?.notificationsEnabled) {
+        Avvisi disattivati. Puoi comunque cercare itinerari e salvare la zona.
+      } @else if (initial(); as circle) {
+        Zona per gli avvisi · {{ circle.radiusKm }} km da {{ circle.latitude }},
+        {{ circle.longitude }}.
+      } @else {
+        La ricerca è un’anteprima. Salva la zona per ricevere avvisi anche senza CAP.
+      }
+    </p>
+  </section>
+  <section class="results" aria-labelledby="opportunities-title">
+    <div class="row">
+      <h3 id="opportunities-title">Itinerari aperti</h3>
+      <button
+        class="secondary compact"
+        type="button"
+        [disabled]="form.invalid || status() === 'searching'"
+        (click)="form.updateValueAndValidity()"
+      >
+        Aggiorna
+      </button>
+    </div>
+    <div role="status">
+      @switch (status()) {
+        @case ('invalid') {
+          <p>Controlla i dati della zona per avviare la ricerca.</p>
+        }
+        @case ('searching') {
+          <p>Ricerca dei tratti nel raggio…</p>
+        }
+        @case ('failed') {
+          <p class="error">Ricerca non riuscita. Premi Aggiorna per riprovare.</p>
+        }
+        @case ('ready') {
+          @if (results().length) {
+            <p class="result-caption">
+              {{ results().length }} {{ results().length === 1 ? 'itinerario' : 'itinerari' }} ·
+              {{ segments().length }}
+              {{ segments().length === 1 ? 'tratto nel raggio' : 'tratti nel raggio' }}
+            </p>
+          } @else {
+            <p class="no-results">
+              <app-ui-icon name="search" /> Nessun itinerario pertinente trovato. Sposta il centro o
+              aumenta il raggio.
+            </p>
+          }
+        }
+      }
+    </div>
+    @if (results().length) {
+      <p>
+        La distanza è quella minima dal centro al tratto. Scegli un tratto per proporre
+        un’esperienza.
+      </p>
+      <div class="matches">
+        @for (item of results(); track item.id) {
+          <article>
+            <h4><app-ui-icon name="route" />{{ item.title }}</h4>
+            @for (leg of item.segments; track $index) {
+              <button
+                type="button"
+                class="segment secondary"
+                [disabled]="composeDisabled()"
+                (mouseenter)="highlighted.set(leg)"
+                (mouseleave)="highlighted.set(null)"
+                (focus)="highlighted.set(leg)"
+                (blur)="highlighted.set(null)"
+                (click)="chosen.emit({ id: item.id, segment: leg })"
+              >
+                <span
+                  >{{ leg.departureName }} → {{ leg.arrivalName
+                  }}<small>{{ distance.format(leg.distanceKm) }} km</small></span
+                ><app-ui-icon name="chevron" />
+              </button>
+            }
+          </article>
+        }
+      </div>
+    }
+  </section>
+</div>

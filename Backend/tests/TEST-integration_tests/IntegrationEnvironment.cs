@@ -176,7 +176,7 @@ internal sealed class IntegrationEnvironment : IAsyncDisposable
     {
         // This data source is created exclusively from the suite-owned container.
         await using var reset = Database.CreateCommand("""
-            TRUNCATE fyi.itinerary, fyi.stop, fyi.economic_operator_cap RESTART IDENTITY CASCADE;
+            TRUNCATE fyi.itinerary, fyi.stop, fyi.economic_operator_cap, fyi.economic_operator_area RESTART IDENTITY CASCADE;
             DELETE FROM fyi.users
             WHERE email NOT IN ('editor-demo@gyi.invalid', 'editor2-demo@gyi.invalid',
                                 'economicoperator-demo@gyi.invalid', 'economicoperator2-demo@gyi.invalid');

@@ -96,12 +96,34 @@ export interface EconomicStopProposal extends EconomicStopProposalHistoryEntry {
   resubmittedFromId?: string | null;
 }
 
-/** A CAP-matched opportunity or an editorial decision on a specific proposal. */
+export interface ActivityArea {
+  latitude: number;
+  longitude: number;
+  radiusKm: number;
+}
+
+export interface OpportunitySegment extends EconomicStopSegment {
+  departureName: string;
+  arrivalName: string;
+  departureLat: number;
+  departureLon: number;
+  arrivalLat: number;
+  arrivalLon: number;
+  distanceKm: number;
+}
+export interface Opportunity {
+  id: string;
+  title: string;
+  segments: OpportunitySegment[];
+}
+
+/** A local opportunity or an editorial decision on a specific proposal. */
 export interface ItineraryNotification {
   id: string;
   itineraryId: string;
   itineraryTitle: string;
   matchingCaps: string[];
+  matchedArea?: boolean;
   createdAt: string;
   read: boolean;
   open: boolean;
@@ -114,6 +136,7 @@ export interface ItineraryNotification {
 }
 
 export interface OperatorInbox {
+  area?: ActivityArea | null;
   caps: string[];
   notifications: ItineraryNotification[];
   notificationsEnabled: boolean;

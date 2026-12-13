@@ -11,6 +11,43 @@ namespace FYI.IntegrationTests;
 [TestClass]
 public sealed class EconomicLifecycleTests : ApiTest
 {
+    [TestMethod]
+    public async Task RepeatedPendingEditsMoveTheSameProposalAndOnlyItsLatestVersionCanBeApproved()
+    {
+        var (editor, economicOperator, id, stops) = await CreateOpenRouteAsync();
+        var input = Experience(id, stops[0], stops[1], "Prima visita");
+        var proposal = await SubmitAsync(economicOperator, input);
+        var path = $"{Proposals}/mine/{proposal}";
+        var correction = input with
+        {
+            DepartureStopId = stops[1], ArrivalStopId = stops[2],
+            Name = "Visita aggiornata", Revision = 1
+        };
+        // A revision accidentally sent to the create endpoint must not insert a second proposal.
+        await ExpectAsync(economicOperator, HttpMethod.Post, Proposals, HttpStatusCode.BadRequest, correction);
+        await ExpectAsync(economicOperator, HttpMethod.Put, path, HttpStatusCode.NoContent, correction);
+        await ExpectAsync(economicOperator, HttpMethod.Put, path, HttpStatusCode.NoContent,
+            correction with { Price = 8.50m, Revision = 2 });
+
+        var mine = (await GetAsync<EconomicStopProposal[]>(economicOperator, Proposals + "/mine")).Single();
+        var review = (await GetAsync<EconomicStopProposal[]>(editor, ReviewPath(id))).Single();
+        Assert.AreEqual(mine, review);
+        Assert.AreEqual(proposal, review.Stop.Id);
+        Assert.AreEqual("pending", review.Status);
+        Assert.AreEqual(3, review.Revision);
+        Assert.AreEqual(correction.Name, review.Stop.Name);
+        Assert.AreEqual(stops[1], review.Stop.DepartureStopId);
+        Assert.AreEqual(stops[2], review.Stop.ArrivalStopId);
+        Assert.AreEqual(8.50m, review.Stop.Price);
+        var history = await GetAsync<EconomicStopProposalHistoryEntry[]>(economicOperator, path + "/history");
+        CollectionAssert.AreEqual(new[] { 3, 2, 1 }, history.Select(entry => entry.Revision).ToArray());
+        await ExpectAsync(editor, HttpMethod.Put, ReviewPath(id, proposal), HttpStatusCode.Conflict,
+            new ReviewEconomicStop(true, null, 2));
+        await ReviewAsync(editor, id, proposal, revision: 3);
+        var detail = await GetAsync<ItineraryDetail>(NewClient(), $"{Public}/{id}");
+        Assert.AreEqual(review.Stop, detail.Variants.Single());
+    }
+
     /// <summary>
     /// Compares edits of pending and approved offers. Each edit increments the version, clears review data,
     /// hides the variant until approval, and keeps the original segment in history.

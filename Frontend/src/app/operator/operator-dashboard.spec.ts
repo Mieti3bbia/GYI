@@ -1,4 +1,5 @@
 import { HttpTestingController } from '@angular/common/http/testing';
+import { vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { Router } from '@angular/router';
@@ -95,9 +96,120 @@ describe('Operator workspace', () => {
     request.flush({ id, status: 'pending' }, { status: 201, statusText: 'Created' });
     http.expectOne('/api/economic-stops/open').flush([collaboration]);
     http.expectOne('/api/economic-stops/mine').flush([pendingExperience]);
-    http.expectOne('/api/itineraries/public/trip').flush(collaboration);
     harness.detectChanges();
     expect(harness.routeNativeElement!.textContent).toContain('In attesa di approvazione');
+    expect(submit.textContent).toContain('Invia modifica');
+    expect(submit.disabled).toBe(true);
+    for (const revision of [1, 2]) {
+      const name = 'Visita aggiornata ' + revision;
+      fill('economic-name', name);
+      expect(submit.disabled).toBe(false);
+      submit.click();
+      const update = http.expectOne({ method: 'PUT', url: '/api/economic-stops/mine/' + id });
+      expect(update.request.body).toEqual({
+        itineraryId: collaboration.id,
+        ...fields,
+        name,
+        revision,
+      });
+      update.flush(null, { status: 204, statusText: 'No Content' });
+      http.expectOne('/api/economic-stops/open').flush([collaboration]);
+      http
+        .expectOne('/api/economic-stops/mine')
+        .flush([{ ...pendingExperience, revision: revision + 1, stop: { ...experience, name } }]);
+      harness.detectChanges();
+      expect(submit.disabled).toBe(true);
+      expect(page.querySelectorAll('.proposal-table tbody tr')).toHaveLength(1);
+      expect(page.querySelector('.proposal-table tbody')?.textContent).toContain(name);
+    }
+    page
+      .querySelector<HTMLButtonElement>('.workspace-nav [aria-controls="operator-proposals"]')!
+      .click();
+    harness.detectChanges();
+    expect(page.querySelector<HTMLButtonElement>('.action-edit')!.disabled).toBe(false);
+    page.querySelector<HTMLButtonElement>('.new-experience')!.click();
+    harness.detectChanges();
+    expect(page.querySelector<HTMLInputElement>('#economic-name')!.value).toBe('');
+    expect(submit.textContent).toContain('Invia proposta');
+  });
+
+  it('hides withdrawal on experiences removed from the itinerary', async () => {
+    const http = TestBed.inject(HttpTestingController);
+    const harness = await openOperator(http);
+    http.expectOne('/api/economic-stops/open').flush([]);
+    http.expectOne('/api/economic-stops/mine').flush([{ ...pendingExperience, status: 'removed' }]);
+    http
+      .expectOne('/api/economic-stops/notifications')
+      .flush({ caps: [], notifications: [], notificationsEnabled: true });
+    harness.detectChanges();
+    const list = harness.routeNativeElement!.querySelector('main .proposal-table')!;
+    expect(list.textContent).toContain('Rimossa dall’itinerario');
+    expect(list.querySelector('button[aria-label^="Ritira "]')).toBeNull();
+  });
+
+  it('previews the radius separately from saving it and selects the matching directed segment', async () => {
+    const http = TestBed.inject(HttpTestingController);
+    const harness = await openOperator(http);
+    const api = '/api/economic-stops';
+    const area = { latitude: 43.5, longitude: 13.5, radiusKm: 6 };
+    http.expectOne(api + '/open').flush([collaboration]);
+    http.expectOne(api + '/mine').flush([]);
+    http
+      .expectOne(api + '/notifications')
+      .flush({ caps: ['00144'], notifications: [], notificationsEnabled: true, area });
+    harness.detectChanges();
+    const page = harness.routeNativeElement!;
+    const dialog = dialogIn(page, '#operator-settings');
+    page.querySelector<HTMLButtonElement>('.settings-trigger')!.click();
+    harness.detectChanges();
+    const radius = dialog.querySelector<HTMLInputElement>('#area-km')!;
+    expect(radius.value).toBe('6');
+    const search = () =>
+      vi.waitFor(() => http.expectOne((req) => req.url === api + '/opportunities'));
+    (await search()).flush([]);
+    harness.detectChanges();
+    expect(dialog.textContent).toContain('Nessun itinerario pertinente trovato');
+    radius.value = '12.5';
+    radius.dispatchEvent(new Event('input', { bubbles: true }));
+    harness.detectChanges();
+    const request = await search();
+    expect(request.request.params.get('radiusKm')).toBe('12.5');
+    expect(request.request.params.get('latitude')).toBe('43.5');
+    const leg = {
+      ...collaboration.segments[0],
+      departureName: 'Rocca',
+      arrivalName: 'Museo',
+      departureLat: 43.49,
+      departureLon: 13.45,
+      arrivalLat: 43.53,
+      arrivalLon: 13.56,
+      distanceKm: 1,
+    };
+    request.flush([{ ...collaboration, segments: [leg] }]);
+    harness.detectChanges();
+    expect(dialog.querySelector('.matches')?.textContent).toContain(collaboration.title);
+    const result = dialog.querySelector<HTMLButtonElement>('.segment')!;
+    expect(result.textContent).toMatch(/Rocca\s*→\s*Museo/);
+    http.expectNone(api + '/activity-area');
+    dialog.querySelector<HTMLButtonElement>('.save-area')!.click();
+    const save = http.expectOne({ method: 'PUT', url: api + '/activity-area' });
+    expect(save.request.body).toEqual({ ...area, radiusKm: 12.5 });
+    save.flush(null, { status: 204, statusText: 'No Content' });
+    harness.detectChanges();
+    expect(dialog.querySelector('.save-area')?.textContent).toContain('Zona salvata');
+    dialog.querySelector<HTMLButtonElement>('.clear-area')!.click();
+    http
+      .expectOne({ method: 'DELETE', url: api + '/activity-area' })
+      .flush(null, { status: 204, statusText: 'No Content' });
+    harness.detectChanges();
+    expect(dialog.querySelector('.activity-caps')?.textContent).toContain('00144');
+    result.click();
+    http.expectOne(api + '/open').flush([collaboration]);
+    http.expectOne(api + '/mine').flush([]);
+    http.expectOne('/api/itineraries/public/trip').flush(collaboration);
+    harness.detectChanges();
+    expect(dialog.open).toBe(false);
+    expect(page.querySelector<HTMLSelectElement>('#economic-segment')!.value).toBe('1');
   });
 
   it('lets an operator revise an approved proposal, withdraw it and inspect its history', async () => {
@@ -197,6 +309,10 @@ describe('Operator workspace', () => {
     };
     refresh([updated, other]);
     expect(page.textContent).toContain('Modifica inviata e in attesa di approvazione.');
+    page
+      .querySelector<HTMLButtonElement>('.workspace-nav [aria-controls="operator-proposals"]')!
+      .click();
+    harness.detectChanges();
 
     const withdraw = list.querySelector<HTMLButtonElement>(
       'button[aria-label="Ritira Degustazione"]',
@@ -293,6 +409,11 @@ describe('Operator workspace', () => {
       stop: { ...experience, id: 'new-experience', description: 'Degustazione ogni sabato' },
     };
     refresh([child, original]);
+    expect(send.textContent).toContain('Invia modifica');
+    page
+      .querySelector<HTMLButtonElement>('.workspace-nav [aria-controls="operator-proposals"]')!
+      .click();
+    harness.detectChanges();
     expect(page.querySelector('main [data-status="pending"]')).not.toBeNull();
     expect(page.querySelector('main [data-status="rejected"]')).not.toBeNull();
     expect(resubmit().disabled).toBe(true);
@@ -387,15 +508,22 @@ describe('Operator workspace', () => {
     harness.detectChanges();
     expect(dialog.open).toBe(true);
 
-    const [all, unread, settings] = dialog.querySelectorAll<HTMLButtonElement>('.filters button');
+    expect(dialog.querySelectorAll('.filters button')).toHaveLength(2);
+    expect(page.querySelector('.navbar-links a')).toBeNull();
+    const [all, unread] = dialog.querySelectorAll<HTMLButtonElement>('.filters button');
     unread.click();
     harness.detectChanges();
     expect(dialog.querySelectorAll('.notification-list li')).toHaveLength(2);
-    settings.click();
+    dialog.close();
+    const settings = dialogIn(page, '#operator-settings');
+    page.querySelector<HTMLButtonElement>('.settings-trigger')!.click();
     harness.detectChanges();
-    expect(dialog.querySelector<HTMLElement>('.panel')!.hidden).toBe(false);
-    const cap = dialog.querySelector<HTMLInputElement>('#activity-cap')!;
-    const add = dialog.querySelector<HTMLButtonElement>('button[type=submit]')!;
+    settings.querySelectorAll<HTMLButtonElement>('.modes button')[1].click();
+    harness.detectChanges();
+    expect(settings.open).toBe(true);
+    expect(settings.querySelector<HTMLElement>('.panel')!.hidden).toBe(false);
+    const cap = settings.querySelector<HTMLInputElement>('#activity-cap')!;
+    const add = settings.querySelector<HTMLButtonElement>('button[type=submit]')!;
     const fillCap = (value: string) => {
       cap.value = value;
       cap.dispatchEvent(new Event('input', { bubbles: true }));
@@ -421,6 +549,17 @@ describe('Operator workspace', () => {
       .flush(null, { status: 204, statusText: 'No Content' });
     harness.detectChanges();
     expect(page.querySelector('.activity-caps')?.textContent).not.toContain('60121');
+    const setting = settings.querySelector<HTMLButtonElement>('[role="switch"]')!;
+    expect(setting.getAttribute('aria-checked')).toBe('true');
+    setting.click();
+    const save = http.expectOne({ method: 'PUT', url: inboxApi + '/settings' });
+    expect(save.request.body).toEqual({ notificationsEnabled: false });
+    save.flush(null, { status: 204, statusText: 'No Content' });
+    harness.detectChanges();
+    expect(setting.getAttribute('aria-checked')).toBe('false');
+    settings.close();
+    bell.click();
+    http.expectOne(inboxApi).flush({ ...inbox, caps: ['00144'], notificationsEnabled: false });
     all.click();
     harness.detectChanges();
     const [notice, rejection, approval] = dialog.querySelectorAll('.notification-list li');
@@ -446,15 +585,6 @@ describe('Operator workspace', () => {
       .flush(null, { status: 204, statusText: 'No Content' });
     harness.detectChanges();
     expect(bell.querySelector('.notification-count')).toBeNull();
-
-    const setting = dialog.querySelector<HTMLButtonElement>('[role="switch"]')!;
-    expect(setting.getAttribute('aria-checked')).toBe('true');
-    setting.click();
-    const save = http.expectOne({ method: 'PUT', url: inboxApi + '/settings' });
-    expect(save.request.body).toEqual({ notificationsEnabled: false });
-    save.flush(null, { status: 204, statusText: 'No Content' });
-    harness.detectChanges();
-    expect(setting.getAttribute('aria-checked')).toBe('false');
 
     expect(approval.textContent).toContain('Proposta approvata');
     expect(approval.textContent).toContain(collaboration.title);

@@ -11,7 +11,8 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { RouterLink } from '@angular/router';
+import { OperatorSettings, type OpportunityChoice } from './operator-settings';
+import { InboxState } from './inbox-state';
 import { finalize, forkJoin } from 'rxjs';
 import { ItinerariesApi } from '../api/itineraries-api';
 import {
@@ -27,16 +28,17 @@ import { Navbar } from '../ui/navbar';
 import { ProposalColumnHeader, ProposalTable } from '../ui/proposal-table';
 import { UiIcon } from '../ui/ui-icon';
 import { InboxDialog } from './inbox';
-import { ProposalComposer } from './proposal-composer';
+import { ProposalComposer, type ProposalEdit } from './proposal-composer';
 
 /** Manages the operator's opportunities, experience proposals, geographic preview, and inbox. */
 @Component({
+  providers: [InboxState],
   imports: [
     LogoutButton,
     InboxDialog,
     ProposalComposer,
     NgTemplateOutlet,
-    RouterLink,
+    OperatorSettings,
     Navbar,
     UiIcon,
     ProposalColumnHeader,
@@ -56,7 +58,7 @@ export class OperatorDashboard {
   protected readonly workspaceView = signal<'compose' | 'proposals'>('proposals');
   protected readonly table = new ProposalTable(this.proposals, 'itinerary');
   protected readonly statusOptions = Object.entries(proposalStatus);
-  protected readonly editing = signal<EconomicStopProposal | null>(null);
+  protected readonly editing = signal<ProposalEdit | null>(null);
   private readonly resubmissionsAwaitingRejection = computed(() => {
     const sources = new Set<string>();
     for (const { status, resubmittedFromId } of this.proposals()) {
@@ -114,6 +116,25 @@ export class OperatorDashboard {
           onLoaded?.(false);
         },
       });
+  }
+
+  protected openOpportunity(choice: OpportunityChoice, settings: OperatorSettings): void {
+    if (this.loading() || this.saving() || this.editing()) return;
+    settings.error.set(null);
+    this.refresh(undefined, (loaded) => {
+      if (!settings.open) return;
+      if (!loaded || !this.itineraries().some((i) => i.id === choice.id)) {
+        settings.error.set(
+          loaded
+            ? 'Questo itinerario non accetta più proposte.'
+            : 'Impossibile aggiornare gli itinerari.',
+        );
+        return;
+      }
+      settings.close();
+      this.showWorkspace('compose');
+      this.composer().selectItinerary(choice.id, choice.segment);
+    });
   }
 
   protected openNotification(notification: ItineraryNotification, dialog: InboxDialog): void {
@@ -211,6 +232,7 @@ export class OperatorDashboard {
   }
 
   protected showWorkspace(view: 'compose' | 'proposals'): void {
+    if (view === 'proposals' && this.editing()) this.composer().cancelEdit();
     this.workspaceView.set(view);
     afterNextRender(
       () => {
@@ -222,8 +244,12 @@ export class OperatorDashboard {
     );
   }
 
+  protected canWithdraw(proposal: EconomicStopProposal): boolean {
+    return proposal.status !== 'withdrawn' && proposal.status !== 'removed';
+  }
+
   protected showWithdrawal(proposal: EconomicStopProposal, dialog: HTMLDialogElement): void {
-    if (this.saving() || this.loading() || proposal.status === 'withdrawn') return;
+    if (this.saving() || this.loading() || !this.canWithdraw(proposal)) return;
     this.withdrawalError.set(null);
     this.withdrawal.set(proposal);
     dialog.showModal();
@@ -231,7 +257,7 @@ export class OperatorDashboard {
 
   protected withdraw(dialog: HTMLDialogElement): void {
     const proposal = this.withdrawal();
-    if (!proposal || this.saving() || this.loading()) return;
+    if (!proposal || !this.canWithdraw(proposal) || this.saving() || this.loading()) return;
     this.withdrawalError.set(null);
     this.withdrawalNotice.set(null);
     this.performWrite(this.api.withdrawProposal(proposal.stop.id), {

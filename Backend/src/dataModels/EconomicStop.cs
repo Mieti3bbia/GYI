@@ -59,6 +59,16 @@ public sealed record EconomicStopProposalHistoryEntry(EconomicStopVariant Stop, 
 /// <param name="Title">The title shown in the selector.</param>
 public sealed record OpenItinerary(Guid Id, string Title);
 
+/// <summary>Operator search circle in geographic degrees and kilometres.</summary>
+public sealed record ActivityArea(double Latitude, double Longitude, double RadiusKm);
+
+/// <summary>A directed route segment intersecting the search circle.</summary>
+public sealed record OpportunitySegment(Guid DepartureStopId, string DepartureName, double DepartureLat, double DepartureLon,
+    Guid ArrivalStopId, string ArrivalName, double ArrivalLat, double ArrivalLon, double DistanceKm);
+
+/// <summary>A published, open itinerary with only the matching segments, in visit order.</summary>
+public sealed record Opportunity(Guid Id, string Title, IReadOnlyList<OpportunitySegment> Segments);
+
 /// <summary>An inbox entry about a matching itinerary opening or an editorial decision.</summary>
 /// <param name="Id">The recipient's notification ID.</param>
 /// <param name="ItineraryId">The related itinerary.</param>
@@ -73,14 +83,16 @@ public sealed record OpenItinerary(Guid Id, string Title);
 /// <param name="Outcome">The approval or rejection recorded at review time.</param>
 /// <param name="DepartureName">The departure stop name of the reviewed segment.</param>
 /// <param name="ArrivalName">The arrival stop name of the reviewed segment.</param>
+/// <param name="MatchedArea">Whether the saved radius matched at delivery time.</param>
 public sealed record ItineraryNotification(Guid Id, Guid ItineraryId, string ItineraryTitle,
     IReadOnlyList<string> MatchingCaps, DateTime CreatedAt, bool Read, bool Open,
     string? ProposalName, string? RejectionReason, Guid? ProposalId = null, string? Outcome = null,
-    string? DepartureName = null, string? ArrivalName = null);
+    string? DepartureName = null, string? ArrivalName = null, bool MatchedArea = false);
 
 /// <summary>The current activity area and inbox of one economic operator.</summary>
 /// <param name="Caps">Active postal codes in five-digit form.</param>
 /// <param name="Notifications">The operator's most recent messages first.</param>
 /// <param name="NotificationsEnabled">The preference for future opportunity notices.</param>
+/// <param name="Area">Optional search circle saved for future opening notices.</param>
 public sealed record OperatorInbox(IReadOnlyList<string> Caps, IReadOnlyList<ItineraryNotification> Notifications,
-    bool NotificationsEnabled);
+    bool NotificationsEnabled, ActivityArea? Area = null);

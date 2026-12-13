@@ -15,8 +15,14 @@
     }
   </div>
   @if (edited) {
-    <button class="secondary" type="button" [disabled]="saving()" (click)="cancelEdit()">
-      {{ resubmitting() ? 'Annulla riproposizione' : 'Annulla modifica' }}
+    <button class="secondary" type="button" [disabled]="saving()" (click)="finished.emit()">
+      {{
+        saved()
+          ? 'Torna alle mie proposte'
+          : resubmitting()
+            ? 'Annulla riproposizione'
+            : 'Annulla modifica'
+      }}
     </button>
   }
 </header>
@@ -35,7 +41,9 @@
               <strong>Motivazione del rifiuto</strong> {{ edited.rejectionReason }}
             </p>
           } @else {
-            <p>La modifica verrà inviata all’editor per l’approvazione.</p>
+            <p>
+              Le modifiche aggiornano la stessa proposta e richiedono l’approvazione dell’editor.
+            </p>
           }
         } @else {
           <div class="field">
@@ -206,7 +214,12 @@
           <button
             type="submit"
             [disabled]="
-              saving() || loading() || loadingDetail() || !selectedSegment() || form.invalid
+              saving() ||
+              loading() ||
+              loadingDetail() ||
+              !selectedSegment() ||
+              form.invalid ||
+              unchanged()
             "
           >
             @if (saving()) {

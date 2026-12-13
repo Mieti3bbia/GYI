@@ -14,20 +14,13 @@ import {
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
-import {
-  control,
-  latLngBounds,
-  layerGroup,
-  map,
-  tileLayer,
-  type LatLngBounds,
-  type LatLngTuple,
-} from 'leaflet';
+import { latLngBounds, layerGroup, map, type LatLngBounds, type LatLngTuple } from 'leaflet';
 import type { EconomicStopSegment } from '../api/itinerary';
 import { StopCard } from '../stops/stop-card';
 import { type Place, stopSource, wikipediaReference } from '../stops/stop-reference';
 import { UiIcon } from '../ui/ui-icon';
 import { type MapStop, type MapCoordinates, position, sameRoute } from './map-stop';
+import { addBaseMap } from './base-map';
 import { drawRouteLines } from './route-lines';
 import { type MarkerPreview, RouteMarkers, routePadding } from './route-markers';
 import { groupStops, type PinEntry } from './stop-groups';
@@ -41,7 +34,7 @@ const routeMinZoom = 3;
   imports: [UiIcon, StopCard],
   host: { '(document:keydown.escape)': 'escape()' },
   templateUrl: './route-map.html',
-  styleUrls: ['./route-map.css', './route-legend.css', './map-clusters.css'],
+  styleUrls: ['./base-map.css', './route-map.css', './route-legend.css', './map-clusters.css'],
   encapsulation: ViewEncapsulation.None,
 })
 export class RouteMap {
@@ -179,29 +172,11 @@ export class RouteMap {
       zoomSnap: 0.25,
       minZoom: routeMinZoom,
     }).setView(italy, 6);
-    instance.attributionControl.setPrefix(false);
+    addBaseMap(instance, this.tilesUnavailable);
     instance.on('movestart zoomstart', () => this.preview.set(null));
     this.zoom.set(instance.getZoom());
     instance.on('zoomend', () => this.zoom.set(instance.getZoom()));
     instance.on('moveend', () => this.viewport.set(instance.getBounds()));
-    control
-      .zoom({ position: 'bottomright', zoomInTitle: 'Ingrandisci', zoomOutTitle: 'Riduci' })
-      .addTo(instance);
-
-    const tiles = tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      className: 'route-map__tiles',
-      attribution:
-        '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
-    });
-    let tileLoaded = false;
-    tiles.on('tileload', () => {
-      tileLoaded = true;
-      this.tilesUnavailable.set(false);
-    });
-    tiles.on('load', () => this.tilesUnavailable.set(!tileLoaded));
-    tiles.addTo(instance);
-
     instance.on('click', ({ latlng }) => {
       if (!this.allowPlacement() || !this.segmentPoints()) return;
       // Wrap coordinates from repeated map worlds before returning them to the operator form.

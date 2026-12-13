@@ -12,9 +12,10 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { catchError, of, Subject, switchMap } from 'rxjs';
+import { catchError, map, of, Subject, switchMap } from 'rxjs';
 import { ItinerariesApi } from '../api/itineraries-api';
 import type {
+  EconomicStopSegment,
   EconomicStopInput,
   EconomicStopProposal,
   ItineraryDetail,
@@ -32,6 +33,17 @@ function amount(control: AbstractControl<number | null>) {
   return price !== null && hasCentPrecision(price) ? null : { amount: true };
 }
 
+export type ProposalEdit = Pick<
+  EconomicStopProposal,
+  | 'stop'
+  | 'revision'
+  | 'status'
+  | 'itineraryTitle'
+  | 'departureName'
+  | 'arrivalName'
+  | 'rejectionReason'
+>;
+
 /** Edits a new or existing proposal, including its selected segment and map preview. */
 @Component({
   selector: 'section[appProposalComposer]',
@@ -43,14 +55,15 @@ export class ProposalComposer {
   readonly itineraries = input.required<readonly Pick<ItinerarySummary, 'id' | 'title'>[]>();
   readonly loading = input.required<boolean>();
   readonly loadError = input.required<boolean>();
-  readonly editing = model<EconomicStopProposal | null>(null);
+  readonly editing = model<ProposalEdit | null>(null);
   readonly saving = model(false);
   readonly submitted = output<void>();
+  readonly finished = output<void>();
   readonly itineraryId = signal('');
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('proposalHeading');
   private readonly api = inject(ItinerariesApi);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly detailRequests = new Subject<string>();
+  private readonly detailRequests = new Subject<{ id: string; segment?: EconomicStopSegment }>();
   private readonly builder = inject(FormBuilder);
 
   protected readonly form = this.builder.group({
@@ -124,6 +137,22 @@ export class ProposalComposer {
       return null;
     return { name: name?.trim() || 'Nuova tappa', latitude, longitude };
   });
+  protected unchanged(): boolean {
+    const current = this.editing()?.stop;
+    const segment = this.selectedSegment();
+    if (!current || this.resubmitting() || !segment) return false;
+    const { name, description, latitude, longitude, price } = this.form.getRawValue();
+    return (
+      segment.departureStopId === current.departureStopId &&
+      segment.arrivalStopId === current.arrivalStopId &&
+      name.trim() === current.name &&
+      description.trim() === current.description &&
+      latitude === current.latitude &&
+      longitude === current.longitude &&
+      price === current.price
+    );
+  }
+
   protected readonly loadingDetail = signal(false);
   protected readonly detailError = signal<string | null>(null);
   protected readonly saveError = signal<string | null>(null);
@@ -133,12 +162,14 @@ export class ProposalComposer {
   constructor() {
     this.detailRequests
       .pipe(
-        switchMap((id) =>
-          id ? this.api.publicDetail(id).pipe(catchError(() => of(null))) : of(null),
+        switchMap(({ id, segment }) =>
+          (id ? this.api.publicDetail(id).pipe(catchError(() => of(null))) : of(null)).pipe(
+            map((detail) => ({ detail, segment })),
+          ),
         ),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe((detail) => {
+      .subscribe(({ detail, segment }) => {
         this.loadingDetail.set(false);
         this.detail.set(detail);
         const editing = this.editing();
@@ -149,6 +180,10 @@ export class ProposalComposer {
           this.segmentOrder.set(current ? String(current.order) : '');
         } else if (this.itineraryId() && !detail?.acceptsEconomicStops) {
           this.detailError.set('Itinerario non più disponibile per nuove proposte.');
+        } else if (segment) {
+          const current = findSegment(this.segments(), segment);
+          if (current) this.segmentOrder.set(String(current.order));
+          else this.detailError.set('Il tratto selezionato non è più disponibile.');
         }
       });
   }
@@ -157,13 +192,13 @@ export class ProposalComposer {
     this.heading().nativeElement.focus();
   }
 
-  selectItinerary(id: string): void {
+  selectItinerary(id: string, segment?: EconomicStopSegment): void {
     this.itineraryId.set(id);
     this.detail.set(null);
     this.segmentOrder.set('');
     this.detailError.set(null);
     this.loadingDetail.set(!!id);
-    this.detailRequests.next(id);
+    this.detailRequests.next({ id, segment });
   }
 
   startEditing(proposal: EconomicStopProposal): void {
@@ -176,6 +211,7 @@ export class ProposalComposer {
   }
 
   cancelEdit(): void {
+    this.saved.set(null);
     this.editing.set(null);
     this.form.reset();
     this.saveError.set(null);
@@ -197,6 +233,7 @@ export class ProposalComposer {
       this.loading() ||
       this.loadingDetail() ||
       !segment ||
+      this.unchanged() ||
       this.form.invalid ||
       latitude === null ||
       longitude === null ||
@@ -217,17 +254,30 @@ export class ProposalComposer {
       price,
     };
     const resubmitting = this.resubmitting();
-    const request = !editing
-      ? this.api.submitProposal(input)
-      : resubmitting
-        ? this.api.resubmitProposal(editing.stop.id, input)
-        : this.api.reviseProposal(editing.stop.id, input, editing.revision);
-    this.performWrite<unknown>(request, {
-      next: () => {
-        if (editing) this.cancelEdit();
-        else this.form.reset();
+    const revising = editing && !resubmitting;
+    const request = revising
+      ? this.api
+          .reviseProposal(editing.stop.id, input, editing.revision)
+          .pipe(map(() => ({ id: editing.stop.id, revision: editing.revision + 1 })))
+      : (editing
+          ? this.api.resubmitProposal(editing.stop.id, input)
+          : this.api.submitProposal(input)
+        ).pipe(map(({ id }) => ({ id, revision: 1 })));
+    this.performWrite(request, {
+      next: ({ id, revision }) => {
+        // Keep the form bound to the saved row. Further changes use PUT even when the
+        // proposal list has not refreshed yet or the operator changes the segment.
+        this.editing.set({
+          stop: { id, ...input },
+          status: 'pending',
+          revision,
+          itineraryTitle: editing?.itineraryTitle ?? this.detail()!.title,
+          departureName: segment.departureName,
+          arrivalName: segment.arrivalName,
+        });
+        this.form.markAsPristine();
         this.saved.set(
-          editing && !resubmitting
+          revising
             ? 'Modifica inviata e in attesa di approvazione.'
             : 'Proposta inviata e in attesa di approvazione.',
         );

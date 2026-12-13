@@ -177,12 +177,13 @@ public sealed class EconomicStopsControllerTests
     /// to 404.
     /// </summary>
     [TestMethod]
-    [DataRow(true, 204)]
-    [DataRow(false, 404)]
-    public async Task OperatorWithdrawalIsScopedToTheActor(bool found, int expected)
+    [DataRow(ProposalWriteResult.Saved, 204)]
+    [DataRow(ProposalWriteResult.NotFound, 404)]
+    [DataRow(ProposalWriteResult.Changed, 409)]
+    public async Task OperatorWithdrawalIsScopedToTheActor(ProposalWriteResult result, int expected)
     {
         using var store = SingleCall<IEconomicStopStore>.Expect(nameof(IEconomicStopStore.WithdrawAsync),
-            Task.FromResult(found), Actor, Proposal, CancellationToken.None);
+            Task.FromResult(result), Actor, Proposal, CancellationToken.None);
         Status(await Controller(store.Object).Withdraw(Proposal, default), expected);
     }
 
@@ -247,6 +248,28 @@ public sealed class EconomicStopsControllerTests
             Task.FromResult(routes), CancellationToken.None);
         var response = await Controller(store.Object).Open(default);
         Assert.AreSame(routes, ((OkObjectResult)response).Value);
+    }
+
+    [TestMethod]
+    public async Task OpportunitySearchUsesTheRequestedCircleWithoutSavingIt()
+    {
+        IReadOnlyList<Opportunity> routes = [new(Route, "Borghi", [])];
+        using var store = SingleCall<IEconomicStopStore>.Expect(nameof(IEconomicStopStore.FindOpportunitiesAsync),
+            Task.FromResult(routes), new ActivityArea(43.1, 13.2, 0.5), CancellationToken.None);
+        var response = await Controller(store.Object).Opportunities(new(43.1, 13.2, 0.5), default);
+        Assert.AreSame(routes, ((OkObjectResult)response).Value);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task AreaPreferenceIsBoundToCurrentOperator(bool active)
+    {
+        using var store = SingleCall<IEconomicStopStore>.Expect(nameof(IEconomicStopStore.SetActivityAreaAsync),
+            Task.CompletedTask, Actor, active ? new ActivityArea(43.1, 13.2, 10) : null, CancellationToken.None);
+        var controller = Controller(store.Object);
+        Status(active ? await controller.SaveArea(new(43.1, 13.2, 10), default)
+            : await controller.ClearArea(default), 204);
     }
 
     /// <summary>

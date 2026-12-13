@@ -14,6 +14,12 @@ public interface IEconomicStopStore
     /// <returns>Eligible itinerary IDs and titles in title order.</returns>
     Task<IReadOnlyList<OpenItinerary>> GetOpenItinerariesAsync(CancellationToken ct);
 
+    /// <summary>Searches open segments independently of the operator's saved preferences.</summary>
+    Task<IReadOnlyList<Opportunity>> FindOpportunitiesAsync(ActivityArea area, CancellationToken ct);
+
+    /// <summary>Replaces or clears the operator's search circle without affecting CAPs.</summary>
+    Task SetActivityAreaAsync(Guid actor, ActivityArea? area, CancellationToken ct);
+
     /// <summary>Lists an operator's proposals, most recently changed first across all statuses.</summary>
     /// <param name="actor">The economic operator's user ID.</param>
     /// <param name="ct">Cancels the database operation.</param>
@@ -48,10 +54,10 @@ public interface IEconomicStopStore
     /// <returns>Whether the notification exists in the actor's inbox.</returns>
     Task<bool> ReadNotificationAsync(Guid actor, Guid id, CancellationToken ct);
 
-    /// <summary>Saves the operator's preference for future CAP-based opportunity notifications.</summary>
+    /// <summary>Saves the operator's preference for future opportunity notifications.</summary>
     /// <remarks>Editorial decision messages are delivered independently of this preference.</remarks>
     /// <param name="actor">The economic operator's user ID.</param>
-    /// <param name="enabled">Whether to deliver opportunity notices for matching CAPs.</param>
+    /// <param name="enabled">Whether to deliver notices for matching CAPs or radius.</param>
     /// <param name="ct">Cancels the database operation.</param>
     /// <returns>Whether a preference was saved for the actor.</returns>
     Task<bool> SetNotificationsEnabledAsync(Guid actor, bool enabled, CancellationToken ct);
@@ -100,8 +106,8 @@ public interface IEconomicStopStore
     /// <param name="actor">The proposing operator's user ID.</param>
     /// <param name="proposalId">The proposal ID.</param>
     /// <param name="ct">Cancels the database operation.</param>
-    /// <returns>Whether the proposal belongs to the actor. Repeating a withdrawal succeeds.</returns>
-    Task<bool> WithdrawAsync(Guid actor, Guid proposalId, CancellationToken ct);
+    /// <returns>Removed proposals cannot be withdrawn. Repeating a withdrawal succeeds.</returns>
+    Task<ProposalWriteResult> WithdrawAsync(Guid actor, Guid proposalId, CancellationToken ct);
 
     /// <summary>Reviews the specified pending revision for an itinerary owned by the editor.</summary>
     /// <remarks>Approvals require open participation and an existing segment. Each decision and its notice are saved atomically.</remarks>
