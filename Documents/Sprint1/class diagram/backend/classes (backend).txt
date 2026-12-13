@@ -1,0 +1,280 @@
+==================== controllers ====================
+
+EconomicStopsController(SecurityManager, IEconomicStopStore) : ControllerBase
+Attributes:
+Methods:
++Task<IActionResult> Open(CancellationToken)
++Task<IActionResult> Mine(CancellationToken)
++Task<IActionResult> History(Guid, CancellationToken)
++Task<IActionResult> Revise(Guid, ProposeEconomicStop, CancellationToken)
++Task<IActionResult> Withdraw(Guid, CancellationToken)
++Task<IActionResult> Inbox(CancellationToken)
++Task<IActionResult> ChangeActivityCap(string, CancellationToken)
++Task<IActionResult> ReadNotification(Guid, CancellationToken)
++Task<IActionResult> UpdateNotificationSettings(NotificationSettingsInput, CancellationToken)
++Task<IActionResult> Submit(ProposeEconomicStop, CancellationToken)
++Task<IActionResult> Resubmit(Guid, ProposeEconomicStop, CancellationToken)
+-Task<IActionResult> CreateProposal(ProposeEconomicStop, Guid?, CancellationToken)
++Task<IActionResult> ForEditor(Guid, CancellationToken)
++Task<IActionResult> Review(Guid, Guid, ReviewEconomicStop, CancellationToken)
++Task<IActionResult> Remove(Guid, Guid, CancellationToken)
+-EconomicStopInput? ReadInput(ProposeEconomicStop)
+-IActionResult InvalidSegment()
+-ObjectResult Changed()
+-ObjectResult Closed()
+
+ItinerariesController(IItineraryStore, IEconomicStopStore, SecurityManager) : ControllerBase
+Attributes:
+Methods:
++Task<ActionResult<ItinerarySummary>> Create(CreateDraft, CancellationToken)
++Task<ActionResult<IReadOnlyList<ItinerarySummary>>> Mine(CancellationToken)
++Task<ActionResult<ItineraryDetail>> Detail(Guid, CancellationToken)
++Task<IActionResult> Delete(Guid, CancellationToken)
++Task<ActionResult<IReadOnlyList<ItinerarySummary>>> Public(CancellationToken)
++Task<ActionResult<ItineraryDetail>> PublicDetail(Guid, CancellationToken)
++Task<IActionResult> Update(Guid, UpdateDraft, CancellationToken)
++Task<IActionResult> ProposeRevision(Guid, RevisePublishedItinerary, CancellationToken)
++Task<IActionResult> Confirm(Guid, CancellationToken)
++Task<IActionResult> UpdateParticipation(Guid, ParticipationInput, CancellationToken)
++Task<IActionResult> UpdateStops(Guid, UpdateDraftStops, CancellationToken)
+-Task<ActionResult<IReadOnlyList<ItinerarySummary>>> ListItineraries(Guid?, CancellationToken)
+-ActionResult WriteResponse(ItineraryWriteResult)
+-ActionResult InvalidStops(string)
+-ItineraryDetail ItineraryResponse(Itinerary, IReadOnlyList<EconomicStopVariant>?, IReadOnlyList<EconomicStopProposal>?)
+-void ValidateItinerary(string?, string?, string?, string?)
+-DraftStopChange[] ReadSelection(DraftStopChange?[])
+-void ValidateMinimumStops(int)
+-DraftStopChange[] CatalogSelection(Guid[])
+
+SessionController(SecurityManager) : ControllerBase
+Attributes:
+Methods:
++Task<IActionResult> Login(DemoCredentials)
++IActionResult Current()
+-object Describe(ClaimsPrincipal)
++Task<IActionResult> Logout()
+
+StopInputValidation()
+Attributes:
+Methods:
+-void Validate(ModelStateDictionary, DraftStopDetails, string)
+-bool IsValidCap(string?)
+-void ValidateText(ModelStateDictionary, string, string?)
+-void ValidateCoordinate(ModelStateDictionary, string, decimal?, int, string)
+
+StopsController(IItineraryStore, SecurityManager) : ControllerBase
+Attributes:
+Methods:
++Task<ActionResult<Stop>> Create(DraftStopDetails, CancellationToken)
++Task<ActionResult<IReadOnlyList<Stop>>> Get(CancellationToken)
++Task<ActionResult<IReadOnlyList<Stop>>> Fixed(CancellationToken)
+-Task<ActionResult<IReadOnlyList<Stop>>> ListStops(bool, CancellationToken)
+
+==================== dataModels ====================
+
+IDataModel
+Attributes:
+Methods:
++JsonObject GetJSONData()
++string GetJSONDataString()
+-JsonObject Serialize<T>(T)
+
+Itinerary() : IDataModel
+Attributes:
++Guid Id
++string Title
++string? Theme
++string Description
++string? GeographicArea
++ItineraryStatus Status
++bool AcceptsEconomicStops
++bool IsCustomizable
++Guid? CreatedBy
++Guid? UpdatedBy
++DateTime? CreatedAt
++DateTime? UpdatedAt
++List<Stop> Stops
+Methods:
++IReadOnlyList<Segment> GetSegments()
++bool AddFacultativeStop(Stop, int)
++List<Stop> GetApprovedStops()
++JsonObject GetJSONData()
+
+ItineraryStatus
+Attributes:
++Pending
++Confirmed
+Methods:
+
+Segment(Guid, Guid, Guid, int) : IDataModel
+Attributes:
++Guid ItineraryId
++Guid DepartureStopId
++Guid ArrivalStopId
++int Order
+Methods:
++JsonObject GetJSONData()
+
+Stop() : IDataModel
+Attributes:
+-decimal numericCap
+-decimal NumericCap
++Guid Id
++string Name
++string Description
++decimal Latitude
++decimal Longitude
++bool IsFixed
++string Status
++string? Cap
++decimal Price
++string? Municipality
++string? Province
++string? SourceUrl
++Guid? ProposedBy
++DateTime? CreatedAt
++DateTime? UpdatedAt
++Guid? ApprovedBy
++DateTime? ApprovedAt
++bool CanAddToItinerary
+Methods:
++JsonObject GetJSONData()
+
+==================== database ====================
+
+DatabaseConfiguration()
+Attributes:
+Methods:
++string CreateConnectionString(string?, string?)
+-string CreateConnectionString(string?)
+
+DatabaseInitializer(NpgsqlDataSource, IWebHostEnvironment, IConfiguration, ILogger<DatabaseInitializer>)
+Attributes:
+Methods:
++Task<bool> InitializeAsync(CancellationToken)
+
+EconomicStopsService(NpgsqlDataSource) : IEconomicStopStore
+Attributes:
+-const string VariantColumns
+-const string ProposalColumns
+-const string SegmentExists
+-const string SelectedSegment
+Methods:
++Task<IReadOnlyList<OpenItinerary>> GetOpenItinerariesAsync(CancellationToken)
++Task<IReadOnlyList<EconomicStopProposal>> GetByOperatorAsync(Guid, CancellationToken)
++Task<IReadOnlyList<EconomicStopProposalHistoryEntry>?> GetHistoryAsync(Guid, Guid, CancellationToken)
++Task<OperatorInbox> GetInboxAsync(Guid, CancellationToken)
++Task SetActivityCapAsync(Guid, int, bool, CancellationToken)
++Task<bool> ReadNotificationAsync(Guid, Guid, CancellationToken)
++Task<bool> SetNotificationsEnabledAsync(Guid, bool, CancellationToken)
++Task<IReadOnlyList<EconomicStopProposal>?> GetForEditorAsync(Guid, Guid, CancellationToken)
++Task<IReadOnlyList<EconomicStopVariant>> GetPublicVariantsAsync(Guid, CancellationToken)
++Task<(ProposalWriteResult Result, Guid? Id)> SubmitAsync(Guid, EconomicStopInput, CancellationToken)
++Task<(ProposalWriteResult Result, Guid? Id)> ResubmitAsync(Guid, Guid, EconomicStopInput, CancellationToken)
+-Task<(ProposalWriteResult Result, Guid? Id)> InsertProposalAsync(Guid, EconomicStopInput, Guid?, CancellationToken)
++Task<ProposalWriteResult> ReviseAsync(Guid, Guid, int, EconomicStopInput, CancellationToken)
++Task<bool> WithdrawAsync(Guid, Guid, CancellationToken)
++Task<ProposalWriteResult> ReviewAsync(Guid, Guid, Guid, int, bool, string?, CancellationToken)
++Task<bool> RemoveAsync(Guid, Guid, Guid, CancellationToken)
+-void AddStopInput(NpgsqlCommand, EconomicStopInput)
+-Task<bool?> LockParticipationAsync(NpgsqlConnection, NpgsqlTransaction, Guid, Guid?, CancellationToken)
+-EconomicStopVariant ReadVariant(NpgsqlDataReader)
+-string FormatCap(int)
+-string? ReadText(NpgsqlDataReader, int)
+-Task<IReadOnlyList<EconomicStopProposal>?> ReadProposalsAsync(NpgsqlCommand, CancellationToken)
+-EconomicStopProposal ReadProposal(NpgsqlDataReader)
+
+IEconomicStopStore
+Attributes:
+Methods:
++Task<IReadOnlyList<OpenItinerary>> GetOpenItinerariesAsync(CancellationToken)
++Task<IReadOnlyList<EconomicStopProposal>> GetByOperatorAsync(Guid, CancellationToken)
++Task<IReadOnlyList<EconomicStopProposalHistoryEntry>?> GetHistoryAsync(Guid, Guid, CancellationToken)
++Task<OperatorInbox> GetInboxAsync(Guid, CancellationToken)
++Task SetActivityCapAsync(Guid, int, bool, CancellationToken)
++Task<bool> ReadNotificationAsync(Guid, Guid, CancellationToken)
++Task<bool> SetNotificationsEnabledAsync(Guid, bool, CancellationToken)
++Task<IReadOnlyList<EconomicStopProposal>?> GetForEditorAsync(Guid, Guid, CancellationToken)
++Task<IReadOnlyList<EconomicStopVariant>> GetPublicVariantsAsync(Guid, CancellationToken)
++Task<(ProposalWriteResult Result, Guid? Id)> SubmitAsync(Guid, EconomicStopInput, CancellationToken)
++Task<(ProposalWriteResult Result, Guid? Id)> ResubmitAsync(Guid, Guid, EconomicStopInput, CancellationToken)
++Task<ProposalWriteResult> ReviseAsync(Guid, Guid, int, EconomicStopInput, CancellationToken)
++Task<bool> WithdrawAsync(Guid, Guid, CancellationToken)
++Task<ProposalWriteResult> ReviewAsync(Guid, Guid, Guid, int, bool, string?, CancellationToken)
++Task<bool> RemoveAsync(Guid, Guid, Guid, CancellationToken)
+
+IItineraryStore
+Attributes:
+Methods:
++Task<Stop?> CreateCatalogStopAsync(Guid, DraftStopDetails, CancellationToken)
++Task<IReadOnlyList<Stop>> GetStopsAsync(bool, CancellationToken)
++Task<IReadOnlyList<(Guid Id, string Title, ItineraryStatus Status)>> GetItinerariesAsync(Guid?, CancellationToken)
++Task<Itinerary?> GetItineraryAsync(Guid?, Guid, CancellationToken)
++Task<ItineraryWriteResult> DeleteItineraryAsync(Guid, Guid, CancellationToken)
++Task<(ItineraryWriteResult Result, Guid Id)> CreateItineraryAsync(Guid, ItineraryFields, DraftStopChange[], bool, CancellationToken)
++Task<(ItineraryWriteResult Result, Guid Id)> DuplicateItineraryAsync(Guid, Guid, ItineraryFields, DraftStopChange[], CancellationToken)
++Task<ItineraryWriteResult> ProposeRevisionAsync(Guid, Guid, DraftStopChange[], ItineraryFields?, bool?, CancellationToken)
++Task<ItineraryWriteResult> UpdateDraftAsync(Guid, Guid, DraftStopChange[], ItineraryFields?, bool?, CancellationToken)
++Task<ItineraryWriteResult> ConfirmItineraryAsync(Guid, Guid, CancellationToken)
++Task<bool> UpdateParticipationAsync(Guid, Guid, bool, CancellationToken)
+
+PostgresDBService(NpgsqlDataSource) : IItineraryStore
+Attributes:
+-const string Accepted
+-static readonly string Pending
+-static readonly string Confirmed
+-const string StopColumns
+-const string ValidFixedStop
+-const string StopIdentity
+-const string VisibleItinerary
+-const string ItineraryFieldsAssignment
+Methods:
++Task<Stop?> CreateCatalogStopAsync(Guid, DraftStopDetails, CancellationToken)
++Task<IReadOnlyList<Stop>> GetStopsAsync(bool, CancellationToken)
++Task<IReadOnlyList<(Guid Id, string Title, ItineraryStatus Status)>> GetItinerariesAsync(Guid?, CancellationToken)
++Task<Itinerary?> GetItineraryAsync(Guid?, Guid, CancellationToken)
++Task<ItineraryWriteResult> DeleteItineraryAsync(Guid, Guid, CancellationToken)
++Task<(ItineraryWriteResult Result, Guid Id)> CreateItineraryAsync(Guid, ItineraryFields, DraftStopChange[], bool, CancellationToken)
++Task<(ItineraryWriteResult Result, Guid Id)> DuplicateItineraryAsync(Guid, Guid, ItineraryFields, DraftStopChange[], CancellationToken)
+-Task<(ItineraryWriteResult Result, Guid Id)> SaveNewDraftAsync(Guid, ItineraryFields, DraftStopChange[], bool, Guid?, CancellationToken)
++Task<ItineraryWriteResult> ProposeRevisionAsync(Guid, Guid, DraftStopChange[], ItineraryFields?, bool?, CancellationToken)
+-Task<Stop> InsertStopAsync(NpgsqlConnection, NpgsqlTransaction?, Guid?, Guid, DraftStopDetails, CancellationToken)
++Task<ItineraryWriteResult> UpdateDraftAsync(Guid, Guid, DraftStopChange[], ItineraryFields?, bool?, CancellationToken)
+-Task<ItineraryWriteResult> UpdateItineraryAsync(NpgsqlConnection, NpgsqlTransaction, Guid, Guid, ItineraryFields?, bool?, string?, CancellationToken)
+-Task<ItineraryWriteResult> WriteStopsAsync(NpgsqlConnection, NpgsqlTransaction, Guid, Guid, DraftStopChange[], CancellationToken, Guid?)
+-Task<Dictionary<Guid, Guid>> CopyPrivateStopsAsync(NpgsqlConnection, NpgsqlTransaction, Guid, Guid, Guid, Guid[], CancellationToken)
++Task<ItineraryWriteResult> ConfirmItineraryAsync(Guid, Guid, CancellationToken)
++Task<bool> UpdateParticipationAsync(Guid, Guid, bool, CancellationToken)
+-Task<bool> LockFixedStopsAsync(NpgsqlConnection, NpgsqlTransaction, Guid, Guid[], CancellationToken, Guid?)
+-Task<bool> HasDistinctStopsAsync(NpgsqlConnection, NpgsqlTransaction, Guid[], CancellationToken)
+-Task<bool> HasDuplicateItineraryAsync(NpgsqlConnection, NpgsqlTransaction, Guid, CancellationToken, bool)
+-Task<Guid[]> ReadStopOrderAsync(NpgsqlConnection, NpgsqlTransaction, Guid, CancellationToken)
+-bool HasDuplicateStopIds(IEnumerable<DraftStopChange>)
+-Stop ReadStop(NpgsqlDataReader, int)
+-string? ReadText(NpgsqlDataReader, int)
+-T? ReadNullable<T>(NpgsqlDataReader, int)
+-void AddEditorScope(NpgsqlCommand, Guid?)
+-void AddItineraryFields(NpgsqlCommand, ItineraryFields)
+-ItineraryStatus ReadItineraryStatus(NpgsqlDataReader, int)
+-string ToDatabaseStatus(ItineraryStatus)
+
+==================== security ====================
+
+DemoEditor()
+Attributes:
+-Guid Id
+-Guid SecondId
+-Guid OperatorId
+-Guid SecondOperatorId
+Methods:
+-Task<bool> EnsureExistsAsync(NpgsqlConnection, NpgsqlTransaction, CancellationToken)
+
+SecurityManager(IWebHostEnvironment, IConfiguration, IHttpContextAccessor)
+Attributes:
++const string EditorRole
++const string OperatorRole
+Methods:
++ClaimsPrincipal? Authenticate(string?, string?)
++Guid AuthorizeEditor()
++Guid AuthorizeOperator()
+-Guid Authorize(string)

@@ -22,7 +22,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IItineraryS
     private const string StopColumns = """
         s.id, s.name, s.description, s.coordinatey, s.coordinatex, s.municipality, s.province,
         s.source_url, s.status, s.is_fixed, s.cap, s.price, s.proposed_by, s.created_at,
-        s.updated_at, s.approved_by, s.approved_at
+        s.updated_at, s.approved_by, s.approved_at, s.cover_image_url
         """;
     private const string ValidFixedStop = """
         s.is_fixed AND s.status = @accepted AND s.coordinatey BETWEEN -90 AND 90
@@ -274,10 +274,10 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IItineraryS
         await using var command = new NpgsqlCommand($"""
             INSERT INTO fyi.stop AS s
                 (id, draft_itinerary_id, name, description, coordinatex, coordinatey,
-                 municipality, province, source_url,
+                 municipality, province, source_url, cover_image_url,
                  status, is_fixed, cap, price, proposed_by, approved_by, created_at, approved_at)
             VALUES (@stopId, @id, @name, @description, @longitude, @latitude,
-                    @municipality, @province, @sourceUrl,
+                    @municipality, @province, @sourceUrl, @coverImageUrl,
                     @accepted, true, @cap, @price, @editor, @editor,
                     CURRENT_TIMESTAMP AT TIME ZONE 'UTC', CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
             RETURNING {StopColumns}
@@ -294,6 +294,8 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IItineraryS
         command.Parameters.AddWithValue("province", details.Province!.Trim());
         command.Parameters.AddWithValue("sourceUrl", NpgsqlDbType.Varchar,
             string.IsNullOrWhiteSpace(details.SourceUrl) ? DBNull.Value : details.SourceUrl.Trim());
+        command.Parameters.AddWithValue("coverImageUrl", NpgsqlDbType.Varchar,
+            string.IsNullOrWhiteSpace(details.CoverImageUrl) ? DBNull.Value : details.CoverImageUrl.Trim());
         command.Parameters.AddWithValue("accepted", Accepted);
         command.Parameters.AddWithValue("editor", editor);
         await using var reader = await command.ExecuteReaderAsync(ct);
@@ -402,10 +404,10 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IItineraryS
             ), saved AS (
                 INSERT INTO fyi.stop
                     (id, draft_itinerary_id, name, description, coordinatex, coordinatey,
-                     municipality, province, source_url, status, is_fixed, cap, price,
+                     municipality, province, source_url, cover_image_url, status, is_fixed, cap, price,
                      proposed_by, approved_by, created_at, approved_at)
                 SELECT copy_id, @id, name, description, coordinatex, coordinatey,
-                       municipality, province, source_url, status, is_fixed, cap, price,
+                       municipality, province, source_url, cover_image_url, status, is_fixed, cap, price,
                        @editor, @editor, CURRENT_TIMESTAMP AT TIME ZONE 'UTC', CURRENT_TIMESTAMP AT TIME ZONE 'UTC'
                 FROM copies RETURNING id
             )
@@ -595,7 +597,8 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IItineraryS
         CreatedAt = ReadNullable<DateTime>(reader, offset + 13),
         UpdatedAt = ReadNullable<DateTime>(reader, offset + 14),
         ApprovedBy = ReadNullable<Guid>(reader, offset + 15),
-        ApprovedAt = ReadNullable<DateTime>(reader, offset + 16)
+        ApprovedAt = ReadNullable<DateTime>(reader, offset + 16),
+        CoverImageUrl = ReadText(reader, offset + 17)
     };
 
     private static string? ReadText(NpgsqlDataReader reader, int column) =>

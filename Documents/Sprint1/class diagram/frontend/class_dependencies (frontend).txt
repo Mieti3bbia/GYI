@@ -1,0 +1,29 @@
+CLASS LINKS
+
+Constructor dependencies (class receives the target through its constructor, via inject())
+Home -> DemoSession
+Home -> ItinerariesApi
+StopPicker -> ItinerariesApi
+ProposalReview -> ItinerariesApi
+EditorDashboard -> ItinerariesApi
+EditorDashboard -> DemoSession
+OperatorDashboard -> ItinerariesApi
+OperatorDashboard -> DemoSession
+
+Composition (class embeds the target as a child component in its template)
+Home -> RouteMap
+StopPicker -> StopForm
+EditorDashboard -> StopPicker
+EditorDashboard -> StopForm
+EditorDashboard -> RouteMap
+EditorDashboard -> ProposalReview
+OperatorDashboard -> RouteMap
+
+Grouping (class holds a collection of the target)
+None
+
+Extension
+None
+
+Implementation
+None

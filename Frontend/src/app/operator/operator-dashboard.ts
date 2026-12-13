@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { afterNextRender, Component, computed, DestroyRef, inject, Injector, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -17,6 +17,9 @@ import {
 } from '../api/itineraries-api';
 import { DemoSession } from '../auth/demo-session';
 import { RouteMap, type MapCoordinates } from '../map/route-map';
+import { Navbar } from '../ui/navbar';
+import { type ProposalColumn, ProposalColumnHeader, ProposalSort } from '../ui/proposal-table';
+import { UiIcon } from '../ui/ui-icon';
 
 const requiredText = [Validators.required, Validators.pattern(/\S/)];
 
@@ -29,13 +32,14 @@ function amount(control: AbstractControl<number | null>) {
 
 /** Manages the operator's opportunities, experience proposals, geographic preview, and inbox. */
 @Component({
-  imports: [ReactiveFormsModule, NgTemplateOutlet, RouteMap, RouterLink],
+  imports: [ReactiveFormsModule, NgTemplateOutlet, RouteMap, RouterLink, Navbar, UiIcon, ProposalColumnHeader],
   templateUrl: './operator-dashboard.html',
-  styleUrl: './operator-dashboard.css',
+  styleUrls: ['./operator-dashboard.css', './operator-proposals.css'],
 })
 export class OperatorDashboard {
   private readonly api = inject(ItinerariesApi);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
   private readonly router = inject(Router);
   private readonly session = inject(DemoSession);
   private readonly detailRequests = new Subject<string>();
@@ -70,6 +74,15 @@ export class OperatorDashboard {
   });
   protected readonly itineraries = signal<{ id: string; title: string }[]>([]);
   protected readonly proposals = signal<EconomicStopProposal[]>([]);
+  protected readonly workspaceView = signal<'compose' | 'proposals'>('compose');
+  protected readonly proposalFilter = signal('');
+  protected readonly statusOptions = Object.entries(proposalStatus);
+  protected readonly proposalSort = new ProposalSort();
+  protected readonly proposalColumns: ProposalColumn[] = ['experience', 'itinerary', 'segment', 'status', 'price', 'updated'];
+  protected readonly visibleProposals = computed(() => {
+    const filter = this.proposalFilter();
+    return this.proposalSort.order(this.proposals().filter(({ status }) => !filter || status === filter));
+  });
   protected readonly itineraryId = signal('');
   protected readonly detail = signal<ItineraryDetail | null>(null);
   protected readonly segmentOrder = signal('');
@@ -282,9 +295,14 @@ export class OperatorDashboard {
     );
   }
 
-  protected openNotification(notification: ItineraryNotification, dialog: HTMLDialogElement): void {
+  protected openNotification(
+    notification: ItineraryNotification,
+    dialog: HTMLDialogElement,
+    heading: HTMLElement,
+  ): void {
     if (!notification.open || this.loading() || this.editing()) return;
     dialog.close();
+    this.showWorkspace('compose', heading);
     this.refresh(notification.itineraryId);
   }
 
@@ -399,7 +417,14 @@ export class OperatorDashboard {
     const { name, description, latitude, longitude, price } = proposal.stop;
     this.form.reset({ name, description, latitude, longitude, price });
     this.selectItinerary(proposal.itineraryId);
-    heading.focus();
+    this.showWorkspace('compose', heading);
+  }
+
+  protected showWorkspace(view: 'compose' | 'proposals', heading: HTMLElement): void {
+    this.workspaceView.set(view);
+    afterNextRender(() => {
+      if (this.workspaceView() === view) heading.focus();
+    }, { injector: this.injector });
   }
 
   protected cancelEdit(): void {

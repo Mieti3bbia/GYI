@@ -7,6 +7,7 @@ import {
   input,
   linkedSignal,
   model,
+  output,
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -17,10 +18,12 @@ import {
   ItinerariesApi,
   proposalStatus,
 } from '../api/itineraries-api';
+import { type ProposalColumn, ProposalColumnHeader, ProposalSort } from '../ui/proposal-table';
 
 /** Presents an itinerary's moderation queue, associated experiences, and decisions already recorded. */
 @Component({
   selector: 'app-proposal-review',
+  imports: [ProposalColumnHeader],
   templateUrl: './proposal-review.html',
   styleUrl: './proposal-review.css',
 })
@@ -30,21 +33,31 @@ export class ProposalReview {
   readonly busy = input(false);
   readonly initialProposals = input.required<readonly EconomicStopProposal[]>();
   readonly preview = model<EconomicStop | null>(null);
+  readonly mapRequested = output<void>();
 
   private readonly api = inject(ItinerariesApi);
   private readonly destroyRef = inject(DestroyRef);
   // Follow the parent itinerary's loaded data and allow the list to refresh after a decision.
   private readonly proposals = linkedSignal(() => this.initialProposals());
-  protected readonly groups = computed(() => {
-    const proposals = this.proposals();
-    return [
-      { title: 'Tappe associate', items: proposals.filter(({ status }) => status === 'approved') },
-      { title: 'Da valutare', items: proposals.filter(({ status }) => status === 'pending') },
-      {
-        title: 'Storico',
-        items: proposals.filter(({ status }) => status !== 'approved' && status !== 'pending'),
-      },
-    ].filter(({ items }) => items.length);
+  protected readonly proposalFilter = signal('');
+  protected readonly proposalSort = new ProposalSort();
+  protected readonly proposalColumns: ProposalColumn[] = [
+    'experience',
+    'operator',
+    'segment',
+    'status',
+    'price',
+    'updated',
+  ];
+  protected readonly visibleProposals = computed(() => {
+    const filter = this.proposalFilter();
+    return this.proposalSort.order(
+      this.proposals().filter(({ status }) =>
+        filter === 'history'
+          ? status !== 'pending' && status !== 'approved'
+          : !filter || status === filter,
+      ),
+    );
   });
   protected readonly hasPending = computed(() =>
     this.proposals().some(({ status }) => status === 'pending'),
@@ -58,9 +71,18 @@ export class ProposalReview {
   protected readonly rejectionReason = signal('');
   protected readonly status = proposalStatus;
   protected readonly euros = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
+  private readonly timestamp = new Intl.DateTimeFormat('it-IT', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+  });
+
+  protected formatTimestamp(value: string): string {
+    return this.timestamp.format(Date.parse(value));
+  }
 
   protected togglePreview(stop: EconomicStop): void {
     this.preview.update((current) => (current?.id === stop.id ? null : stop));
+    if (this.preview()) this.mapRequested.emit();
   }
 
   protected load(): void {

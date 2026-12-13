@@ -20,7 +20,8 @@ public sealed class CatalogTests : ApiTest
         var editor = await LoginAsync("editor2");
         var actor = (await GetAsync<Identity>(editor, Session)).Id;
         var input = new DraftStopDetails("  Museo civico  ", "  Visita alle collezioni  ",
-            41.90234m, 12.49321m, "00144", 8.45m, "  Roma  ", "  RM  ", "  https://example.test/museo  ");
+            41.90234m, 12.49321m, "00144", 8.45m, "  Roma  ", "  RM  ", "  https://example.test/museo  ",
+            "  https://example.test/museo.jpg  ");
         var created = await CreateStopAsync(editor, input);
         var fixedStop = (await GetAsync<Stop[]>(await LoginAsync(), Catalog + "/fixed")).Single();
 
@@ -34,6 +35,7 @@ public sealed class CatalogTests : ApiTest
         Assert.AreEqual("Roma", fixedStop.Municipality);
         Assert.AreEqual("RM", fixedStop.Province);
         Assert.AreEqual("https://example.test/museo", fixedStop.SourceUrl);
+        Assert.AreEqual("https://example.test/museo.jpg", fixedStop.CoverImageUrl);
         Assert.AreEqual("Accepted", fixedStop.Status);
         Assert.IsTrue(fixedStop.IsFixed);
         Assert.IsTrue(fixedStop.CanAddToItinerary);
@@ -72,6 +74,8 @@ public sealed class CatalogTests : ApiTest
     [DataRow("price", "-0.01")]
     [DataRow("price", "8.123")]
     [DataRow("sourceUrl", "/museo")]
+    [DataRow("coverImageUrl", "javascript:alert(1)")]
+    [DataRow("coverImageUrl", "/photo.jpg")]
     [DataRow("sourceUrl", "ftp://example.test/museo")]
     [DataRow("sourceUrl", "https://")]
     [DataRow("sourceUrl", "https://example.test/mu\nseo")]
@@ -90,6 +94,7 @@ public sealed class CatalogTests : ApiTest
             "longitude" => input with { Longitude = ParseOptionalDecimal(value) },
             "price" => input with { Price = ParseOptionalDecimal(value) },
             "sourceUrl" => input with { SourceUrl = value },
+            "coverImageUrl" => input with { CoverImageUrl = value },
             _ => throw new ArgumentOutOfRangeException(nameof(field))
         };
         var problem = await SendAsync<JsonElement>(editor, HttpMethod.Post, Catalog, input, HttpStatusCode.BadRequest);

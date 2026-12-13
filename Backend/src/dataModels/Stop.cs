@@ -58,6 +58,9 @@ public class Stop : IDataModel
     /// <summary>The stop's source URL, or <see langword="null"/> for manually entered stops.</summary>
     public string? SourceUrl { get; set; }
 
+    /// <summary>Optional cover image supplied by the editor.</summary>
+    public string? CoverImageUrl { get; set; }
+
     /// <summary>The identifier of the user who proposed the stop, or <see langword="null"/> when unset.</summary>
     public Guid? ProposedBy { get; set; }
 

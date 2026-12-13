@@ -28,6 +28,8 @@ public sealed record DraftStopChange(Guid? StopId, DraftStopDetails? Details);
 /// <param name="Municipality">The stop municipality.</param>
 /// <param name="Province">The stop province.</param>
 /// <param name="SourceUrl">An optional <c>http</c> or <c>https</c> source URL.</param>
+/// <param name="CoverImageUrl">An optional direct URL to the stop's cover image.</param>
 public sealed record DraftStopDetails(
     string? Name, string? Description, decimal? Latitude, decimal? Longitude,
-    string? Cap, decimal? Price, string? Municipality, string? Province, string? SourceUrl);
+    string? Cap, decimal? Price, string? Municipality, string? Province, string? SourceUrl,
+    string? CoverImageUrl = null);

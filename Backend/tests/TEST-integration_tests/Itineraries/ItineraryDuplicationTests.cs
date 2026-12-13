@@ -21,7 +21,10 @@ public sealed class ItineraryDuplicationTests : ApiTest
     {
         var editor = await LoginAsync();
         var catalog = await CreateStopsAsync(editor);
-        var inlineInput = StopInput(8) with { Price = 4.25m, SourceUrl = "https://example.com/stop" };
+        var inlineInput = StopInput(8) with
+        {
+            Price = 4.25m, SourceUrl = "https://example.com/stop", CoverImageUrl = "https://example.com/stop.jpg"
+        };
         var originalDraft = Draft([], open: true) with
         {
             StopIds = null,
@@ -70,6 +73,7 @@ public sealed class ItineraryDuplicationTests : ApiTest
         Assert.AreEqual(inlineInput.Price, copiedStop.Price);
         Assert.AreEqual(inlineInput.Municipality, copiedStop.Municipality);
         Assert.AreEqual(inlineInput.SourceUrl, copiedStop.SourceUrl);
+        Assert.AreEqual(inlineInput.CoverImageUrl, copiedStop.CoverImageUrl);
         Assert.IsNull(copiedStop.Province);
 
         var keptOriginal = await GetAsync<ItineraryDetail>(editor, originalPath);

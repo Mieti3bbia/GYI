@@ -25,12 +25,18 @@ internal static class StopInputValidation
         if (details.Price is not { } price || price < 0 || decimal.Round(price, 2) != price)
             state.AddModelError(prefix + "price", "Inserisci un prezzo non negativo con al massimo due decimali.");
 
-        if (!string.IsNullOrWhiteSpace(details.SourceUrl) &&
-            (details.SourceUrl.Trim().Any(char.IsControl) ||
-             !Uri.TryCreate(details.SourceUrl.Trim(), UriKind.Absolute, out var source) ||
-             (source.Scheme != Uri.UriSchemeHttp && source.Scheme != Uri.UriSchemeHttps) ||
-             string.IsNullOrWhiteSpace(source.Host)))
-            state.AddModelError(prefix + "sourceUrl", "Inserisci un URL completo che inizi con http:// o https://.");
+        ValidateUrl(state, prefix + "sourceUrl", details.SourceUrl);
+        ValidateUrl(state, prefix + "coverImageUrl", details.CoverImageUrl);
+    }
+
+    private static void ValidateUrl(ModelStateDictionary state, string field, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return;
+        var url = value.Trim();
+        if (url.Any(char.IsControl) || !Uri.TryCreate(url, UriKind.Absolute, out var source) ||
+            (source.Scheme != Uri.UriSchemeHttp && source.Scheme != Uri.UriSchemeHttps) ||
+            string.IsNullOrWhiteSpace(source.Host) || source.UserInfo.Length != 0)
+            state.AddModelError(field, "Inserisci un URL completo che inizi con http:// o https://.");
     }
 
     /// <summary>Recognizes a five-digit ASCII CAP from 00001 through 99999, including leading zeroes.</summary>

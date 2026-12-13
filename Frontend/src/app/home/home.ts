@@ -1,4 +1,14 @@
-import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  Injector,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -11,18 +21,29 @@ import {
 } from '../api/itineraries-api';
 import { DemoSession } from '../auth/demo-session';
 import { RouteMap } from '../map/route-map';
+import { Navbar } from '../ui/navbar';
+import { UiIcon } from '../ui/ui-icon';
+import { StopLinks } from './stop-links';
 
 /** Displays confirmed itineraries and keeps experience selection in the visitor's current view. */
 @Component({
-  imports: [ReactiveFormsModule, RouteMap],
+  imports: [ReactiveFormsModule, Navbar, RouteMap, StopLinks, UiIcon],
   templateUrl: './home.html',
-  styleUrl: './home.css',
+  styleUrls: [
+    './home.css',
+    './catalog.css',
+    './itinerary-route.css',
+    './experiences.css',
+    './button-effects.css',
+  ],
 })
 export class Home {
   private readonly session = inject(DemoSession);
   private readonly api = inject(ItinerariesApi);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly timelineBody = viewChild<ElementRef<HTMLElement>>('timelineBody');
   private readonly detailRequests = new Subject<string>();
   private readonly selectedVariants = signal(new Set<string>());
 
@@ -30,9 +51,16 @@ export class Home {
   protected readonly failed = signal(false);
   protected readonly signingIn = signal(false);
   protected readonly itineraries = signal<ItinerarySummary[]>([]);
+  protected readonly catalogQuery = signal('');
+  protected readonly visibleItineraries = computed(() => {
+    const query = this.catalogQuery().trim().toLocaleLowerCase('it');
+    return this.itineraries().filter(({ title }) => title.toLocaleLowerCase('it').includes(query));
+  });
   protected readonly itinerary = signal<ItineraryDetail | null>(null);
   protected readonly selectedId = signal('');
+  protected readonly experienceCount = computed(() => this.selectedVariants().size);
   protected readonly activeStopId = signal<string | null>(null);
+  protected readonly detailStopId = signal<string | null>(null);
   protected readonly loadingCatalog = signal(false);
   protected readonly catalogError = signal(false);
   protected readonly loadingDetail = signal(false);
@@ -122,15 +150,58 @@ export class Home {
   }
 
   /** Resets the visitor's optional selections and map focus for the newly selected route. */
-  protected selectItinerary(id: string): void {
-    if (!this.itineraries().some((itinerary) => itinerary.id === id)) return;
+  protected selectItinerary(id: string, retry = false): void {
+    if ((!retry && id === this.selectedId()) || !this.itineraries().some((item) => item.id === id))
+      return;
     this.selectedId.set(id);
     this.itinerary.set(null);
     this.selectedVariants.set(new Set());
     this.activeStopId.set(null);
+    this.closeStopCard();
     this.detailError.set(false);
     this.loadingDetail.set(true);
     this.detailRequests.next(id);
+  }
+
+  protected selectTimelineStop(id: string): void {
+    if (this.detailStopId() === id) {
+      this.closeStopCard();
+      return;
+    }
+    this.activeStopId.set(id);
+    this.detailStopId.set(id);
+    afterNextRender(
+      () => {
+        const list = this.timelineBody()?.nativeElement;
+        const card = list?.querySelector<HTMLElement>('.stop-panel.open');
+        if (list && card) this.revealRow(list, card);
+      },
+      { injector: this.injector },
+    );
+  }
+
+  protected closeStopCard(): void {
+    if (this.detailStopId() === this.activeStopId()) this.activeStopId.set(null);
+    this.detailStopId.set(null);
+  }
+
+  protected selectMapStop(id: string, list: HTMLElement): void {
+    this.closeStopCard();
+    this.activeStopId.set(id);
+    const item = Array.from(list.querySelectorAll<HTMLElement>('[data-stop-id]')).find(
+      (row) => row.dataset['stopId'] === id,
+    );
+    if (item) this.revealRow(list, item);
+  }
+
+  private revealRow(list: HTMLElement, item: HTMLElement): void {
+    const viewport = list.getBoundingClientRect();
+    const row = item.getBoundingClientRect();
+    if (row.top < viewport.top || row.height > viewport.height) {
+      list.scrollTop += row.top - viewport.top - 8;
+    } else if (row.bottom > viewport.bottom) {
+      list.scrollTop += row.bottom - viewport.bottom + 8;
+    }
   }
 
   protected toggleVariant(id: string, checked: boolean): void {
@@ -138,9 +209,13 @@ export class Home {
     if (checked) {
       selected.add(id);
       this.activeStopId.set(id);
+      this.closeStopCard();
     } else {
       selected.delete(id);
-      if (this.activeStopId() === id) this.activeStopId.set(null);
+      if (this.activeStopId() === id) {
+        this.activeStopId.set(null);
+        this.closeStopCard();
+      }
     }
     this.selectedVariants.set(selected);
   }

@@ -1,7 +1,10 @@
 import { Component, DestroyRef, effect, inject, input, output } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { FixedStop, StopDetails, StopPosition } from '../api/itineraries-api';
+import { FixedStop, StopDetails } from '../api/itineraries-api';
+import { stopSource } from '../home/stop-reference';
+
+export type StopPreview = Omit<StopDetails, 'cap' | 'price'>;
 
 const requiredText = [Validators.required, Validators.pattern(/\S/)];
 
@@ -23,14 +26,10 @@ function validPrice(control: AbstractControl<number | null>) {
     : { price: true };
 }
 
-function validSource(control: AbstractControl<string>) {
+function validUrl(control: AbstractControl<string>) {
   const value = control.value.trim();
   if (!value) return null;
-  try {
-    return /^https?:\/\//i.test(value) && new URL(value).hostname ? null : { sourceUrl: true };
-  } catch {
-    return { sourceUrl: true };
-  }
+  return /^https?:\/\//i.test(value) && stopSource(value) ? null : { url: true };
 }
 
 /** Edits validated stop details and emits coordinate previews while the editor fills the form. */
@@ -46,7 +45,7 @@ export class StopForm {
   readonly busy = input(false);
   readonly submitted = output<StopDetails>();
   readonly cancelled = output<void>();
-  readonly preview = output<StopPosition | null>();
+  readonly preview = output<StopPreview | null>();
 
   private readonly builder = inject(FormBuilder);
   protected readonly form = this.builder.group({
@@ -59,7 +58,8 @@ export class StopForm {
       Validators.pattern(/^(?!00000$)[0-9]{5}$/),
     ]),
     price: this.builder.control<number | null>(null, [Validators.required, validPrice]),
-    sourceUrl: this.builder.nonNullable.control('', validSource),
+    sourceUrl: this.builder.nonNullable.control('', validUrl),
+    coverImageUrl: this.builder.nonNullable.control('', validUrl),
     latitude: this.builder.control<number | null>(null, coordinateWithin(90)),
     longitude: this.builder.control<number | null>(null, coordinateWithin(180)),
   });
@@ -75,6 +75,7 @@ export class StopForm {
               province: stop.province ?? '',
               cap: stop.cap ?? '',
               sourceUrl: stop.sourceUrl ?? '',
+              coverImageUrl: stop.coverImageUrl ?? '',
             }
           : undefined,
         { emitEvent: false },
@@ -82,28 +83,30 @@ export class StopForm {
     });
     this.form.valueChanges
       .pipe(takeUntilDestroyed(inject(DestroyRef)))
-      .subscribe(() => this.preview.emit(this.readPosition()));
+      .subscribe(() => this.preview.emit(this.readPreview()));
   }
 
   protected submit(): void {
     if (this.busy() || this.form.invalid) return;
-    const position = this.readPosition();
-    const { municipality, province, cap, price, sourceUrl } = this.form.getRawValue();
-    if (position && price !== null) {
-      this.submitted.emit({
-        ...position,
-        municipality: municipality.trim(),
-        province: province.trim(),
-        cap,
-        price,
-        sourceUrl: sourceUrl.trim() || null,
-      });
+    const preview = this.readPreview();
+    const { cap, price } = this.form.getRawValue();
+    if (preview && price !== null) {
+      this.submitted.emit({ ...preview, cap, price });
     }
   }
 
   /** Reads coordinates for the map preview independently of the required save fields. */
-  private readPosition(): StopPosition | null {
-    const { name, description, latitude, longitude } = this.form.getRawValue();
+  private readPreview(): StopPreview | null {
+    const {
+      name,
+      description,
+      latitude,
+      longitude,
+      municipality,
+      province,
+      sourceUrl,
+      coverImageUrl,
+    } = this.form.getRawValue();
     if (
       latitude === null ||
       longitude === null ||
@@ -111,6 +114,15 @@ export class StopForm {
       this.form.controls.longitude.invalid
     )
       return null;
-    return { name: name.trim(), description: description.trim(), latitude, longitude };
+    return {
+      name: name.trim(),
+      description: description.trim(),
+      latitude,
+      longitude,
+      municipality: municipality.trim(),
+      province: province.trim(),
+      sourceUrl: sourceUrl.trim() || null,
+      coverImageUrl: coverImageUrl.trim() || null,
+    };
   }
 }

@@ -6,6 +6,7 @@ import {
   input,
   model,
   OnInit,
+  output,
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -55,6 +56,8 @@ export class StopPicker implements OnInit {
   readonly error = input<string | null>(null);
   readonly editing = model(false);
   readonly allowEditExisting = input(true);
+  readonly previewedId = input<string | null>(null);
+  readonly previewed = output<CatalogStop>();
 
   private readonly api = inject(ItinerariesApi);
   private readonly destroyRef = inject(DestroyRef);
@@ -152,7 +155,8 @@ export class StopPicker implements OnInit {
       original.price === details.price &&
       original.municipality === details.municipality &&
       original.province === details.province &&
-      original.sourceUrl === details.sourceUrl;
+      original.sourceUrl === details.sourceUrl &&
+      (original.coverImageUrl ?? null) === details.coverImageUrl;
     if (!unchanged) {
       // Local IDs keep unsaved stops selectable while change carries the persistence payload.
       const stop: EditorStop = {

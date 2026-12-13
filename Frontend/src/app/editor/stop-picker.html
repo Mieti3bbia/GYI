@@ -53,15 +53,23 @@
       @if (shown().length) {
         <ul class="search-results" aria-label="Risultati della ricerca">
           @for (stop of shown(); track stop.id) {
-            <li>
+            <li [class.is-previewed]="previewedId() === stop.id">
               <div>
-                <strong>{{ stop.name }}</strong>
-                @if (stop.municipality || stop.province || stop.cap) {
-                  <p class="locality">
-                    {{ stop.municipality }}{{ stop.province ? ' (' + stop.province + ')' : '' }}
-                    {{ stop.cap }}
-                  </p>
-                }
+                <button
+                  type="button"
+                  class="catalog-preview"
+                  [attr.aria-label]="'Mostra sulla mappa: ' + stop.name"
+                  [attr.aria-pressed]="previewedId() === stop.id"
+                  (click)="previewed.emit(stop)"
+                >
+                  <strong>{{ stop.name }}</strong>
+                  @if (stop.municipality || stop.province || stop.cap) {
+                    <span class="locality">
+                      {{ stop.municipality }}{{ stop.province ? ' (' + stop.province + ')' : '' }}
+                      {{ stop.cap }}
+                    </span>
+                  }
+                </button>
                 <details>
                   <summary>Dettagli della tappa</summary>
                   <p>{{ stop.description }}</p>

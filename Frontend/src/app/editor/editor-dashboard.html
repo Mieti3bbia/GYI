@@ -1,81 +1,97 @@
 <!-- The same workspace hosts the editor's list, route details, and revision forms. -->
 <div class="workspace">
-  <header class="workspace-header">
-    <div class="editor-width row">
-      <a class="workspace-brand" routerLink="/home" aria-label="GYI, torna alla home">
-        <img src="gyi-mark.png" width="32" height="32" alt="" />
-        <strong>GYI.</strong><span>Area editor</span>
-      </a>
-      <button type="button" class="secondary" [disabled]="saving()" (click)="logout()">Esci</button>
-    </div>
-  </header>
+  <app-navbar context="Area editor">
+    <button
+      nav-actions
+      type="button"
+      class="secondary icon-button"
+      [disabled]="saving()"
+      (click)="logout()"
+    >
+      <app-ui-icon name="logout" /> Esci
+    </button>
+  </app-navbar>
 
-  <div class="editor-width workspace-body" [class.with-navigation]="!detailId()">
+  <div class="page-width workspace-layout">
     @let tab = activeTab();
     @if (!detailId()) {
-      <nav class="editor-tabs" aria-label="Operazioni editor">
+      <nav class="workspace-nav editor-tabs" aria-label="Operazioni editor">
+        <p class="workspace-nav-title">Itinerari e tappe</p>
         <button
           type="button"
-          class="secondary"
+          class="workspace-nav-item"
           [attr.aria-pressed]="tab === 'itineraries'"
           [disabled]="saving()"
           (click)="cancelEdit()"
         >
-          I miei itinerari
+          <app-ui-icon name="layers" /> I miei itinerari
         </button>
         <button
           type="button"
-          class="secondary"
+          class="workspace-nav-item"
           [attr.aria-pressed]="tab === 'create'"
           [disabled]="saving() || tab === 'create'"
           (click)="newDraft()"
         >
-          Inserisci itinerario
+          <app-ui-icon name="plus" /> Inserisci itinerario
         </button>
         <button
           type="button"
-          class="secondary"
-          [attr.aria-pressed]="tab === 'revision'"
-          [disabled]="saving() || tab === 'revision'"
-          (click)="showRevision()"
-        >
-          Modifica itinerario
-        </button>
-        <button
-          type="button"
-          class="secondary"
+          class="workspace-nav-item"
           [attr.aria-pressed]="tab === 'stop'"
           [disabled]="saving() || tab === 'stop'"
           (click)="showCatalogStopForm()"
         >
-          Inserisci tappa
+          <app-ui-icon name="pin" /> Inserisci tappa
         </button>
+      </nav>
+    } @else {
+      <nav class="workspace-nav" aria-label="Operazioni editor">
+        <a class="workspace-nav-item" [routerLink]="dashboardLink">
+          <app-ui-icon name="arrowLeft" /> Tutti gli itinerari
+        </a>
       </nav>
     }
 
-    <main class="editor-main">
-      @if (detailId()) {
-        <a class="back-link" [routerLink]="dashboardLink">← Tutti gli itinerari</a>
-      }
-      <h1 id="editor-title" #editorTitle tabindex="-1">
-        @if (editing() || tab === 'revision') {
-          Modifica itinerario
-        } @else if (tab === 'create') {
-          Inserisci itinerario
-        } @else if (tab === 'stop') {
-          Inserisci tappa
-        } @else {
-          {{ detail()?.title ?? (detailId() ? 'Dettaglio itinerario' : 'I miei itinerari') }}
+    <main class="workspace-main editor-main" id="main-content" tabindex="-1">
+      <header class="workspace-heading">
+        <h1 id="editor-title" #editorTitle tabindex="-1">
+          @if (editing()) {
+            Modifica itinerario
+          } @else if (tab === 'create') {
+            Inserisci itinerario
+          } @else if (tab === 'stop') {
+            Inserisci tappa
+          } @else {
+            {{ detail()?.title ?? (detailId() ? 'Dettaglio itinerario' : 'I miei itinerari') }}
+          }
+        </h1>
+        @if (!detailId()) {
+          @switch (tab) {
+            @case ('itineraries') {
+              <p>Gestisci le bozze e gli itinerari pubblicati.</p>
+            }
+            @case ('create') {
+              <p>Parti da una bozza vuota o da un itinerario esistente.</p>
+            }
+            @case ('stop') {
+              <p>Aggiungi una tappa da riutilizzare negli itinerari.</p>
+            }
+          }
         }
-      </h1>
+      </header>
       @if (logoutError()) {
-        <p class="error" role="alert">Impossibile terminare la sessione. Riprova.</p>
+        <p class="workspace-notice error" role="alert">
+          Impossibile terminare la sessione. Riprova.
+        </p>
       }
       @if (saved()) {
-        <p class="success" role="status">Modifiche salvate.</p>
+        <p class="workspace-notice success" role="status">Modifiche salvate.</p>
       }
       @if (tab === 'itineraries' && !detailId() && deletedTitle(); as title) {
-        <p class="deletion-notice success" role="status">«{{ title }}» eliminato.</p>
+        <p class="workspace-notice deletion-notice success" role="status">
+          «{{ title }}» eliminato.
+        </p>
       }
 
       @if (tab === 'stop') {
@@ -125,7 +141,9 @@
                   <p role="status">Caricamento degli itinerari…</p>
                 } @else if (listError()) {
                   <p class="error" role="alert">Impossibile caricare gli itinerari da duplicare.</p>
-                  <button type="button" class="secondary" (click)="loadItineraries()">Riprova</button>
+                  <button type="button" class="secondary" (click)="loadItineraries()">
+                    Riprova
+                  </button>
                 } @else if (itineraryGroups().length) {
                   <div class="field">
                     <label for="draft-source">Itinerario di origine</label>
@@ -193,7 +211,9 @@
                   } @else {
                     <ng-container *ngTemplateOutlet="participationFields" />
                     @if (participationOpen.value && (!published || requiresConfirmation)) {
-                      <p>Le proposte potranno essere inviate dalla pubblicazione dell’itinerario.</p>
+                      <p>
+                        Le proposte potranno essere inviate dalla pubblicazione dell’itinerario.
+                      </p>
                     }
                   }
                 </fieldset>
@@ -201,6 +221,8 @@
                   [allowEditExisting]="!published"
                   [selected]="selectedStops()"
                   (selectedChange)="changeStops($event)"
+                  [previewedId]="routePreviewStop()?.id ?? null"
+                  (previewed)="routePreviewStop.set($event)"
                   [editing]="stopFormOpen()"
                   (editingChange)="stopFormOpen.set($event)"
                   [error]="stopError()"
@@ -214,6 +236,7 @@
                 <div class="actions">
                   <button
                     type="submit"
+                    [class.action-positive]="editing() && !requiresConfirmation"
                     [disabled]="stopFormOpen() || !canSaveItinerary(requiresConfirmation)"
                   >
                     {{
@@ -241,6 +264,7 @@
             </header>
             <app-route-map
               [stops]="selectedStops()"
+              [catalogPreview]="routePreviewStop()"
               [area]="form.controls.geographicArea.value || 'Italia'"
             />
           </section>
@@ -256,21 +280,39 @@
                 <button type="button" class="secondary" (click)="loadItineraries()">Riprova</button>
               </div>
             } @else {
-              <p>
-                {{
-                  tab === 'revision'
-                    ? 'Non hai ancora itinerari pubblicati da modificare.'
-                    : 'Non hai ancora itinerari.'
-                }}
-              </p>
+              <p>Non hai ancora itinerari.</p>
             }
           </section>
         } @else {
-          @for (group of itineraryGroups(); track group.id) {
+          <div class="list-tools">
+            <label for="editor-itinerary-search">Cerca per titolo</label>
+            <div class="workspace-search">
+              <app-ui-icon name="search" />
+              <input
+                id="editor-itinerary-search"
+                type="search"
+                #listSearch
+                placeholder="Titolo dell’itinerario"
+                [value]="listQuery()"
+                (input)="listQuery.set(listSearch.value)"
+              />
+            </div>
+          </div>
+          @for (group of matchingGroups(); track group.id) {
             <section class="itinerary-group" [attr.aria-labelledby]="group.id">
               <h2 [id]="group.id">
-                {{ group.title }} <span>{{ group.items.length }}</span>
+                <app-ui-icon [name]="group.id === 'published' ? 'check' : 'edit'" />
+                {{ group.title }}
+                <span
+                  class="status-tag"
+                  [attr.data-status]="group.id === 'published' ? 'confirmed' : 'pending'"
+                >
+                  {{ group.items.length }}
+                </span>
               </h2>
+              <div class="itinerary-columns" aria-hidden="true">
+                <span>Itinerario</span><span>Azioni</span>
+              </div>
               <ul>
                 @for (itinerary of group.items; track itinerary.id) {
                   <li class="row itinerary-row">
@@ -279,27 +321,28 @@
                       [routerLink]="['/editor', itinerary.id]"
                       [attr.aria-label]="'Apri itinerario: ' + itinerary.title"
                     >
-                      {{ itinerary.title }}
+                      <span class="itinerary-symbol"><app-ui-icon name="route" /></span>
+                      <span>{{ itinerary.title }}</span>
                     </a>
                     <div class="actions">
                       <button
                         type="button"
-                        class="secondary"
+                        class="action-edit icon-button"
                         [disabled]="saving()"
                         [attr.aria-label]="'Modifica itinerario: ' + itinerary.title"
                         (click)="openEdit(itinerary.id)"
                       >
-                        Modifica
+                        <app-ui-icon name="edit" /> Modifica
                       </button>
                       @if (tab === 'itineraries') {
                         <button
                           type="button"
-                          class="secondary danger"
+                          class="secondary danger icon-button"
                           [disabled]="saving()"
                           [attr.aria-label]="'Elimina itinerario: ' + itinerary.title"
                           (click)="requestDeletion(itinerary, deleteDialog)"
                         >
-                          Elimina
+                          <app-ui-icon name="trash" /> Elimina
                         </button>
                       }
                     </div>
@@ -307,6 +350,10 @@
                 }
               </ul>
             </section>
+          } @empty {
+            <p class="workspace-notice" role="status">
+              Nessun itinerario corrisponde alla ricerca.
+            </p>
           }
         }
       } @else if (opening()) {
@@ -319,7 +366,7 @@
           <section class="panel" aria-labelledby="detail-title">
             <div class="row">
               <h2 id="detail-title">Dati dell’itinerario</h2>
-              <span class="status" [class.confirmed]="itinerary.status === 'confirmed'">
+              <span class="status-tag" [attr.data-status]="itinerary.status">
                 {{ itinerary.status === 'confirmed' ? 'Confermato' : 'In attesa di conferma' }}
               </span>
             </div>
@@ -369,6 +416,7 @@
                 </button>
                 <button
                   type="button"
+                  class="action-positive"
                   [disabled]="saving() || itinerary.stops.length < 2"
                   (click)="confirmItinerary(itinerary)"
                 >
@@ -381,15 +429,6 @@
                 <strong>{{ itinerary.acceptsEconomicStops ? 'Aperta' : 'Chiusa' }}</strong>
               </p>
             }
-            @if (itinerary.status === 'confirmed' && itinerary.proposals?.length) {
-              <app-proposal-review
-                [itineraryId]="itinerary.id"
-                [open]="itinerary.acceptsEconomicStops"
-                [busy]="saving()"
-                [initialProposals]="itinerary.proposals ?? []"
-                [(preview)]="proposalPreview"
-              />
-            }
             <div class="detail-footer">
               <button
                 type="button"
@@ -401,7 +440,7 @@
               </button>
             </div>
           </section>
-          <section class="map-card" aria-labelledby="saved-map-title">
+          <section class="map-card" #savedMap aria-labelledby="saved-map-title">
             <header><h2 id="saved-map-title">Percorso</h2></header>
             <app-route-map
               [stops]="itinerary.stops"
@@ -411,6 +450,18 @@
             />
           </section>
         </div>
+        @if (itinerary.status === 'confirmed' && itinerary.proposals?.length) {
+          <section class="panel" aria-labelledby="editor-proposals-heading">
+            <app-proposal-review
+              [itineraryId]="itinerary.id"
+              [open]="itinerary.acceptsEconomicStops"
+              [busy]="saving()"
+              [initialProposals]="itinerary.proposals ?? []"
+              [(preview)]="proposalPreview"
+              (mapRequested)="revealProposalOnMap(savedMap)"
+            />
+          </section>
+        }
       }
     </main>
   </div>

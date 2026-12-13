@@ -1,249 +1,340 @@
-<!-- The catalog, itinerary summary, and map use the current visitor selection. -->
-<div class="home">
-  <header class="site-header">
-    <div class="site-width header-content">
-      <a class="wordmark" href="/home" aria-label="GYI, pagina iniziale">
-        <img class="brand-mark" src="gyi-mark.png" width="32" height="32" alt="" />
-        <span>GYI.</span>
-      </a>
-      <button class="editor-access" type="button" (click)="loginDialog.showModal()">
-        Login <span aria-hidden="true">↗</span>
-      </button>
-    </div>
-  </header>
+<app-navbar>
+  <button
+    nav-actions
+    class="icon-button login-trigger"
+    type="button"
+    (click)="loginDialog.showModal()"
+  >
+    <app-ui-icon name="login" /> <span>Accedi</span>
+  </button>
+</app-navbar>
 
-  <main class="site-width">
-    <section class="intro" aria-labelledby="home-title">
-      <h1 id="home-title">L’Italia, <em>tappa dopo tappa.</em></h1>
-      <p>
-        Scegli un itinerario e scopri sulla mappa i luoghi da visitare, nell’ordine del percorso.
-      </p>
-    </section>
-
-    <section class="explorer" aria-labelledby="explorer-title">
-      <aside class="catalog">
-        <div class="catalog-menu">
-          <div class="catalog-heading">
-            <span class="catalog-icon" aria-hidden="true">↝</span>
-            <h2 id="explorer-title">Itinerari</h2>
-          </div>
-
-          @if (loadingCatalog()) {
-            <p class="catalog-note" role="status">Caricamento degli itinerari…</p>
-          } @else if (catalogError()) {
-            <p class="catalog-note" role="alert">Impossibile caricare gli itinerari.</p>
-            <button class="retry" type="button" (click)="loadCatalog()">Riprova</button>
-          } @else if (!itineraries().length) {
-            <div class="catalog-empty" role="status">
-              <strong>Nessun itinerario disponibile</strong>
-              <p>Gli itinerari compariranno qui dopo la conferma dell’editor.</p>
-            </div>
-          } @else {
-            <div class="itinerary-field">
-              <label for="home-itinerary">Scegli un itinerario</label>
-              <select
-                #menu
-                id="home-itinerary"
-                [value]="selectedId()"
-                (change)="selectItinerary(menu.value)"
-              >
-                @for (item of itineraries(); track item.id) {
-                  <option [value]="item.id">{{ item.title }}</option>
-                }
-              </select>
-            </div>
+<main
+  class="page-width explorer-page"
+  id="main-content"
+  tabindex="-1"
+  (keydown.escape)="closeStopCard()"
+>
+  @let detail = itinerary();
+  @let stopCount = detail ? detail.stops.length : 0;
+  @let costs = economicStopCosts();
+  <div class="explorer">
+    <div class="planner-selector">
+      <aside class="catalog" id="itinerari" tabindex="-1" aria-labelledby="catalog-title">
+        <div class="catalog-heading">
+          <h1 id="catalog-title">Esplora gli itinerari</h1>
+          @if (itineraries().length) {
+            <span
+              class="catalog-count"
+              [attr.aria-label]="itineraries().length + ' itinerari pubblicati'"
+            >
+              {{ itineraries().length }}
+            </span>
           }
         </div>
 
-        @if (!loadingCatalog() && itineraries().length) {
-          <div class="catalog-result">
-            @if (loadingDetail()) {
-              <p class="catalog-note" role="status">Caricamento del percorso…</p>
-            } @else if (detailError()) {
-              <p class="catalog-note" role="alert">Impossibile caricare questo itinerario.</p>
-              <button class="retry" type="button" (click)="selectItinerary(selectedId())">
-                Riprova
-              </button>
-            } @else if (itinerary(); as detail) {
-              <div class="itinerary-detail">
-                @let costs = economicStopCosts();
-                @if (detail.theme) {
-                  <p class="itinerary-theme">{{ detail.theme }}</p>
-                }
-                <h3>{{ detail.title }}</h3>
-                @if (detail.description) {
-                  <p class="itinerary-description">{{ detail.description }}</p>
-                }
-                @if (detail.variants?.length) {
-                  <p class="itinerary-description" role="status">
-                    @if (costs.average !== null) {
-                      Prezzo medio delle tappe economiche selezionate
-                      <strong>{{ euros.format(costs.average) }} a persona</strong>
-                    } @else {
-                      Seleziona un’esperienza opzionale per calcolare il prezzo medio.
-                    }
-                  </p>
-                }
-                @if (detail.stops.length) {
-                  <ol class="stops" aria-label="Tappe in ordine di visita">
-                    @for (leg of route(); track leg.stop.id; let index = $index) {
-                      @let stop = leg.stop;
-                      <li>
-                        <button
-                          class="stop"
-                          type="button"
-                          [attr.aria-pressed]="activeStopId() === stop.id"
-                          (click)="activeStopId.set(stop.id)"
-                        >
-                          <span class="stop-number" aria-hidden="true">{{ index + 1 }}</span>
-                          <span>
-                            <strong>{{ stop.name }}</strong>
-                            @if (stop.municipality) {
-                              <small>{{ stop.municipality }}</small>
-                            }
-                          </span>
-                        </button>
-                        @if (leg.variants.length) {
-                          <fieldset class="route-variants">
-                            <legend>Esperienze opzionali verso {{ leg.next.name }}</legend>
-                            @for (variant of leg.variants; track variant.id) {
-                              @let position = leg.selected.indexOf(variant);
-                              <div>
-                                <label>
-                                  <input
-                                    type="checkbox"
-                                    #selection
-                                    [checked]="position >= 0"
-                                    (change)="toggleVariant(variant.id, selection.checked)"
-                                  />
-                                  <span>
-                                    <strong>{{ variant.name }}</strong>
-                                    <small>{{ variant.description }}</small>
-                                    <small>{{ experiencePrice(variant.price) }}</small>
-                                  </span>
-                                </label>
-                                @if (leg.selected.length > 1 && position >= 0) {
-                                  <div class="variant-order">
-                                    <small>Posizione {{ position + 1 }}</small>
-                                    <button
-                                      type="button"
-                                      class="secondary"
-                                      [disabled]="position === 0"
-                                      [attr.aria-label]="'Sposta su ' + variant.name"
-                                      title="Sposta su"
-                                      (click)="moveVariant(leg.selected, position, -1)"
-                                    >
-                                      ↑
-                                    </button>
-                                    <button
-                                      type="button"
-                                      class="secondary"
-                                      [disabled]="position === leg.selected.length - 1"
-                                      [attr.aria-label]="'Sposta giù ' + variant.name"
-                                      title="Sposta giù"
-                                      (click)="moveVariant(leg.selected, position, 1)"
-                                    >
-                                      ↓
-                                    </button>
-                                  </div>
-                                }
-                              </div>
-                            }
-                          </fieldset>
-                        }
-                      </li>
-                    }
-                  </ol>
-                  <output class="route-total">
-                    <span>Totale esperienze a persona</span>
-                    <strong>{{ costs.total === 0 ? 'Gratuita' : euros.format(costs.total) }}</strong>
-                  </output>
-                  <button
-                    class="summary-trigger"
-                    type="button"
-                    aria-haspopup="dialog"
-                    aria-controls="route-summary"
-                    (click)="summaryDialog.showModal()"
-                  >
-                    Riepilogo itinerario
-                  </button>
-                  <dialog
-                    #summaryDialog
-                    id="route-summary"
-                    class="modal-dialog route-summary"
-                    aria-labelledby="route-summary-title"
-                  >
-                    <header class="row">
-                      <h2 id="route-summary-title">Riepilogo itinerario</h2>
-                      <button class="secondary" type="button" (click)="summaryDialog.close()">
-                        Chiudi
-                      </button>
-                    </header>
-                    <div class="summary-route-title">
-                      <h3>{{ detail.title }}</h3>
-                      @if (detail.geographicArea) {
-                        <p>{{ detail.geographicArea }}</p>
-                      }
-                    </div>
-                    <p class="route-total">
-                      <span>Totale esperienze a persona</span>
-                      <strong>{{ costs.total === 0 ? 'Gratuita' : euros.format(costs.total) }}</strong>
-                    </p>
-                    <ol class="summary-stops" aria-label="Tappe in ordine di visita">
-                      @for (leg of route(); track leg.stop.id) {
-                        <li>
-                          <strong>{{ leg.stop.name }}</strong>
-                          @if (leg.stop.municipality) {
-                            <small>{{ leg.stop.municipality }}</small>
-                          }
-                          @if (leg.selected.length) {
-                            <p class="summary-segment">Esperienze verso {{ leg.next.name }}</p>
-                            <ol class="summary-experiences">
-                              @for (variant of leg.selected; track variant.id) {
-                                <li>
-                                  <span>{{ variant.name }}</span>
-                                  <small>{{ experiencePrice(variant.price) }}</small>
-                                </li>
-                              }
-                            </ol>
-                          }
-                        </li>
-                      }
-                    </ol>
-                  </dialog>
-                } @else {
-                  <p class="catalog-note">Questo itinerario è senza tappe.</p>
-                }
-              </div>
-            }
+        @if (loadingCatalog()) {
+          <p class="catalog-note" role="status">Caricamento degli itinerari…</p>
+        } @else if (catalogError()) {
+          <p class="catalog-note" role="alert">Impossibile caricare gli itinerari.</p>
+          <button class="catalog-retry secondary" type="button" (click)="loadCatalog()">
+            Riprova
+          </button>
+        } @else if (!itineraries().length) {
+          <p class="catalog-note" role="status">Nessun itinerario disponibile.</p>
+        } @else {
+          <div class="catalog-search">
+            <app-ui-icon name="search" />
+            <input
+              #query
+              type="search"
+              placeholder="Cerca per titolo"
+              aria-label="Cerca un itinerario per titolo"
+              [value]="catalogQuery()"
+              (input)="catalogQuery.set(query.value)"
+            />
           </div>
+
+          @if (visibleItineraries().length) {
+            <ul class="catalog-options" aria-label="Itinerari pubblicati">
+              @for (item of visibleItineraries(); track item.id) {
+                <li>
+                  <button
+                    class="catalog-choice"
+                    type="button"
+                    [attr.aria-pressed]="selectedId() === item.id"
+                    (click)="selectItinerary(item.id)"
+                  >
+                    <span class="catalog-choice-icon"><app-ui-icon name="route" /></span>
+                    <span class="catalog-choice-title">{{ item.title }}</span>
+                    <app-ui-icon [name]="selectedId() === item.id ? 'check' : 'chevron'" />
+                  </button>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="catalog-note" role="status">
+              Nessun risultato per «{{ catalogQuery().trim() }}».
+            </p>
+          }
         }
       </aside>
+    </div>
+    <section class="atlas" id="mappa" tabindex="-1" aria-labelledby="map-title">
+      <div class="atlas-toolbar">
+        <div class="atlas-heading">
+          <h2 id="map-title">{{ detail?.title ?? 'Mappa degli itinerari' }}</h2>
+          <p><app-ui-icon name="pin" /> {{ detail?.geographicArea || 'Italia' }}</p>
+        </div>
+      </div>
 
       <app-route-map
         [stops]="mappedStops()"
-        [area]="itinerary()?.geographicArea || 'Italia'"
+        [area]="detail?.geographicArea || 'Italia'"
         [activeStopId]="activeStopId()"
-        (stopSelected)="activeStopId.set($event)"
+        (stopSelected)="selectMapStop($event, timelineBody)"
       />
     </section>
-  </main>
-</div>
+    <section class="timeline" id="tappe" tabindex="-1" aria-labelledby="timeline-title">
+      <header class="timeline-heading row">
+        <h2 id="timeline-title"><app-ui-icon name="list" /> Tappe del percorso</h2>
+        @if (stopCount) {
+          <div class="timeline-counts">
+            <span class="timeline-count">{{ stopCount }} fisse</span>
+            @if (experienceCount()) {
+              <span class="experience-count" aria-label="Esperienze selezionate"
+                >+{{ experienceCount() }}</span
+              >
+            }
+          </div>
+        }
+      </header>
 
-<dialog #loginDialog class="login-dialog" aria-labelledby="login-title">
+      @if (loadingDetail()) {
+        <p class="route-feedback" role="status">Caricamento del percorso…</p>
+      } @else if (detailError()) {
+        <div class="route-feedback row">
+          <p class="error" role="alert">Impossibile caricare questo itinerario.</p>
+          <button class="secondary" type="button" (click)="selectItinerary(selectedId(), true)">
+            Riprova
+          </button>
+        </div>
+      }
+      <div class="timeline-body" #timelineBody>
+        @if (stopCount) {
+          <ol class="stops" aria-label="Tappe in ordine di visita">
+            @for (leg of route(); track leg.stop.id; let index = $index) {
+              @let stop = leg.stop;
+              @let cardOpen = detailStopId() === stop.id;
+              <li>
+                <div class="stop-panel" [class.open]="cardOpen">
+                  <button
+                    class="stop"
+                    type="button"
+                    [attr.data-stop-id]="stop.id"
+                    [attr.aria-pressed]="activeStopId() === stop.id"
+                    [attr.aria-expanded]="cardOpen"
+                    [attr.aria-controls]="cardOpen ? 'details-' + stop.id : null"
+                    (click)="selectTimelineStop(stop.id)"
+                  >
+                    <span class="stop-number" aria-hidden="true">{{ index + 1 }}</span>
+                    <span class="stop-title">
+                      <strong>{{ stop.name }}</strong>
+                      @if (stop.municipality) {
+                        <small>{{ stop.municipality }}</small>
+                      }
+                    </span>
+                    <app-ui-icon name="chevron" />
+                  </button>
+                  @if (cardOpen) {
+                    <div class="timeline-stop-card" [id]="'details-' + stop.id">
+                      <p>{{ stop.description || 'Descrizione non disponibile.' }}</p>
+                      <app-stop-links [place]="stop" />
+                    </div>
+                  }
+                </div>
+
+                @if (leg.variants.length) {
+                  <fieldset class="route-variants">
+                    <legend>Esperienze facoltative verso {{ leg.next.name }}</legend>
+                    @for (variant of leg.variants; track variant.id) {
+                      @let position = leg.selected.indexOf(variant);
+                      <div
+                        class="variant-card"
+                        [class.selected]="position >= 0"
+                        [class.focused]="activeStopId() === variant.id"
+                        [attr.data-stop-id]="variant.id"
+                      >
+                        <label>
+                          <input
+                            type="checkbox"
+                            [attr.aria-label]="
+                              variant.name + ' · ' + experiencePrice(variant.price)
+                            "
+                            #selection
+                            [checked]="position >= 0"
+                            (change)="toggleVariant(variant.id, selection.checked)"
+                          />
+                          <span class="variant-copy">
+                            <strong>{{ variant.name }}</strong>
+                            <small>{{ variant.description }}</small>
+                          </span>
+                          <span class="variant-state">
+                            <app-ui-icon [name]="position >= 0 ? 'check' : 'plus'" />
+                            {{ position >= 0 ? 'Inclusa' : 'Aggiungi' }}
+                          </span>
+                        </label>
+                        <div class="variant-footer">
+                          <span class="variant-price">{{ experiencePrice(variant.price) }}</span>
+                          <app-stop-links [place]="variant" />
+                        </div>
+                        @if (leg.selected.length > 1 && position >= 0) {
+                          <div class="variant-order">
+                            <small>Posizione {{ position + 1 }}</small>
+                            <button
+                              type="button"
+                              class="secondary"
+                              [disabled]="position === 0"
+                              [attr.aria-label]="'Sposta su ' + variant.name"
+                              title="Sposta su"
+                              (click)="moveVariant(leg.selected, position, -1)"
+                            >
+                              ↑
+                            </button>
+                            <button
+                              type="button"
+                              class="secondary"
+                              [disabled]="position === leg.selected.length - 1"
+                              [attr.aria-label]="'Sposta giù ' + variant.name"
+                              title="Sposta giù"
+                              (click)="moveVariant(leg.selected, position, 1)"
+                            >
+                              ↓
+                            </button>
+                          </div>
+                        }
+                      </div>
+                    }
+                  </fieldset>
+                }
+              </li>
+            }
+          </ol>
+        } @else {
+          <p class="timeline-empty">
+            {{
+              detail ? 'Questo itinerario è senza tappe.' : 'Le tappe del percorso appariranno qui.'
+            }}
+          </p>
+        }
+      </div>
+
+      @if (detail?.theme || detail?.description) {
+        <div class="itinerary-context">
+          @if (detail?.theme; as theme) {
+            <span class="route-theme">{{ theme }}</span>
+          }
+          @if (detail?.description; as description) {
+            @if (description.length > 180) {
+              <details>
+                <summary>Descrizione itinerario</summary>
+                <p>{{ description }}</p>
+              </details>
+            } @else {
+              <p>{{ description }}</p>
+            }
+          }
+        </div>
+      }
+
+      @if (stopCount) {
+        <div class="timeline-summary">
+          @if (detail?.variants?.length) {
+            <p class="average-price" role="status">
+              @if (costs.average !== null) {
+                Prezzo medio delle tappe economiche selezionate
+                <strong>{{ euros.format(costs.average) }} a persona</strong>
+              } @else {
+                Seleziona un’esperienza opzionale per calcolare il prezzo medio.
+              }
+            </p>
+          }
+          <output class="route-total">
+            <span>Totale esperienze a persona</span>
+            <strong>{{ costs.total === 0 ? 'Gratuita' : euros.format(costs.total) }}</strong>
+          </output>
+          <button
+            class="summary-trigger icon-button"
+            type="button"
+            aria-haspopup="dialog"
+            aria-controls="route-summary"
+            (click)="summaryDialog.showModal()"
+          >
+            <app-ui-icon name="list" /> Riepilogo itinerario
+          </button>
+        </div>
+
+        <dialog
+          #summaryDialog
+          id="route-summary"
+          class="modal-dialog route-summary"
+          aria-labelledby="route-summary-title"
+        >
+          <header class="row">
+            <h2 id="route-summary-title">Riepilogo itinerario</h2>
+            <button class="secondary" type="button" (click)="summaryDialog.close()">Chiudi</button>
+          </header>
+          <div class="summary-route-title">
+            <h3>{{ detail?.title }}</h3>
+            @if (detail?.geographicArea; as area) {
+              <p>{{ area }}</p>
+            }
+          </div>
+          <p class="route-total">
+            <span>Totale esperienze a persona</span>
+            <strong>{{ costs.total === 0 ? 'Gratuita' : euros.format(costs.total) }}</strong>
+          </p>
+          <ol class="summary-stops" aria-label="Tappe in ordine di visita">
+            @for (leg of route(); track leg.stop.id) {
+              <li>
+                <strong>{{ leg.stop.name }}</strong>
+                @if (leg.stop.municipality) {
+                  <small>{{ leg.stop.municipality }}</small>
+                }
+                @if (leg.selected.length) {
+                  <p class="summary-segment">Esperienze verso {{ leg.next.name }}</p>
+                  <ol class="summary-experiences">
+                    @for (variant of leg.selected; track variant.id) {
+                      <li>
+                        <span>{{ variant.name }}</span>
+                        <small>{{ experiencePrice(variant.price) }}</small>
+                      </li>
+                    }
+                  </ol>
+                }
+              </li>
+            }
+          </ol>
+        </dialog>
+      }
+    </section>
+  </div>
+</main>
+
+<dialog #loginDialog class="modal-dialog login-dialog" aria-labelledby="login-title">
   <button
     class="close-dialog"
     type="button"
     (click)="loginDialog.close()"
     aria-label="Chiudi accesso"
   >
-    ×
+    <app-ui-icon name="close" />
   </button>
   <h2 id="login-title">Accedi a GYI</h2>
   <form [formGroup]="form" (ngSubmit)="login()">
     <div class="field">
       <label for="username">Nome utente</label>
-      <input id="username" autocomplete="username" formControlName="username" required />
+      <input id="username" autocomplete="username" formControlName="username" required autofocus />
     </div>
     <div class="field">
       <label for="password">Password</label>
@@ -258,6 +349,8 @@
     @if (failed()) {
       <p class="error" role="alert">Nome utente o password non validi.</p>
     }
-    <button type="submit" [disabled]="signingIn()">Accedi</button>
+    <button class="login-trigger" type="submit" [disabled]="signingIn()">
+      <span>{{ signingIn() ? 'Accesso in corso…' : 'Accedi' }}</span>
+    </button>
   </form>
 </dialog>

@@ -1,0 +1,221 @@
+Id,Name,Shape Library,Page ID,Contained By,Group,Line Source,Line Destination,Source Arrow,Destination Arrow,Status,Text Area 1,Text Area 2,Text Area 3,Comments,Notes,Shape ID
+1,Document,,,,,,,,,Draft,Untitled,,,,,d4fb4856-c234-4710-a4ad-ada726379caf
+2,Page,,,,,,,,,,Page 1,,,,,0_0
+3,SparkFrameBlock,Lucidspark Shapes,2,,,,,,,,controllers,,,,,UBZU0s4a4-cW
+4,SparkFrameBlock,Lucidspark Shapes,2,,,,,,,,dataModels,,,,,UBZUueAtkhzG
+5,SparkFrameBlock,Lucidspark Shapes,2,,,,,,,,database,,,,,UBZUaypJ2JDv
+6,SparkFrameBlock,Lucidspark Shapes,2,,,,,,,,security,,,,,UBZUtIRWLtJk
+7,SparkFrameBlock,Lucidspark Shapes,2,,,,,,,,,,,,,362UF-NE1XHl
+8,Class,UML,2,3,,,,,,,EconomicStopsController,,"​+ Open(CancellationToken): Task<IActionResult>
++ Mine(CancellationToken): Task<IActionResult>
++ History(Guid, CancellationToken): Task<IActionResult>
++ Revise(Guid, ProposeEconomicStop, CancellationToken): Task<IActionResult>
++ Withdraw(Guid, CancellationToken): Task<IActionResult>
++ Inbox(CancellationToken): Task<IActionResult>
++ ChangeActivityCap(string, CancellationToken): Task<IActionResult>
++ ReadNotification(Guid, CancellationToken): Task<IActionResult>
++ UpdateNotificationSettings(NotificationSettingsInput, CancellationToken): Task<IActionResult>
++ Submit(ProposeEconomicStop, CancellationToken): Task<IActionResult>
++ Resubmit(Guid, ProposeEconomicStop, CancellationToken): Task<IActionResult>
++ ForEditor(Guid, CancellationToken): Task<IActionResult>
++ Review(Guid, Guid, ReviewEconomicStop, CancellationToken): Task<IActionResult>
++ Remove(Guid, Guid, CancellationToken): Task<IActionResult>
+- CreateProposal(ProposeEconomicStop, Guid?, CancellationToken): Task<IActionResult>
+- ReadInput(ProposeEconomicStop): EconomicStopInput?
+- InvalidSegment(): IActionResult
+- Changed(): ObjectResult
+- Closed(): ObjectResult",,,QBZUkQuU6_iT
+9,Class,UML,2,3,,,,,,,ItinerariesController,,"​+ Create(CreateDraft, CancellationToken): Task<ActionResult<ItinerarySummary>>
++ Mine(CancellationToken): Task<ActionResult<IReadOnlyList<ItinerarySummary>>>
++ Detail(Guid, CancellationToken): Task<ActionResult<ItineraryDetail>>
++ Delete(Guid, CancellationToken): Task<IActionResult>
++ Public(CancellationToken): Task<ActionResult<IReadOnlyList<ItinerarySummary>>>
++ PublicDetail(Guid, CancellationToken): Task<ActionResult<ItineraryDetail>>
++ Update(Guid, UpdateDraft, CancellationToken): Task<IActionResult>
++ ProposeRevision(Guid, RevisePublishedItinerary, CancellationToken): Task<IActionResult>
++ Confirm(Guid, CancellationToken): Task<IActionResult>
++ UpdateParticipation(Guid, ParticipationInput, CancellationToken): Task<IActionResult>
++ UpdateStops(Guid, UpdateDraftStops, CancellationToken): Task<IActionResult>
+- ListItineraries(Guid?, CancellationToken): Task<ActionResult<IReadOnlyList<ItinerarySummary>>>
+- WriteResponse(ItineraryWriteResult): ActionResult
+- InvalidStops(string): ActionResult
+- ItineraryResponse(...): ItineraryDetail
+- ValidateItinerary(...): void
+- ReadSelection(...): DraftStopChange[]
+- ValidateMinimumStops(int): void
+- CatalogSelection(Guid[]): DraftStopChange[]",,,QBZU4Q9tj3rp
+10,Class,UML,2,3,,,,,,,SessionController,,"​+ Login(DemoCredentials): Task<IActionResult>
++ Current(): IActionResult
++ Logout(): Task<IActionResult>
+- Describe(ClaimsPrincipal): object",,,QBZU0vVK55sF
+11,Class,UML,2,3,,,,,,,StopInputValidation,,"​- Validate(ModelStateDictionary, DraftStopDetails, string): void
+- IsValidCap(string?): bool
+- ValidateText(ModelStateDictionary, string, string?): void
+- ValidateCoordinate(ModelStateDictionary, string, decimal?, int, string): void",,,QBZUVk4kwkf2
+12,Class,UML,2,3,,,,,,,StopsController,,"​+ Create(DraftStopDetails, CancellationToken): Task<ActionResult<Stop>>
++ Get(CancellationToken): Task<ActionResult<IReadOnlyList<Stop>>>
++ Fixed(CancellationToken): Task<ActionResult<IReadOnlyList<Stop>>>
+- ListStops(bool, CancellationToken): Task<ActionResult<IReadOnlyList<Stop>>>",,,QBZUaxG3Rz0N
+13,Class,UML,2,4,,,,,,,Itinerary,"​+ Id: Guid
++ Title: string
++ Theme: string?
++ Description: string
++ GeographicArea: string?
++ Status: ItineraryStatus
++ AcceptsEconomicStops: bool
++ IsCustomizable: bool
++ CreatedBy: Guid?
++ UpdatedBy: Guid?
++ CreatedAt: DateTime?
++ UpdatedAt: DateTime?
++ Stops: List<Stop>","​+ GetSegments(): IReadOnlyList<Segment>
++ AddFacultativeStop(Stop, int): bool
++ GetApprovedStops(): List<Stop>
++ GetJSONData(): JsonObject",,,QBZU0wiK4lFG
+14,Class,UML,2,5,,,,,,,DatabaseConfiguration,,"​+ CreateConnectionString(string?, string?): string
+- CreateConnectionString(string?): string",,,QBZUZEH_y-0n
+15,Class,UML,2,4,,,,,,,Stop,"​- numericCap: decimal
++ NumericCap: decimal
++ Id: Guid
++ Name: string
++ Description: string
++ Latitude: decimal
++ Longitude: decimal
++ IsFixed: bool
++ Status: string
++ Cap: string?
++ Price: decimal
++ Municipality: string?
++ Province: string?
++ SourceUrl: string?
++ ProposedBy: Guid?
++ CreatedAt: DateTime?
++ UpdatedAt: DateTime?
++ ApprovedBy: Guid?
++ ApprovedAt: DateTime?
++ CanAddToItinerary: bool",​+ GetJSONData(): JsonObject,,,QBZUdh2U41Sl
+16,Class,UML,2,6,,,,,,,DemoEditor,"​- Id: Guid
+- SecondId: Guid
+- OperatorId: Guid
+- SecondOperatorId: Guid","​- EnsureExistsAsync(NpgsqlConnection, NpgsqlTransaction, CancellationToken): Task<bool>",,,QBZU2E1z-M3S
+17,Class,UML,2,5,,,,,,,DatabaseInitializer,,​+ InitializeAsync(CancellationToken): Task<bool>,,,QBZUXoFYCAOf
+18,Class,UML,2,5,,,,,,,EconomicStopsService,"​- VariantColumns: const string
+- ProposalColumns: const string
+- SegmentExists: const string
+- SelectedSegment: const string","​+ GetOpenItinerariesAsync(CancellationToken): Task<IReadOnlyList<OpenItinerary>>
++ GetByOperatorAsync(Guid, CancellationToken): Task<IReadOnlyList<EconomicStopProposal>>
++ GetHistoryAsync(Guid, Guid, CancellationToken): Task<IReadOnlyList<EconomicStopProposalHistoryEntry>?>
++ GetInboxAsync(Guid, CancellationToken): Task<OperatorInbox>
++ SetActivityCapAsync(Guid, int, bool, CancellationToken): Task
++ ReadNotificationAsync(Guid, Guid, CancellationToken): Task<bool>
++ SetNotificationsEnabledAsync(Guid, bool, CancellationToken): Task<bool>
++ GetForEditorAsync(Guid, Guid, CancellationToken): Task<IReadOnlyList<EconomicStopProposal>?>
++ GetPublicVariantsAsync(Guid, CancellationToken): Task<IReadOnlyList<EconomicStopVariant>>
++ SubmitAsync(Guid, EconomicStopInput, CancellationToken): Task<(ProposalWriteResult, Guid?)>
++ ResubmitAsync(Guid, Guid, EconomicStopInput, CancellationToken): Task<(ProposalWriteResult, Guid?)>
++ ReviseAsync(Guid, Guid, int, EconomicStopInput, CancellationToken): Task<ProposalWriteResult>
++ WithdrawAsync(Guid, Guid, CancellationToken): Task<bool>
++ ReviewAsync(Guid, Guid, Guid, int, bool, string?, CancellationToken): Task<ProposalWriteResult>
++ RemoveAsync(Guid, Guid, Guid, CancellationToken): Task<bool>
+- InsertProposalAsync(...): Task<(ProposalWriteResult, Guid?)>
+- AddStopInput(...): void
+- LockParticipationAsync(...): Task<bool?>
+- ReadVariant(...): EconomicStopVariant
+- FormatCap(int): string
+- ReadText(...): string?
+- ReadProposalsAsync(...): Task<IReadOnlyList<EconomicStopProposal>?>
+- ReadProposal(...): EconomicStopProposal",,,QBZU9VhUM.FL
+19,Class,UML,2,7,,,,,,,"«interface»
+IEconomicStopStore","​+ GetOpenItinerariesAsync(CancellationToken): Task<IReadOnlyList<OpenItinerary>>
++ GetByOperatorAsync(Guid, CancellationToken): Task<IReadOnlyList<EconomicStopProposal>>
++ GetHistoryAsync(Guid, Guid, CancellationToken): Task<IReadOnlyList<EconomicStopProposalHistoryEntry>?>
++ GetInboxAsync(Guid, CancellationToken): Task<OperatorInbox>
++ SetActivityCapAsync(Guid, int, bool, CancellationToken): Task
++ ReadNotificationAsync(Guid, Guid, CancellationToken): Task<bool>
++ SetNotificationsEnabledAsync(Guid, bool, CancellationToken): Task<bool>
++ GetForEditorAsync(Guid, Guid, CancellationToken): Task<IReadOnlyList<EconomicStopProposal>?>
++ GetPublicVariantsAsync(Guid, CancellationToken): Task<IReadOnlyList<EconomicStopVariant>>
++ SubmitAsync(...): Task<(ProposalWriteResult, Guid?)>
++ ResubmitAsync(...): Task<(ProposalWriteResult, Guid?)>
++ ReviseAsync(...): Task<ProposalWriteResult>
++ WithdrawAsync(...): Task<bool>
++ ReviewAsync(...): Task<ProposalWriteResult>
++ RemoveAsync(...): Task<bool>",,,,QBZUizThBKcG
+20,Class,UML,2,7,,,,,,,"«interface»
+IItineraryStore","​+ CreateCatalogStopAsync(...): Task<Stop?>
++ GetStopsAsync(bool, CancellationToken): Task<IReadOnlyList<Stop>>
++ GetItinerariesAsync(...): Task<IReadOnlyList<...>>
++ GetItineraryAsync(...): Task<Itinerary?>
++ DeleteItineraryAsync(...): Task<ItineraryWriteResult>
++ CreateItineraryAsync(...): Task<(ItineraryWriteResult, Guid)>
++ DuplicateItineraryAsync(...): Task<(ItineraryWriteResult, Guid)>
++ ProposeRevisionAsync(...): Task<ItineraryWriteResult>
++ UpdateDraftAsync(...): Task<ItineraryWriteResult>
++ ConfirmItineraryAsync(...): Task<ItineraryWriteResult>
++ UpdateParticipationAsync(...): Task<bool>",,,,QBZUc7UCqVH0
+21,Class,UML,2,5,,,,,,,PostgresDBService,"​- Accepted: const string
+- Pending: static readonly string
+- Confirmed: static readonly string
+- StopColumns: const string
+- ValidFixedStop: const string
+- StopIdentity: const string
+- VisibleItinerary: const string
+- ItineraryFieldsAssignment: const string","​+ CreateCatalogStopAsync(...): Task<Stop?>
++ GetStopsAsync(bool, CancellationToken): Task<IReadOnlyList<Stop>>
++ GetItinerariesAsync(...): Task<IReadOnlyList<...>>
++ GetItineraryAsync(...): Task<Itinerary?>
++ DeleteItineraryAsync(...): Task<ItineraryWriteResult>
++ CreateItineraryAsync(...): Task<(ItineraryWriteResult, Guid)>
++ DuplicateItineraryAsync(...): Task<(ItineraryWriteResult, Guid)>
++ ProposeRevisionAsync(...): Task<ItineraryWriteResult>
++ UpdateDraftAsync(...): Task<ItineraryWriteResult>
++ ConfirmItineraryAsync(...): Task<ItineraryWriteResult>
++ UpdateParticipationAsync(...): Task<bool>
+- SaveNewDraftAsync(...): Task<(ItineraryWriteResult, Guid)>
+- InsertStopAsync(...): Task<Stop>
+- UpdateItineraryAsync(...): Task<ItineraryWriteResult>
+- WriteStopsAsync(...): Task<ItineraryWriteResult>
+- CopyPrivateStopsAsync(...): Task<Dictionary<Guid, Guid>>
+- LockFixedStopsAsync(...): Task<bool>
+- HasDistinctStopsAsync(...): Task<bool>
+- HasDuplicateItineraryAsync(...): Task<bool>
+- ReadStopOrderAsync(...): Task<Guid[]>
+- HasDuplicateStopIds(...): bool
+- ReadStop(...): Stop
+- ReadText(...): string?
+- ReadNullable<T>(...): T?
+- AddEditorScope(...): void
+- AddItineraryFields(...): void
+- ReadItineraryStatus(...): ItineraryStatus
+- ToDatabaseStatus(...): string",,,QBZU7C-E~ouE
+22,Class,UML,2,6,,,,,,,SecurityManager,"​+ EditorRole: const string
++ OperatorRole: const string","​+ Authenticate(string?, string?): ClaimsPrincipal?
++ AuthorizeEditor(): Guid
++ AuthorizeOperator(): Guid
+- Authorize(string): Guid",,,QBZU8x7DM3XK
+23,Text,Standard,2,,,,,,,,Usage,,,,,cJ2UfgxMm8nW
+24,Text,Standard,2,,,,,,,,Usage,,,,,uJ2Uv0X~LoA5
+25,Class,UML,2,,,,,,,,"«interface»
+IDataModel","​+ GetJSONData(): JsonObject
++ GetJSONDataString(): string
+- Serialize<T>(T): JsonObject",,,,QBZUuS28RnwG
+26,Class,UML,2,4,,,,,,,Segment,"​+ ItineraryId: Guid
++ DepartureStopId: Guid
++ ArrivalStopId: Guid
++ Order: int","​+ Segment(Guid, Guid, Guid, int)
++ GetJSONData(): JsonObject",,,QBZUizFbG_~h
+27,Text,Standard,2,,,,,,,,Constructor,,,,,AI2UUTom~Rk~
+28,Line,,2,,,3,19,None,Arrow,,,,,,,KHZUeGtcveS0
+29,Line,,2,,,9,13,None,Arrow,,,,,,,MDZUWO4wbgcm
+30,Line,,2,,,12,15,None,Arrow,,,,,,,5DZUDfY~i.OX
+31,Line,,2,,,9,20,None,Arrow,,Constructor,,,,,bK2UViBmozEz
+32,Line,,2,,,31,19,None,Arrow,,,,,,,cL2UXTu_VvIy
+33,Line,,2,,,22,3,Arrow,None,,,,,,,​-Q2Ugidka8p5
+34,Line,,2,,,12,20,None,Arrow,,Constructor,,,,,TS2Uw6FQDTv8
+35,Line,,2,,,25,4,None,Generalization,,Implementation,,,,,2W2U3VH9s2w.
+36,Line,,2,,,19,18,None,Generalization,,Implementation,,,,,rY2U6QCSYsYn
+37,Line,,2,,,20,21,None,Generalization,,Implementation,,,,,bZ2Ur1D9k9GG
+38,Line,,2,,,13,15,Composition,None,,,,,,,4Z2UXUyx5.yb
+39,Line,,2,,,26,13,None,Aggregation,,,,,,,C02UxwFzHBz0
+40,Line,,2,,,7,13,None,Arrow,,Usage,,,,,f32UuUqqVfmb
+41,Line,,2,,,40,15,None,Arrow,,,,,,,A82UKCSfRQ5D

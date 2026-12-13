@@ -1,0 +1,69 @@
+.login-trigger:enabled:is(:hover, :focus-visible) {
+  box-shadow: 0 4px 12px #244ed338;
+}
+
+.summary-trigger {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-color: transparent;
+  --glow-color: #93e8ff48;
+}
+
+.summary-trigger::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(110deg, #4424b6, #274ce1 52%, #006baf);
+  opacity: 0;
+  pointer-events: none;
+  content: '';
+}
+
+.summary-trigger:enabled:is(:hover, :focus-visible)::before {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .login-trigger app-ui-icon {
+    transition: translate 180ms ease-out;
+  }
+
+  .summary-trigger::before {
+    translate: -100% 0;
+    transition:
+      translate 420ms cubic-bezier(0.2, 0.8, 0.24, 1),
+      opacity 280ms;
+  }
+
+  .summary-trigger:enabled:is(:hover, :focus-visible)::before {
+    translate: 0 0;
+  }
+
+  .login-trigger:enabled:is(:hover, :focus-visible) app-ui-icon {
+    translate: 0.18rem 0;
+  }
+
+  .summary-trigger:enabled:is(:hover, :focus-visible) app-ui-icon {
+    animation: summary-in 380ms ease-out;
+  }
+
+  .catalog-choice:hover > app-ui-icon,
+  .stop[aria-expanded='false']:hover app-ui-icon {
+    translate: 3px 0;
+  }
+
+  .catalog-choice > app-ui-icon,
+  .stop app-ui-icon {
+    transition:
+      translate 200ms ease-out,
+      rotate 180ms ease-out;
+  }
+
+  @keyframes summary-in {
+    from {
+      opacity: 0;
+      translate: -1.2rem 0;
+    }
+  }
+}

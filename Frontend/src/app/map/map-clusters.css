@@ -1,0 +1,71 @@
+.route-map__cluster {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid white;
+  border-radius: 9px;
+  background: #36414d;
+  color: white;
+  font:
+    750 0.9rem/1 system-ui,
+    sans-serif;
+  box-shadow:
+    0 -4px 0 -2px #a5afb8,
+    0 -6px 0 -3px white,
+    0 -9px 0 -5px #677480,
+    0 -10px 0 -5px white,
+    0 3px 8px #19242e50;
+  cursor: zoom-in;
+}
+
+.route-map__cluster::after {
+  content: 'tappe';
+  font:
+    600 0.56rem/1.1 system-ui,
+    sans-serif;
+}
+
+.route-map__cluster.route-map__compact {
+  border-radius: 6px;
+  font-size: 0.8rem;
+}
+
+.route-map__cluster.route-map__compact::after {
+  content: none;
+}
+
+.route-map__marker.route-map__compact::before {
+  transform: rotate(calc(45deg + var(--pin-angle, 0deg)));
+  width: 22px;
+  top: 2px;
+}
+
+.route-map__marker.route-map__compact span {
+  line-height: 14px;
+  margin-top: 6px;
+  font-size: 11px;
+}
+
+.route-map__cluster.route-map__marker--active {
+  outline: 3px solid #101820;
+  outline-offset: 1px;
+}
+
+.route-map__cluster:is(:hover, :focus-visible) {
+  background: #18212b;
+  filter: drop-shadow(0 3px 5px #17202a55);
+}
+
+.route-map__choices {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.route-map__choices button {
+  border: none;
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+  text-align: left;
+  overflow-wrap: anywhere;
+}

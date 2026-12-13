@@ -30,6 +30,7 @@ export interface FixedStop {
   municipality: string | null;
   province: string | null;
   sourceUrl: string | null;
+  coverImageUrl?: string | null;
 }
 
 export interface CatalogStop extends FixedStop {
@@ -45,6 +46,7 @@ export interface StopDetails extends StopPosition {
   municipality: string;
   province: string;
   sourceUrl: string | null;
+  coverImageUrl: string | null;
 }
 
 /** A selected stop reference or the inline details to save as part of the itinerary. */

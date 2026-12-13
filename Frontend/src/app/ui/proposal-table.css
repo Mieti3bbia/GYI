@@ -1,0 +1,112 @@
+.proposal-table-scroll {
+  min-width: 0;
+  overflow: auto;
+  max-height: 65vh;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+}
+
+.proposal-table {
+  width: 100%;
+  min-width: 54rem;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.84rem;
+  line-height: 1.4;
+  text-align: start;
+}
+
+.proposal-table thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--ui-field);
+  color: var(--ui-muted);
+}
+
+.proposal-table :is(th, td) {
+  padding: 0.65rem 0.75rem;
+  border-bottom: 1px solid var(--ui-line);
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.proposal-table thead th {
+  padding-block: 0.32rem;
+  vertical-align: middle;
+}
+
+.proposal-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.proposal-table tbody tr:hover {
+  background: var(--ui-field);
+}
+.proposal-table tbody tr.previewed {
+  background: var(--ui-accent-soft);
+}
+.proposal-table [scope='row'] {
+  min-width: 12rem;
+}
+.proposal-table time,
+.proposal-table .numeric {
+  white-space: nowrap;
+}
+.proposal-table .actions {
+  gap: 0.3rem;
+}
+.proposal-table details {
+  margin-top: 0.25rem;
+  color: var(--ui-muted);
+  font-weight: 400;
+}
+.proposal-table details p {
+  margin-top: 0.35rem;
+  white-space: pre-wrap;
+}
+.proposal-table summary {
+  cursor: pointer;
+}
+.proposal-table tbody button {
+  min-height: 2rem;
+  padding: 0.28rem 0.48rem;
+  font-size: inherit;
+}
+
+.proposal-table .status-tag,
+.proposal-table td:last-child button {
+  overflow-wrap: normal;
+}
+
+.proposal-table td:has(.status-tag) {
+  min-width: 7.5rem;
+}
+
+.proposal-table td:last-child {
+  min-width: 6rem;
+}
+
+.operator-proposals .proposal-table td:last-child {
+  min-width: 11.5rem;
+}
+
+.proposal-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.15rem;
+  padding: 0.25rem 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  white-space: nowrap;
+}
+
+.proposal-table [aria-sort] .proposal-sort {
+  color: var(--ui-accent);
+}
+.proposal-sort:hover {
+  color: var(--ui-accent);
+}

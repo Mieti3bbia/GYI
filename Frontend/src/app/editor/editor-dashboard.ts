@@ -28,13 +28,14 @@ import {
   ItineraryDetail,
   ItinerarySummary,
   StopDetails,
-  StopPosition,
 } from '../api/itineraries-api';
 import { DemoSession } from '../auth/demo-session';
-import { RouteMap } from '../map/route-map';
+import { type MapStop, RouteMap } from '../map/route-map';
+import { Navbar } from '../ui/navbar';
+import { UiIcon } from '../ui/ui-icon';
 import { ProposalReview } from './proposal-review';
 import { EditorStop, StopPicker } from './stop-picker';
-import { StopForm } from './stop-form';
+import { StopForm, type StopPreview } from './stop-form';
 
 function requiredText(control: AbstractControl<string>) {
   return control.value.trim() ? null : { required: true };
@@ -50,6 +51,8 @@ function requiredText(control: AbstractControl<string>) {
     StopForm,
     RouteMap,
     ProposalReview,
+    Navbar,
+    UiIcon,
   ],
   templateUrl: './editor-dashboard.html',
   styleUrl: './editor-dashboard.css',
@@ -76,13 +79,9 @@ export class EditorDashboard {
     geographicArea: ['', requiredText],
   });
   protected readonly itineraries = signal<ItinerarySummary[]>([]);
-  protected readonly activeTab = signal<'itineraries' | 'create' | 'revision' | 'stop'>(
-    'itineraries',
-  );
-  // Published revisions start from confirmed routes. The main list includes drafts as well.
+  protected readonly activeTab = signal<'itineraries' | 'create' | 'stop'>('itineraries');
   protected readonly itineraryGroups = computed(() => {
     const items = this.itineraries();
-    const publishedOnly = this.activeTab() === 'revision';
     return [
       { id: 'drafts', title: 'Bozze', items: items.filter(({ status }) => status === 'pending') },
       {
@@ -90,7 +89,17 @@ export class EditorDashboard {
         title: 'Pubblicati',
         items: items.filter(({ status }) => status === 'confirmed'),
       },
-    ].filter((group) => group.items.length && (!publishedOnly || group.id === 'published'));
+    ].filter((group) => group.items.length);
+  });
+  protected readonly listQuery = signal('');
+  protected readonly matchingGroups = computed(() => {
+    const query = this.listQuery().trim().toLocaleLowerCase('it');
+    return this.itineraryGroups()
+      .map((group) => ({
+        ...group,
+        items: group.items.filter(({ title }) => title.toLocaleLowerCase('it').includes(query)),
+      }))
+      .filter(({ items }) => items.length);
   });
   protected readonly loading = signal(false);
   protected readonly listError = signal(false);
@@ -115,6 +124,7 @@ export class EditorDashboard {
   protected readonly detailId = signal<string | null>(null);
   protected readonly dashboardLink = ['/editor', this.session.id];
   protected readonly selectedStops = signal<EditorStop[]>([]);
+  protected readonly routePreviewStop = signal<CatalogStop | null>(null);
   protected readonly stopError = signal<string | null>(null);
   protected readonly draftSource = signal<{ id: string; loading: boolean; error?: string } | null>(
     null,
@@ -135,7 +145,7 @@ export class EditorDashboard {
   protected readonly stopFormOpen = signal(false);
   protected readonly saved = signal(false);
   protected readonly logoutError = signal(false);
-  protected readonly catalogStopPreview = signal<(StopPosition & { id: string })[]>([]);
+  protected readonly catalogStopPreview = signal<MapStop[]>([]);
   protected readonly catalogStopSaved = signal<CatalogStop | null>(null);
   protected readonly catalogStopError = signal<string | null>(null);
   protected readonly participationOpen = new FormControl(false, { nonNullable: true });
@@ -367,6 +377,7 @@ export class EditorDashboard {
 
   protected changeStops(stops: EditorStop[]): void {
     this.selectedStops.set(stops);
+    if (stops.some(({ id }) => id === this.routePreviewStop()?.id)) this.routePreviewStop.set(null);
     this.stopError.set(null);
   }
 
@@ -403,6 +414,7 @@ export class EditorDashboard {
     this.draftSource.set(null);
     this.editing.set(false);
     this.stopFormOpen.set(false);
+    this.routePreviewStop.set(null);
   }
 
   protected showCatalogStopForm(): void {
@@ -413,17 +425,11 @@ export class EditorDashboard {
     this.catalogStopPreview.set([]);
   }
 
-  protected showRevision(): void {
-    this.cancelEdit();
-    this.activeTab.set('revision');
-    this.loadItineraries();
-  }
-
   protected openEdit(id: string): void {
     void this.router.navigate(['/editor', id, 'modifica']);
   }
 
-  protected previewCatalogStop(details: StopPosition | null): void {
+  protected previewCatalogStop(details: StopPreview | null): void {
     this.catalogStopPreview.set(
       details ? [{ ...details, id: 'preview', name: details.name || 'Nuova tappa' }] : [],
     );
@@ -524,6 +530,10 @@ export class EditorDashboard {
 
   protected retryDetail(): void {
     this.reloadDetail.next();
+  }
+
+  protected revealProposalOnMap(map: HTMLElement): void {
+    map.scrollIntoView?.({ block: 'nearest' });
   }
 
   protected logout(): void {

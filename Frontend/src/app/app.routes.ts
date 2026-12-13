@@ -9,21 +9,25 @@ export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'home' },
   {
     path: 'home',
+    title: 'Esplora gli itinerari | GYI',
     loadComponent: () => import('./home/home').then(({ Home }) => Home),
   },
   {
     path: 'editor/:id/modifica',
+    title: 'Modifica itinerario | GYI',
     loadComponent: loadEditor,
     canActivate: [editorGuard],
     data: { edit: true },
   },
   {
     path: 'editor/:id',
+    title: 'Area editor | GYI',
     loadComponent: loadEditor,
     canActivate: [editorGuard],
   },
   {
     path: 'operatore',
+    title: 'Area operatore | GYI',
     loadComponent: () =>
       import('./operator/operator-dashboard').then(({ OperatorDashboard }) => OperatorDashboard),
     canActivate: [operatorGuard],

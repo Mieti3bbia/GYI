@@ -1,26 +1,77 @@
 <!-- Leaflet owns the tagged surface while Angular owns the surrounding controls and feedback. -->
-<div class="route-map">
+<div
+  #frame
+  class="route-map"
+  [class.route-map--fullscreen]="fullscreen()"
+  (fullscreenchange)="syncFullscreen(frame)"
+>
   <div
     #surface
     class="route-map__surface"
     [class.route-map__surface--placement]="allowPlacement() && focusedSegment()"
     role="region"
     [attr.aria-label]="
-      focusedSegment() ? 'Mappa del segmento e della tappa proposta'
-        : proposedStop() ? 'Mappa della tappa proposta' : 'Mappa delle tappe'
+      focusedSegment()
+        ? 'Mappa del segmento e della tappa proposta'
+        : proposedStop()
+          ? 'Mappa della tappa proposta'
+          : 'Mappa delle tappe · ' + area()
     "
   ></div>
-  <div class="route-map__area">{{ area() }}</div>
-  <button
-    type="button"
-    class="route-map__center"
-    (click)="center()"
-    aria-label="Centra la mappa"
-    title="Centra la mappa"
-  >
-    <span aria-hidden="true">⌖</span>
-  </button>
+  @if (outsideCount(); as count) {
+    <button class="route-map__outside" type="button" (click)="center(true)">
+      <app-ui-icon name="map" />
+      {{ count }} {{ count === 1 ? 'esperienza fuori mappa' : 'esperienze fuori mappa' }}
+      <strong>Mostra</strong>
+    </button>
+  }
+  @if (preview(); as hovered) {
+    <app-stop-card
+      class="map-stop-preview"
+      [class.map-stop-preview--below]="hovered.below"
+      [place]="hovered.place"
+      [style.left.px]="hovered.left"
+      [style.width.px]="hovered.width"
+      [style.top.px]="hovered.top"
+      [style.--preview-tip.px]="hovered.tip"
+    />
+  }
+  <div class="route-map__controls">
+    @let label = fullscreen() ? 'Esci da schermo intero' : 'Schermo intero';
+    <button
+      type="button"
+      class="route-map__fullscreen"
+      (click)="toggleFullscreen(frame)"
+      [attr.aria-label]="label"
+      [title]="label"
+    >
+      <app-ui-icon [name]="fullscreen() ? 'shrink' : 'expand'" />
+    </button>
+    <button
+      type="button"
+      class="route-map__center"
+      (click)="center()"
+      aria-label="Centra la mappa"
+      title="Centra la mappa"
+    >
+      <app-ui-icon name="crosshair" />
+    </button>
+  </div>
   @if (tilesUnavailable()) {
     <p class="route-map__notice" role="status">Carta geografica non disponibile.</p>
   }
 </div>
+@if (!allowPlacement() && stops().length > 1) {
+  <div class="route-map__legend" role="group" aria-label="Legenda del percorso">
+    @if (segmentPoints()) {
+      <span class="legend-segment">Segmento scelto</span>
+      <span class="legend-proposal">Tappa proposta</span>
+    } @else {
+      <span>Tappe fisse</span>
+      @if (hasExperiences()) {
+        <span class="legend-experiences">Esperienze selezionate</span>
+      }
+    }
+    <small>Collegamenti indicativi</small>
+  </div>
+}

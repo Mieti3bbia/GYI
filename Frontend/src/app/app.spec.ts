@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { Browser, LatLngBounds, Map as LeafletMap, Point } from 'leaflet';
 import { firstValueFrom } from 'rxjs';
 import { App } from './app';
 import { routes } from './app.routes';
@@ -38,6 +39,7 @@ const stopMetadata = {
   municipality: 'Roma',
   province: 'RM',
   sourceUrl: 'https://example.com/tappa',
+  coverImageUrl: 'https://example.com/cover.jpg',
 };
 
 function fillStopMetadata(fill: (id: string, value: string) => void): void {
@@ -46,6 +48,7 @@ function fillStopMetadata(fill: (id: string, value: string) => void): void {
   fill('stop-municipality', stopMetadata.municipality);
   fill('stop-province', stopMetadata.province);
   fill('stop-source-url', stopMetadata.sourceUrl);
+  fill('stop-cover-image-url', stopMetadata.coverImageUrl);
 }
 
 function dialogIn(page: ParentNode, selector = '.delete-dialog'): HTMLDialogElement {
@@ -96,13 +99,28 @@ const pendingExperience = {
 };
 
 describe('App', () => {
+  const svgSupport = Browser.svg;
+  beforeAll(() => {
+    // Let Leaflet render pins and paths in jsdom, which lacks layout and SVG feature detection.
+    Object.assign(Browser, { svg: true });
+    vi.spyOn(LeafletMap.prototype, 'getSize').mockImplementation(() => new Point(960, 640));
+    vi.stubGlobal('ResizeObserver', class {
+      observe() {}
+      disconnect() {}
+    });
+  });
+
+  afterAll(() => {
+    Object.assign(Browser, { svg: svgSupport });
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [App],
       providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
-    })
-      .overrideComponent(RouteMap, { set: { template: '' } })
-      .compileComponents();
+    }).compileComponents();
   });
 
   afterEach(() => {
@@ -121,9 +139,47 @@ describe('App', () => {
     harness.detectChanges();
     expect(TestBed.inject(Router).url).toBe('/home');
     expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toBe(
-      'L’Italia, tappa dopo tappa.',
+      'Esplora gli itinerari',
     );
     expect(harness.routeNativeElement?.textContent).toContain('Nessun itinerario disponibile');
+  });
+
+  it('keeps the theme switch next to the session action across route changes', async () => {
+    const root = document.documentElement;
+    const savedTheme = root.getAttribute('data-theme');
+    const savedPreference = localStorage.getItem('gyi-theme');
+    root.removeAttribute('data-theme');
+    try {
+      const harness = await RouterTestingHarness.create('/home');
+      const http = TestBed.inject(HttpTestingController);
+      http.expectOne('/api/itineraries/public').flush([]);
+      harness.detectChanges();
+      const toggle = () =>
+        harness.routeNativeElement!.querySelector<HTMLButtonElement>('.navbar-actions [role="switch"]')!;
+      expect(toggle().nextElementSibling?.textContent?.trim()).toBe('Accedi');
+      expect(toggle().getAttribute('aria-checked')).toBe('false');
+      toggle().click();
+      harness.detectChanges();
+      expect(root.dataset['theme']).toBe('dark');
+      expect(localStorage.getItem('gyi-theme')).toBe('dark');
+
+      const editorId = await loginEditor();
+      await harness.navigateByUrl('/editor/' + editorId);
+      http.expectOne('/api/itineraries/mine').flush([]);
+      harness.detectChanges();
+      expect(toggle().nextElementSibling?.textContent?.trim()).toBe('Esci');
+      expect(toggle().getAttribute('aria-checked')).toBe('true');
+      toggle().click();
+      harness.detectChanges();
+      expect(root.dataset['theme']).toBe('light');
+      expect(toggle().getAttribute('aria-checked')).toBe('false');
+      expect(localStorage.getItem('gyi-theme')).toBe('light');
+    } finally {
+      if (savedTheme === null) root.removeAttribute('data-theme');
+      else root.setAttribute('data-theme', savedTheme);
+      if (savedPreference === null) localStorage.removeItem('gyi-theme');
+      else localStorage.setItem('gyi-theme', savedPreference);
+    }
   });
 
   it('shows confirmed itineraries only and sends the selected visit order to the map', async () => {
@@ -136,17 +192,43 @@ describe('App', () => {
       .flush([first, { id: 'draft', title: 'Proposta in attesa', status: 'pending' }, second]);
     const firstRequest = http.expectOne('/api/itineraries/public/first');
     harness.detectChanges();
-    const menu = harness.routeNativeElement!.querySelector<HTMLSelectElement>('#home-itinerary')!;
-    expect(Array.from(menu.options, (option) => option.textContent)).toEqual([
+    const catalogChoices = () =>
+      Array.from(harness.routeNativeElement!.querySelectorAll<HTMLButtonElement>('.catalog-choice'));
+    expect(catalogChoices().map((button) => button.textContent?.trim())).toEqual([
       'Tra i borghi',
       'Lungo la costa',
     ]);
-    menu.value = second.id;
-    menu.dispatchEvent(new Event('change', { bubbles: true }));
+    const search =
+      harness.routeNativeElement!.querySelector<HTMLInputElement>('.catalog-search input')!;
+    search.value = 'costa';
+    search.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+    expect(catalogChoices().map((button) => button.textContent?.trim())).toEqual(['Lungo la costa']);
+    catalogChoices()[0].click();
     expect(firstRequest.cancelled).toBe(true);
     const stops = [
-      { id: '2', name: 'Porto Recanati', latitude: 43.43, longitude: 13.66 },
-      { id: '1', name: 'Numana', latitude: 43.51, longitude: 13.62 },
+      {
+        id: '2',
+        name: 'Porto Recanati',
+        description: 'Una tappa sul litorale marchigiano.',
+        sourceUrl: 'https://it.wikipedia.org/wiki/Porto_Recanati',
+        latitude: 43.43,
+        longitude: 13.66,
+      },
+      {
+        id: 'middle',
+        name: 'Sirolo',
+        sourceUrl: 'https://it.wikipedia.org/wiki/Sirolo',
+        latitude: 43.52,
+        longitude: 13.62,
+      },
+      {
+        id: '1',
+        name: 'Numana',
+        sourceUrl: null,
+        latitude: 43.51,
+        longitude: 13.62,
+      },
     ];
     http
       .expectOne('/api/itineraries/public/second')
@@ -157,12 +239,100 @@ describe('App', () => {
       .componentInstance as RouteMap;
     expect(map.stops()).toEqual(stops);
     expect(map.area()).toBe('Marche');
-    const firstStop = harness.routeNativeElement!.querySelector<HTMLButtonElement>('.stop')!;
+    const page = harness.routeNativeElement!;
+    expect(page.querySelector('.station')).toBeNull();
+
+    expect(page.querySelector('.route-map__cluster')).toBeNull();
+    const pins = page.querySelectorAll<HTMLElement>('.route-map__marker');
+    expect(Array.from(pins, pin => pin.textContent)).toEqual(['1', '2', '3']);
+    pins[0].focus();
+    harness.detectChanges();
+    const preview = page.querySelector('.map-stop-preview');
+    expect(preview?.textContent).toContain(stops[0].description);
+    expect(preview?.querySelector('img')).toBeNull();
+    expect(preview?.querySelector('a')).toBeNull();
+    const photo = 'https://upload.wikimedia.org/wikipedia/commons/thumb/Example.jpg';
+    http.expectOne((request) => request.params.get('titles') === 'Porto_Recanati').flush({
+      query: { pages: [{ pageimage: 'Example.jpg', thumbnail: { source: photo } }] },
+    });
+    http.expectOne((request) => request.params.get('prop') === 'imageinfo').flush({
+      query: { pages: [{ imageinfo: [{
+        extmetadata: { Artist: { value: '<b>Autore</b>' }, LicenseShortName: { value: 'CC BY 4.0' } },
+      }] }] },
+    });
+    harness.detectChanges();
+    expect(preview?.querySelector('img')?.getAttribute('src')).toBe(photo);
+    expect(preview?.querySelector('figcaption')).toBeNull();
+    expect(preview?.querySelector('img')?.title).toContain('Autore · CC BY 4.0');
+    preview?.querySelector('img')?.dispatchEvent(new Event('error'));
+    harness.detectChanges();
+    expect(preview?.querySelector('.placeholder')).toBeTruthy();
+    pins[2].focus();
+    harness.detectChanges();
+    http.expectOne((request) => request.params.get('titles') === 'Numana')
+      .flush({ query: { pages: [] } });
+    http.expectOne((request) => request.params.get('generator') === 'search').flush({
+      query: { pages: [
+        { title: 'Sirolo', pageimage: 'Other.jpg', thumbnail: { source: photo },
+          coordinates: [{ lat: 43.51, lon: 13.62 }] },
+        { title: 'Comune di Numana', pageimage: 'Example.jpg', thumbnail: { source: photo },
+          coordinates: [{ lat: 43.51, lon: 13.62 }] },
+      ] },
+    });
+    http.expectOne((request) => request.params.get('titles') === 'File:Example.jpg').flush({
+      query: { pages: [{ imageinfo: [{
+        extmetadata: { Artist: { value: 'Autore' }, LicenseShortName: { value: 'CC BY 4.0' } },
+      }] }] },
+    });
+    harness.detectChanges();
+    expect(page.querySelector('.map-stop-preview img')?.getAttribute('src')).toBe(photo);
+    pins[2].blur();
+
+    const firstStop = page.querySelector<HTMLButtonElement>('.stop')!;
     firstStop.click();
     harness.detectChanges();
     expect(map.activeStopId()).toBe('2');
+    const article = page.querySelector<HTMLAnchorElement>('.timeline-stop-card a');
+    expect(article?.href).toBe(stops[0].sourceUrl);
+    expect(article?.querySelector('img')?.getAttribute('src')).toBe('wikipedia.svg');
+    const directions = () =>
+      page.querySelector<HTMLAnchorElement>('.timeline-stop-card a[href*="google.com/maps"]')!;
+    expect(directions().querySelector('img')?.getAttribute('src')).toBe('google-maps.svg');
+    expect(page.querySelector('.timeline-stop-card app-stop-links')?.textContent?.trim()).toBe('');
+    expect(directions().href).toBe('https://www.google.com/maps/dir/?api=1&destination=43.43%2C13.66');
+    expect(directions().target).toBe('_blank');
+    firstStop.click();
+    harness.detectChanges();
+    expect(firstStop.getAttribute('aria-expanded')).toBe('false');
+    expect(map.activeStopId()).toBeNull();
+    expect(page.querySelector('.timeline-stop-card')).toBeNull();
+    firstStop.click();
+    harness.detectChanges();
+    expect(firstStop.getAttribute('aria-expanded')).toBe('true');
+    const external = vi.spyOn(window, 'open').mockReturnValue(null);
+    try {
+      const middleStop = page.querySelector<HTMLButtonElement>('.stop[data-stop-id="middle"]')!;
+      middleStop.click();
+      harness.detectChanges();
+      expect(page.querySelector('.timeline-stop-card a')?.getAttribute('href')).toBe(stops[1].sourceUrl);
+      expect(new URL(directions().href).searchParams.get('destination')).toBe('43.52,13.62');
+      expect(external).not.toHaveBeenCalled();
 
-    const page = harness.routeNativeElement!;
+      for (const pin of pins) pin.click();
+      expect(external.mock.calls).toEqual([
+        [stops[0].sourceUrl, '_blank', 'noopener,noreferrer'],
+        [stops[1].sourceUrl, '_blank', 'noopener,noreferrer'],
+        ['https://it.wikipedia.org/w/index.php?search=Numana', '_blank', 'noopener,noreferrer'],
+      ]);
+    } finally {
+      external.mockRestore();
+    }
+    harness.detectChanges();
+    expect(
+      page.querySelectorAll('.stop')[2].getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(page.querySelector('.timeline-stop-card')).toBeNull();
+
     const summary = dialogIn(page, '#route-summary');
     page.querySelector<HTMLButtonElement>('.summary-trigger')!.click();
     expect(summary.open).toBe(true);
@@ -173,7 +343,7 @@ describe('App', () => {
         summary.querySelectorAll('.summary-stops > li > strong'),
         (stop) => stop.textContent,
       ),
-    ).toEqual(['Porto Recanati', 'Numana']);
+    ).toEqual(['Porto Recanati', 'Sirolo', 'Numana']);
     expect(summary.querySelector('.summary-experiences')).toBeNull();
     summary.querySelector('button')!.click();
     expect(summary.open).toBe(false);
@@ -196,6 +366,9 @@ describe('App', () => {
     const page = harness.routeNativeElement!;
     const [museumChoice, freeChoice, paidChoice] =
       page.querySelectorAll<HTMLInputElement>('.route-variants input');
+    const directions = page.querySelector<HTMLAnchorElement>('.variant-card a[href*="google.com/maps"]')!;
+    expect(new URL(directions.href).searchParams.get('destination')).toBe('43.5,13.5');
+    expect(directions.closest('label')).toBeNull();
     const total = page.querySelector('output.route-total strong');
     expect(total?.textContent).toContain('Gratuita');
     expect(page.textContent).toContain(
@@ -226,6 +399,154 @@ describe('App', () => {
     harness.detectChanges();
     expect(map.stops().map(({ id }) => id)).toEqual(['a', 'b']);
     expect(page.querySelector('[role="status"] strong')).toBeNull();
+  });
+
+  it('keeps nearby pins separate until their coordinates are almost coincident', () => {
+    const fixture = TestBed.createComponent(RouteMap);
+    const page = fixture.nativeElement as HTMLElement;
+    const degreesPerPixel = 360 / (256 * 2 ** 18);
+    const render = (pixels: number) => {
+      fixture.componentRef.setInput('stops', [
+        { ...routeStops[0], latitude: 0, longitude: 0 },
+        { ...routeStops[1], latitude: 0, longitude: pixels * degreesPerPixel },
+      ]);
+      fixture.detectChanges();
+      TestBed.tick();
+    };
+    render(30);
+    expect(page.querySelectorAll('.route-map__marker.route-map__compact')).toHaveLength(2);
+    expect(page.querySelector('.route-map__cluster')).toBeNull();
+    render(6);
+    expect(page.querySelectorAll('.route-map__marker.route-map__compact')).toHaveLength(2);
+    render(3);
+    expect(page.querySelector('.route-map__cluster')?.textContent).toBe('2');
+  });
+
+  it('shows all nine stops of aperto in the Marche view and one group over central Italy', () => {
+    const coordinates = [
+      [43.41119, 13.081544], [43.311127, 13.3125], [43.597897, 13.503655],
+      [42.9839, 13.688529], [43.032005, 13.683705], [43.158867, 13.197106],
+      [43.616543, 12.672243], [43.51331, 13.62102], [42.958023, 13.881977],
+    ];
+    const fixture = TestBed.createComponent(RouteMap);
+    const page = fixture.nativeElement as HTMLElement;
+    const fit = vi.spyOn(LeafletMap.prototype, 'fitBounds');
+    try {
+      fixture.componentRef.setInput('stops', coordinates.map(([latitude, longitude], index) => ({
+        id: String(index), name: 'Tappa ' + (index + 1), latitude, longitude,
+      })));
+      fixture.detectChanges();
+      TestBed.tick();
+      const map = fit.mock.contexts[0] as LeafletMap;
+      const numbers = () => Array.from(page.querySelectorAll('.route-map__marker'), pin => pin.textContent);
+      const all = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
+      expect(numbers()).toEqual(all);
+      map.setZoom(9, { animate: false });
+      fixture.detectChanges();
+      expect(numbers()).toEqual(all);
+      map.setZoom(8, { animate: false });
+      fixture.detectChanges();
+      expect(numbers()).toEqual([]);
+      const group = page.querySelector<HTMLElement>('.route-map__cluster')!;
+      expect(group.textContent).toBe('9');
+      expect(page.querySelector('.leaflet-overlay-pane path')).toBeNull();
+      group.click();
+      fixture.detectChanges();
+      expect(numbers()).toEqual(all);
+    } finally {
+      fit.mockRestore();
+    }
+  });
+
+  it('supports fullscreen without the browser API and closes it with Escape', () => {
+    const fixture = TestBed.createComponent(RouteMap);
+    fixture.componentRef.setInput('stops', routeStops);
+    fixture.detectChanges();
+    TestBed.tick();
+    const page = fixture.nativeElement as HTMLElement;
+    const toggle = page.querySelector<HTMLButtonElement>('.route-map__fullscreen')!;
+    toggle.click();
+    fixture.detectChanges();
+    expect(page.querySelector('.route-map--fullscreen')).toBeTruthy();
+    expect(toggle.getAttribute('aria-label')).toBe('Esci da schermo intero');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(page.querySelector('.route-map--fullscreen')).toBeNull();
+    expect(toggle.getAttribute('aria-label')).toBe('Schermo intero');
+  });
+
+  it('groups close stops at low zoom and restores the original numbers on expansion', () => {
+    const fixture = TestBed.createComponent(RouteMap);
+    fixture.componentRef.setInput('stops', [
+      ...routeStops,
+      { id: 'distant', name: 'Lontana', latitude: 12, longitude: 12 },
+    ]);
+    fixture.detectChanges();
+    TestBed.tick();
+    const page = fixture.nativeElement as HTMLElement;
+    const numbers = () => Array.from(page.querySelectorAll('.route-map__marker'), pin => pin.textContent);
+    expect(numbers()).toEqual(['3']);
+    const cluster = page.querySelector<HTMLElement>('.route-map__cluster')!;
+    expect(cluster.textContent).toBe('2');
+    cluster.click();
+    fixture.detectChanges();
+    expect(numbers()).toEqual(['1', '2', '3']);
+    expect(page.querySelector('.route-map__marker[style*="translate:"]')).toBeNull();
+    page.querySelector<HTMLButtonElement>('.route-map__center')!.click();
+    fixture.detectChanges();
+    expect(numbers()).toEqual(['3']);
+    expect(page.querySelector('.route-map__cluster')?.textContent).toBe('2');
+  });
+
+  it('lists every stop at identical coordinates in visit order', () => {
+    const fixture = TestBed.createComponent(RouteMap);
+    fixture.componentRef.setInput('stops', [
+      routeStops[0],
+      { ...routeStops[0], id: 'second', name: 'Museo' },
+    ]);
+    fixture.detectChanges();
+    TestBed.tick();
+    const page = fixture.nativeElement as HTMLElement;
+    page.querySelector<HTMLElement>('.route-map__cluster')!.click();
+    expect(Array.from(page.querySelectorAll('.route-map__choices button'), b => b.textContent))
+      .toEqual(['1 · Rocca', '2 · Museo']);
+  });
+
+  it('keeps the fixed route in view until the visitor requests distant experiences', async () => {
+    const harness = await RouterTestingHarness.create('/home');
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/itineraries/public').flush([collaboration]);
+    http.expectOne('/api/itineraries/public/trip').flush({
+      ...collaboration,
+      variants: [{ ...experience, latitude: 12, longitude: 12 }],
+    });
+    harness.detectChanges();
+    const page = harness.routeNativeElement!;
+    const choice = page.querySelector<HTMLInputElement>('.variant-card input')!;
+    const fit = vi.spyOn(LeafletMap.prototype, 'fitBounds');
+    const pan = vi.spyOn(LeafletMap.prototype, 'panTo');
+    try {
+      choice.click();
+      harness.detectChanges();
+      expect(fit).not.toHaveBeenCalled();
+      expect(pan).not.toHaveBeenCalled();
+      expect(page.querySelector('.variant-card.selected')).toBeTruthy();
+      expect(page.querySelector('.route-map__outside')?.textContent).toContain('1 esperienza');
+      choice.click();
+      harness.detectChanges();
+      expect(page.querySelector('.route-map__outside')).toBeNull();
+      expect(fit).not.toHaveBeenCalled();
+      expect(pan).not.toHaveBeenCalled();
+      choice.click();
+      harness.detectChanges();
+      page.querySelector<HTMLButtonElement>('.route-map__outside')!.click();
+      expect(fit).toHaveBeenCalledOnce();
+      const bounds = fit.mock.calls[0][0];
+      expect(bounds instanceof LatLngBounds && bounds.contains([12, 12])).toBe(true);
+    } finally {
+      fit.mockRestore();
+      pan.mockRestore();
+    }
   });
 
   it('lets a tourist reorder selected variants only within their segment', async () => {
@@ -446,9 +767,20 @@ describe('App', () => {
     refresh([other, approved]);
 
     const page = harness.routeNativeElement!;
-    const list = page.querySelector('main .proposal-list')!;
+    const list = page.querySelector('main .proposal-table')!;
+    const proposalTitles = () => Array.from(
+      list.querySelectorAll('tbody th > strong'), (title) => title.textContent?.trim(),
+    );
+    expect(proposalTitles()).toEqual(['Mostra', 'Degustazione']);
+    const sortExperience = list.querySelector<HTMLButtonElement>('thead th button')!;
+    sortExperience.click();
+    harness.detectChanges();
+    expect(proposalTitles()).toEqual(['Degustazione', 'Mostra']);
+    expect(sortExperience.parentElement?.getAttribute('aria-sort')).toBe('ascending');
+    sortExperience.click();
+    harness.detectChanges();
     expect(
-      Array.from(list.querySelectorAll('li > .row > strong'), (title) => title.textContent),
+      proposalTitles(),
     ).toEqual(['Mostra', 'Degustazione']);
     expect(list.querySelector('button[aria-label="Modifica Mostra"]')).not.toBeNull();
     list.querySelector<HTMLButtonElement>('button[aria-label="Modifica Degustazione"]')!.click();
@@ -532,7 +864,7 @@ describe('App', () => {
     const withdrawn = { ...updated, status: 'withdrawn', updatedAt: '2026-01-04T10:00:00Z' };
     refresh([withdrawn, other]);
     expect(dialog.open).toBe(false);
-    expect(list.querySelector('li:first-child [data-status]')?.textContent).toContain('Ritirata');
+    expect(list.querySelector('tr [data-status="withdrawn"]')?.textContent).toContain('Ritirata');
     expect(list.querySelector('button[aria-label="Ritira Degustazione"]')).toBeNull();
 
     const history = dialogIn(page, '.history-dialog');
@@ -678,7 +1010,7 @@ describe('App', () => {
     harness.detectChanges();
     const page = harness.routeNativeElement!;
     const bell = page.querySelector<HTMLButtonElement>(
-      'header > .workspace-brand:first-child + .notification-trigger',
+      'header button[aria-controls="operator-inbox"]',
     )!;
     const brand = page.querySelector<HTMLAnchorElement>('header .workspace-brand');
     expect(brand?.querySelector('span')?.textContent).toBe('Area operatore economico');
@@ -741,7 +1073,7 @@ describe('App', () => {
     harness.detectChanges();
     expect(bell.querySelector('.notification-count')).toBeNull();
 
-    const setting = page.querySelector<HTMLButtonElement>('[role="switch"]')!;
+    const setting = dialog.querySelector<HTMLButtonElement>('[role="switch"]')!;
     expect(setting.getAttribute('aria-checked')).toBe('true');
     setting.click();
     const save = http.expectOne({ method: 'PUT', url: inboxApi + '/settings' });
@@ -903,7 +1235,7 @@ describe('App', () => {
     harness.detectChanges();
 
     const review = harness.routeNativeElement!.querySelector('app-proposal-review')!;
-    const pending = review.querySelector('[aria-label="Da valutare"] li')!;
+    const pending = review.querySelector('tr:has([data-status="pending"])')!;
     for (const detail of [
       pendingExperience.operatorName,
       experience.description,
@@ -947,8 +1279,8 @@ describe('App', () => {
     harness.detectChanges();
 
     expect(dialog.open).toBe(false);
-    expect(review.querySelector('[aria-label="Da valutare"]')).toBeNull();
-    expect(review.querySelector('[aria-label="Storico"] li')?.textContent).toContain(reason);
+    expect(review.querySelector('[data-status="pending"]')).toBeNull();
+    expect(review.querySelector('tr:has([data-status="rejected"])')?.textContent).toContain(reason);
   });
 
   it('lets the editor remove one approved variant from a closed itinerary', async () => {
@@ -966,6 +1298,11 @@ describe('App', () => {
 
     const review = harness.routeNativeElement!.querySelector('app-proposal-review')!;
     expect(review.querySelector('[aria-label^="Sposta"]')).toBeNull();
+    const orderByExperience = review.querySelector<HTMLButtonElement>('thead th button')!;
+    orderByExperience.click();
+    orderByExperience.click();
+    harness.detectChanges();
+    expect(review.querySelector('tbody th button')?.textContent).toContain('Visita guidata');
     const button = review.querySelector<HTMLButtonElement>(
       '[aria-label="Rimuovi tappa economica Degustazione"]',
     )!;
@@ -989,11 +1326,11 @@ describe('App', () => {
     harness.detectChanges();
 
     expect(dialog.open).toBe(false);
-    expect(review.querySelector('[aria-label="Storico"] li')?.textContent).toContain(
+    expect(review.querySelector('tr:has([data-status="removed"])')?.textContent).toContain(
       'Rimossa dall’itinerario',
     );
     expect(button.isConnected).toBe(false);
-    expect(review.querySelector('[aria-label="Tappe associate"] li')?.textContent).toContain(
+    expect(review.querySelector('tr:has([data-status="approved"])')?.textContent).toContain(
       'Visita guidata',
     );
     http.expectNone('/api/itineraries/trip');
@@ -1230,6 +1567,15 @@ describe('App', () => {
       ...stopMetadata,
     };
     expect(map.stops()[0]).toMatchObject(details);
+    const pin = page.querySelector<HTMLElement>('.route-map__marker')!;
+    pin.focus();
+    harness.detectChanges();
+    const preview = page.querySelector('.map-stop-preview')!;
+    expect(preview.textContent).toContain(details.name);
+    expect(preview.querySelector('img')?.src).toBe(details.coverImageUrl);
+    pin.blur();
+    harness.detectChanges();
+    expect(page.querySelector('.map-stop-preview')).toBeNull();
     click('Salva modifiche');
     http.expectNone({ method: 'PUT', url: endpoint });
     click('Aggiungi tappa: Rocca');
@@ -1271,6 +1617,9 @@ describe('App', () => {
     expect(page.querySelector<HTMLInputElement>('#stop-cap')?.value).toBe('00144');
     expect(page.querySelector<HTMLInputElement>('#stop-source-url')?.value).toBe(
       stopMetadata.sourceUrl,
+    );
+    expect(page.querySelector<HTMLInputElement>('#stop-cover-image-url')?.value).toBe(
+      stopMetadata.coverImageUrl,
     );
     setField('stop-price', '0');
     click('Applica tappa');
@@ -1324,6 +1673,8 @@ describe('App', () => {
     http.expectNone('/api/stops');
     expect(page.textContent).toContain('Inserisci il nome della tappa');
     fillStop('Tappa di catalogo');
+    fill('stop-cover-image-url', '');
+    expect(button('Salva tappa')?.disabled).toBe(false);
     fill('stop-cap', '00000');
     fill('stop-price', '-1');
     fill('stop-source-url', 'ftp://example.com/tappa');
@@ -1335,6 +1686,7 @@ describe('App', () => {
     fillStopMetadata(fill);
     for (const [field, invalid, valid] of [
       ['stop-description', '', 'Panorama'],
+      ['stop-cover-image-url', 'javascript:alert(1)', stopMetadata.coverImageUrl],
       ['stop-latitude', '-91', '43.5'],
       ['stop-longitude', '181', '13.5'],
     ]) {
@@ -1363,6 +1715,14 @@ describe('App', () => {
     click('Inserisci itinerario');
     http.expectOne('/api/stops').flush([catalogStop]);
     harness.detectChanges();
+    page.querySelector<HTMLButtonElement>('.catalog-preview')!.click();
+    harness.detectChanges();
+    page.querySelector<HTMLElement>('.route-map__marker--catalog')!.focus();
+    harness.detectChanges();
+    expect(page.querySelector('.map-stop-preview img')?.getAttribute('src')).toBe(details.coverImageUrl);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    harness.detectChanges();
+    expect(page.querySelector('.map-stop-preview')).toBeNull();
     for (const key of ['title', 'description', 'theme', 'geographicArea']) fill(key, 'Test');
     click('Nuova tappa');
     fillStop('Tappa del percorso');
@@ -1550,12 +1910,8 @@ describe('App', () => {
         .routeNativeElement!.querySelector('.itinerary-title[href="/editor/published"]')
         ?.textContent?.trim(),
     ).toBe(summary.title);
-    if (change !== 'remove') {
-      click('Modifica itinerario');
-      http.expectOne('/api/itineraries/mine').flush(drafts);
-      harness.detectChanges();
-      expect(button('Modifica itinerario: Bozza precedente')).toBeUndefined();
-    }
+    expect(button('Modifica itinerario')).toBeUndefined();
+    expect(button('Modifica itinerario: Bozza precedente')).toBeDefined();
     click('Modifica itinerario: Tra i borghi');
     await harness.fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe('/editor/published/modifica');

@@ -58,6 +58,7 @@ public sealed class StopTests
                 "municipality": "Lignano",
                 "province": "Udine",
                 "sourceUrl": "https://example.com/father-pio-statue",
+                "coverImageUrl": null,
                 "proposedBy": "17287e3c-4f5b-4a1d-9c2e-8f6b7e8c9d1a",
                 "createdAt": "2024-01-01T12:00:00",
                 "updatedAt": "2024-01-02T12:00:00",
