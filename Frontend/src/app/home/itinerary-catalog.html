@@ -1,0 +1,89 @@
+<aside
+  (wheel)="scrollCatalog($event)"
+  class="catalog"
+  id="itinerari"
+  tabindex="-1"
+  aria-labelledby="catalog-title"
+>
+  <div class="catalog-heading">
+    <h1 id="catalog-title">Esplora gli itinerari</h1>
+    @if (itineraries().length) {
+      <span
+        class="catalog-count"
+        [attr.aria-label]="itineraries().length + ' itinerari pubblicati'"
+      >
+        {{ itineraries().length }}
+      </span>
+    }
+  </div>
+
+  @if (loading()) {
+    <p class="catalog-note" role="status">Caricamento degli itinerari…</p>
+  } @else if (failed()) {
+    <p class="catalog-note" role="alert">Impossibile caricare gli itinerari.</p>
+    <button class="catalog-retry secondary" type="button" (click)="retry.emit()">Riprova</button>
+  } @else if (!itineraries().length) {
+    <p class="catalog-note" role="status">Nessun itinerario disponibile.</p>
+  } @else {
+    <div class="catalog-search">
+      <app-ui-icon name="search" />
+      <input
+        #query
+        type="search"
+        placeholder="Cerca per titolo"
+        aria-label="Cerca un itinerario per titolo"
+        [value]="catalogQuery()"
+        (input)="catalogQuery.set(query.value)"
+      />
+    </div>
+
+    @if (visibleItineraries().length) {
+      <div class="catalog-strip" [class.fits]="!canScrollBack() && !canScrollForward()">
+        <button
+          type="button"
+          class="secondary previous"
+          [disabled]="!canScrollBack()"
+          title="Itinerari precedenti"
+          aria-label="Itinerari precedenti"
+          (click)="choices.scrollBy(-choices.clientWidth * 0.8, 0)"
+        >
+          <app-ui-icon name="chevron" />
+        </button>
+        <ul
+          #choices
+          (scroll)="updateScroll(choices)"
+          class="catalog-options"
+          aria-label="Itinerari pubblicati"
+        >
+          @for (item of visibleItineraries(); track item.id) {
+            <li>
+              <button
+                class="catalog-choice"
+                [title]="item.title"
+                type="button"
+                [attr.aria-pressed]="selectedId() === item.id"
+                (click)="selected.emit(item.id)"
+              >
+                <span class="catalog-choice-icon"><app-ui-icon name="route" /></span>
+                <span class="catalog-choice-title">{{ item.title }}</span>
+                <app-ui-icon [name]="selectedId() === item.id ? 'check' : 'chevron'" />
+              </button>
+            </li>
+          }
+        </ul>
+        <button
+          type="button"
+          class="secondary"
+          [disabled]="!canScrollForward()"
+          title="Itinerari successivi"
+          aria-label="Itinerari successivi"
+          (click)="choices.scrollBy(choices.clientWidth * 0.8, 0)"
+        >
+          <app-ui-icon name="chevron" />
+        </button>
+      </div>
+    } @else {
+      <p class="catalog-note" role="status">Nessun risultato per «{{ catalogQuery().trim() }}».</p>
+    }
+  }
+</aside>

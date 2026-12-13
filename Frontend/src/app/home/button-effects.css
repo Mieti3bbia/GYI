@@ -48,12 +48,10 @@
     animation: summary-in 380ms ease-out;
   }
 
-  .catalog-choice:hover > app-ui-icon,
   .stop[aria-expanded='false']:hover app-ui-icon {
     translate: 3px 0;
   }
 
-  .catalog-choice > app-ui-icon,
   .stop app-ui-icon {
     transition:
       translate 200ms ease-out,

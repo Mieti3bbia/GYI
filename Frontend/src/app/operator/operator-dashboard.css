@@ -14,164 +14,24 @@
   align-items: end;
 }
 
-.proposal-layout {
-  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
-  grid-template-areas:
-    'segment placement'
-    'experience placement';
-  align-items: start;
-  gap: clamp(0.85rem, 2vw, 1.35rem);
-}
-
-.operator-section-title {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  font-size: 1.1rem;
-}
-
-.operator-section-title app-ui-icon {
-  color: var(--ui-accent);
-}
-
-.segment-fields {
-  grid-area: segment;
-}
-.experience-fields {
-  grid-area: experience;
-}
-
-.placement-panel {
-  --route-map-min-height: clamp(23rem, 35vw, 31rem);
-  --segment-color: #19654d;
-  --proposal-color: #a45221;
-  position: sticky;
-  top: 1rem;
-  grid-area: placement;
-  min-width: 0;
-  overflow: clip;
-  border: 1px solid var(--ui-line);
-  border-radius: var(--ui-radius-large);
-  background: var(--ui-surface);
-  box-shadow: var(--ui-shadow);
-}
-
-.placement-heading,
-.placement-feedback {
-  padding: 0.85rem clamp(0.75rem, 2.8vw, 1.25rem);
-}
-
-.placement-heading {
-  border-bottom: 1px solid var(--ui-line);
-}
-.placement-feedback {
-  border-top: 1px solid var(--ui-line);
-}
-
-.placement-heading p,
-#economic-price-help {
-  color: var(--ui-muted);
-  font-size: 0.83rem;
-}
-.placement-heading p {
-  margin-top: 0.25rem;
-}
-
-.map-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1rem;
-  color: var(--ui-muted);
-  font-size: 0.78rem;
-}
-
-.map-legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-.map-legend span::before {
-  width: 1.35rem;
-  border-top: 3px solid var(--segment-color);
-  content: '';
-}
-.map-legend .legend-proposal::before {
-  border-top: 3px dashed var(--proposal-color);
-}
-
-.segment-preview {
+.notification-trigger {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.4rem;
-  margin: 0.85rem 0 0;
-  padding: 0;
-  list-style: none;
-  text-align: center;
-}
-
-.segment-preview::before {
-  position: absolute;
-  inset: 0.72rem 16.67% auto;
-  border-top: 2px solid #b5c9b9;
-  content: '';
-}
-
-.segment-preview li {
-  position: relative;
-  display: grid;
-  justify-items: center;
-  align-content: start;
-  gap: 0.18rem;
-  color: var(--ui-muted);
-  font-size: 0.78rem;
-  overflow-wrap: anywhere;
-}
-
-.segment-preview strong {
-  color: var(--ui-ink);
-  font-size: 0.85rem;
-}
-
-.waypoint {
-  display: grid;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 2.75rem;
+  height: 2.75rem;
   place-items: center;
-  margin-bottom: 0.18rem;
-  border: 2px solid var(--ui-surface);
-  border-radius: 50%;
+  padding: 0;
+  border-color: var(--ui-line);
+  font-size: 1.08rem;
+}
+.notification-count {
+  position: absolute;
+  inset: -0.3rem -0.35rem auto auto;
+  min-width: 1.25rem;
+  padding-inline: 0.3rem;
+  border-radius: 1rem;
   color: #fff;
-  background: var(--segment-color);
-  font-size: 1rem;
-  line-height: 1;
-}
-
-.intermediate .waypoint {
-  border: 1px dashed var(--proposal-color);
-  color: var(--ui-warning);
-  background: var(--ui-warning-soft);
-}
-
-.positioned .waypoint {
-  border: 2px solid var(--ui-surface);
-  color: #fff;
-  background: var(--proposal-color);
-}
-
-.coordinates {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem;
-}
-
-@media (max-width: 1100px) {
-  .proposal-layout {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'segment' 'placement' 'experience';
-  }
-  .placement-panel {
-    --route-map-min-height: clamp(17rem, 58vw, 26rem);
-    position: static;
-  }
+  background: var(--ui-accent-fill);
+  font-size: 0.75rem;
+  font-weight: 700;
 }

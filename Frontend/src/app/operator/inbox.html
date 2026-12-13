@@ -1,0 +1,189 @@
+<header>
+  <div class="row">
+    <h2 id="operator-inbox-title">Notifiche</h2>
+    <div class="actions">
+      <button type="button" class="secondary" [disabled]="inboxBusy()" (click)="loadInbox()">
+        Aggiorna
+      </button>
+      <button class="secondary" type="button" autofocus (click)="close()">Chiudi</button>
+    </div>
+  </div>
+  <div class="filters" role="group" aria-label="Visualizza notifiche">
+    <button type="button" [attr.aria-pressed]="view() === 'all'" (click)="view.set('all')">
+      Tutte
+    </button>
+    <button type="button" [attr.aria-pressed]="view() === 'unread'" (click)="view.set('unread')">
+      Da leggere ({{ unreadCount() }})
+    </button>
+    <button
+      type="button"
+      [attr.aria-pressed]="view() === 'settings'"
+      (click)="view.set('settings')"
+    >
+      Avvisi e CAP
+    </button>
+  </div>
+</header>
+@let data = inbox();
+@let caps = data?.caps ?? [];
+@let notifications = messages();
+@if (error(); as message) {
+  <p class="error" role="alert">{{ message }}</p>
+}
+<div class="inbox-layout">
+  @if (inboxLoadError()) {
+    <p class="error" role="alert">Impossibile aggiornare le notifiche.</p>
+  }
+  @if (inboxLoading() && !data) {
+    <p role="status">Caricamento delle notifiche…</p>
+  }
+  <section [hidden]="view() === 'settings'" aria-label="Messaggi">
+    @if (notifications.length) {
+      <ul class="proposal-list notification-list">
+        @for (notification of notifications; track notification.id) {
+          <li [class.unread]="!notification.read">
+            <div class="row">
+              <strong>{{ notification.itineraryTitle }}</strong>
+              @if (!notification.read) {
+                <span class="new-label">Da leggere</span>
+              }
+              <time [attr.datetime]="notification.createdAt">{{
+                formatTimestamp(notification.createdAt)
+              }}</time>
+            </div>
+            @if (notification.outcome; as outcome) {
+              <p>
+                <span class="status-tag" [attr.data-status]="outcome">
+                  {{ outcome === 'approved' ? 'Proposta approvata' : 'Proposta rifiutata' }}
+                </span>
+                <strong>{{ notification.proposalName }}</strong>
+              </p>
+              <p>{{ notification.departureName }} → {{ notification.arrivalName }}</p>
+              @if (outcome === 'rejected' && notification.rejectionReason) {
+                <p class="review-message">
+                  <strong>Motivo del rifiuto</strong> · {{ notification.rejectionReason }}
+                </p>
+              }
+            } @else {
+              <p>
+                <span
+                  class="status-tag"
+                  [attr.data-status]="notification.open ? 'approved' : 'withdrawn'"
+                  >{{ notification.open ? 'Aperto alle proposte' : 'Proposte chiuse' }}</span
+                >
+                CAP
+                {{ notification.matchingCaps.join(', ') }}
+              </p>
+            }
+            <div class="actions">
+              @if (notification.proposalId) {
+                @if (notification.outcome === 'rejected') {
+                  <button
+                    type="button"
+                    [disabled]="composeDisabled() || saving()"
+                    (click)="resubmit.emit(notification)"
+                  >
+                    Riproponi
+                  </button>
+                }
+                <button type="button" class="secondary" (click)="showProposal.emit(notification)">
+                  Apri proposta
+                </button>
+              } @else if (notification.open) {
+                <button
+                  type="button"
+                  [disabled]="composeDisabled()"
+                  (click)="compose.emit(notification)"
+                >
+                  Proponi una tappa
+                </button>
+              }
+              @if (!notification.read) {
+                <button
+                  type="button"
+                  class="secondary"
+                  [disabled]="inboxBusy()"
+                  (click)="readNotification(notification)"
+                >
+                  Segna come letta
+                </button>
+              }
+            </div>
+          </li>
+        }
+      </ul>
+    } @else if (data) {
+      <p class="empty">
+        {{ view() === 'unread' ? 'Nessuna notifica da leggere.' : 'Nessuna notifica.' }}
+      </p>
+    }
+  </section>
+
+  <section [hidden]="view() !== 'settings'" class="panel" aria-labelledby="activity-caps-title">
+    <h2 id="activity-caps-title">CAP di attività</h2>
+    <p>Ricevi avvisi per gli itinerari aperti che includono una tappa in uno dei tuoi CAP.</p>
+    @if (data) {
+      <div class="row">
+        <span id="receive-notifications">Ricevi avvisi sui nuovi itinerari</span>
+        <button
+          type="button"
+          role="switch"
+          aria-labelledby="receive-notifications"
+          [attr.aria-checked]="data.notificationsEnabled"
+          [class.secondary]="!data.notificationsEnabled"
+          [disabled]="inboxBusy()"
+          (click)="toggleNotifications()"
+        >
+          {{ data.notificationsEnabled ? 'Attive' : 'Disattivate' }}
+        </button>
+      </div>
+    }
+    <form novalidate (submit)="$event.preventDefault(); setActivityCap(activityCap.value, true)">
+      <fieldset [disabled]="!data || inboxBusy()">
+        <div class="field">
+          <label for="activity-cap">CAP da aggiungere</label>
+          <div class="cap-entry">
+            <input
+              id="activity-cap"
+              [formControl]="activityCap"
+              inputmode="numeric"
+              maxlength="5"
+              required
+            />
+            <button
+              type="submit"
+              [disabled]="activityCap.invalid || caps.includes(activityCap.value)"
+            >
+              Aggiungi
+            </button>
+          </div>
+          @if (activityCap.touched && activityCap.invalid) {
+            <p class="error">Inserisci un CAP valido di cinque cifre.</p>
+          } @else if (caps.includes(activityCap.value)) {
+            <p>Questo CAP è già attivo.</p>
+          }
+        </div>
+      </fieldset>
+    </form>
+    @if (caps.length) {
+      <ul class="activity-caps actions" aria-label="CAP attivi">
+        @for (cap of caps; track cap) {
+          <li>
+            <span>{{ cap }}</span>
+            <button
+              type="button"
+              class="secondary"
+              [disabled]="inboxBusy()"
+              [attr.aria-label]="'Rimuovi CAP ' + cap"
+              (click)="setActivityCap(cap, false)"
+            >
+              ×
+            </button>
+          </li>
+        }
+      </ul>
+    } @else if (data) {
+      <p>Nessun CAP di attività.</p>
+    }
+  </section>
+</div>

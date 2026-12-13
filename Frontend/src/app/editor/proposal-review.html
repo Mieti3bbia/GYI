@@ -18,8 +18,8 @@
   <select
     id="editor-proposal-filter"
     #filter
-    [value]="proposalFilter()"
-    (change)="proposalFilter.set(filter.value)"
+    [value]="table.filter()"
+    (change)="table.filter.set(filter.value)"
   >
     <option value="">Tutte le proposte</option>
     <option value="pending">Da valutare</option>
@@ -31,14 +31,14 @@
   <table class="proposal-table" aria-labelledby="editor-proposals-heading">
     <thead>
       <tr>
-        @for (column of proposalColumns; track column) {
-          <th [appProposalColumn]="column" [sort]="proposalSort"></th>
+        @for (column of table.columns; track column) {
+          <th [appProposalColumn]="column" [sort]="table"></th>
         }
         <th scope="col">Azioni</th>
       </tr>
     </thead>
     <tbody>
-      @for (proposal of visibleProposals(); track proposal.stop.id) {
+      @for (proposal of table.visible(); track proposal.stop.id) {
         <tr [class.previewed]="preview()?.id === proposal.stop.id">
           <th scope="row">
             <button
@@ -69,7 +69,7 @@
             }
           </td>
           <td class="numeric">
-            {{ proposal.stop.price === 0 ? 'Gratuita' : euros.format(proposal.stop.price) }}
+            {{ formatPrice(proposal.stop.price) }}
           </td>
           <td>
             <time [attr.datetime]="proposal.updatedAt">{{

@@ -1,0 +1,228 @@
+@let edited = editing();
+<header class="operator-heading row">
+  <div class="workspace-heading">
+    <h1 id="proposal-title" #proposalHeading tabindex="-1">
+      {{
+        resubmitting()
+          ? 'Riproponi esperienza'
+          : edited
+            ? 'Modifica esperienza'
+            : 'Proponi un’esperienza'
+      }}
+    </h1>
+    @if (!edited) {
+      <p>Scegli dove inserire l’esperienza e inviala all’editor.</p>
+    }
+  </div>
+  @if (edited) {
+    <button class="secondary" type="button" [disabled]="saving()" (click)="cancelEdit()">
+      {{ resubmitting() ? 'Annulla riproposizione' : 'Annulla modifica' }}
+    </button>
+  }
+</header>
+@if (saved(); as notice) {
+  <p class="workspace-notice success" role="status">{{ notice }}</p>
+}
+@if (itineraries().length || edited) {
+  <form [formGroup]="form" (ngSubmit)="submit()">
+    <fieldset class="proposal-layout" [disabled]="saving()">
+      <div class="panel segment-fields">
+        <h2 class="operator-section-title"><app-ui-icon name="route" /> Itinerario e segmento</h2>
+        @if (edited) {
+          <p><strong>Itinerario</strong> · {{ edited.itineraryTitle }}</p>
+          @if (resubmitting()) {
+            <p class="review-message">
+              <strong>Motivazione del rifiuto</strong> {{ edited.rejectionReason }}
+            </p>
+          } @else {
+            <p>La modifica verrà inviata all’editor per l’approvazione.</p>
+          }
+        } @else {
+          <div class="field">
+            <label for="economic-itinerary">Itinerario aperto</label>
+            <select
+              id="economic-itinerary"
+              #itinerariesSelect
+              (change)="selectItinerary(itinerariesSelect.value)"
+            >
+              <option value="" [selected]="!itineraryId()">Scegli un itinerario</option>
+              @for (itinerary of itineraries(); track itinerary.id) {
+                <option [value]="itinerary.id" [selected]="itinerary.id === itineraryId()">
+                  {{ itinerary.title }}
+                </option>
+              }
+            </select>
+          </div>
+        }
+        @if (loadingDetail()) {
+          <p role="status">Caricamento dei segmenti…</p>
+        }
+        @if (detailError(); as error) {
+          <p class="error" role="alert">{{ error }}</p>
+        }
+        <div class="field">
+          <label for="economic-segment">Segmento</label>
+          <select
+            id="economic-segment"
+            #segmentSelect
+            [disabled]="loadingDetail() || !segments().length"
+            (change)="segmentOrder.set(segmentSelect.value)"
+          >
+            <option value="" [selected]="!segmentOrder()">Scegli un segmento</option>
+            @for (segment of segments(); track segment.order) {
+              <option
+                [value]="segment.order"
+                [selected]="segment.order.toString() === segmentOrder()"
+              >
+                {{ segment.departureName }} → {{ segment.arrivalName }}
+              </option>
+            }
+          </select>
+        </div>
+      </div>
+      <section class="placement-panel" aria-labelledby="placement-title">
+        <div class="placement-heading">
+          <h2 id="placement-title" class="operator-section-title">
+            <app-ui-icon name="pin" /> Posizione della tappa
+          </h2>
+          @if (selectedSegment() && detail()) {
+            <p>Seleziona un punto sulla mappa o inserisci le coordinate della tappa.</p>
+          } @else if (edited && !loadingDetail() && !detail()) {
+            <p>La mappa non è disponibile. Puoi aggiornare le coordinate nei dati della tappa.</p>
+          } @else {
+            <p>Scegli un itinerario e un segmento per posizionare la tappa.</p>
+          }
+        </div>
+        <app-route-map
+          [stops]="detail()?.stops ?? []"
+          [area]="detail()?.geographicArea || 'Italia'"
+          [focusedSegment]="detail() ? (selectedSegment() ?? null) : null"
+          [proposedStop]="proposedStop()"
+          [allowPlacement]="true"
+          (positionSelected)="setPosition($event)"
+        />
+        @if (selectedSegment(); as segment) {
+          <div class="placement-feedback">
+            <div class="map-legend" role="group" aria-label="Legenda della mappa">
+              <span>Segmento scelto</span>
+              @if (proposedStop()) {
+                <span class="legend-proposal">Passaggio dalla tappa</span>
+              }
+            </div>
+            <ol class="segment-preview" aria-label="Ordine delle tappe nel segmento">
+              <li>
+                <span class="waypoint" aria-hidden="true"></span>
+                <span>Partenza</span>
+                <strong>{{ segment.departureName }}</strong>
+              </li>
+              <li class="intermediate" [class.positioned]="proposedStop()">
+                <span class="waypoint" aria-hidden="true">+</span>
+                <span>Tappa proposta</span>
+                <strong>{{ proposedStop()?.name ?? 'Da posizionare' }}</strong>
+              </li>
+              <li>
+                <span class="waypoint" aria-hidden="true"></span>
+                <span>Arrivo</span>
+                <strong>{{ segment.arrivalName }}</strong>
+              </li>
+            </ol>
+          </div>
+        }
+      </section>
+      <div class="panel experience-fields">
+        <h2 class="operator-section-title"><app-ui-icon name="edit" /> Dati della tappa</h2>
+        <div class="field">
+          <label for="economic-name">Titolo dell’esperienza</label>
+          <input id="economic-name" formControlName="name" required />
+          @if (form.controls.name.touched && form.controls.name.invalid) {
+            <p class="error">Inserisci un titolo.</p>
+          }
+        </div>
+        <div class="field">
+          <label for="economic-description">Descrizione</label>
+          <textarea
+            id="economic-description"
+            formControlName="description"
+            rows="3"
+            required
+          ></textarea>
+          @if (form.controls.description.touched && form.controls.description.invalid) {
+            <p class="error">Inserisci una descrizione.</p>
+          }
+        </div>
+        <div class="coordinates">
+          <div class="field">
+            <label for="economic-latitude">Latitudine</label>
+            <input
+              id="economic-latitude"
+              formControlName="latitude"
+              type="number"
+              min="-90"
+              max="90"
+              step="any"
+              required
+            />
+            @if (form.controls.latitude.touched && form.controls.latitude.invalid) {
+              <p class="error">Inserisci un valore da −90 a 90.</p>
+            }
+          </div>
+          <div class="field">
+            <label for="economic-longitude">Longitudine</label>
+            <input
+              id="economic-longitude"
+              formControlName="longitude"
+              type="number"
+              min="-180"
+              max="180"
+              step="any"
+              required
+            />
+            @if (form.controls.longitude.touched && form.controls.longitude.invalid) {
+              <p class="error">Inserisci un valore da −180 a 180.</p>
+            }
+          </div>
+        </div>
+        <div class="field">
+          <label for="economic-price">Prezzo (€ a persona)</label>
+          <input
+            id="economic-price"
+            formControlName="price"
+            type="number"
+            min="0"
+            max="9999999.99"
+            step="0.01"
+            required
+            aria-describedby="economic-price-help"
+          />
+          <p id="economic-price-help">Inserisci 0 se l’esperienza è gratuita.</p>
+          @if (form.controls.price.touched && form.controls.price.invalid) {
+            <p class="error">Inserisci un prezzo valido con al massimo due decimali.</p>
+          }
+        </div>
+        @if (saveError(); as error) {
+          <p class="error" role="alert">{{ error }}</p>
+        }
+        <div>
+          <button
+            type="submit"
+            [disabled]="
+              saving() || loading() || loadingDetail() || !selectedSegment() || form.invalid
+            "
+          >
+            @if (saving()) {
+              Invio in corso…
+            } @else if (resubmitting()) {
+              Reinvia proposta
+            } @else {
+              {{ edited ? 'Invia modifica' : 'Invia proposta' }}
+            }
+          </button>
+        </div>
+      </div>
+    </fieldset>
+  </form>
+} @else if (loading()) {
+  <p class="panel" role="status">Caricamento degli itinerari aperti…</p>
+} @else if (!loadError()) {
+  <p class="panel">Nessun itinerario è aperto alla partecipazione.</p>
+}

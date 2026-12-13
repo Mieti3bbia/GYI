@@ -1,13 +1,44 @@
+.route-variants label {
+  display: flex;
+  align-items: start;
+  gap: 0.45rem;
+}
+
+.route-variants input {
+  width: auto;
+}
+
+.route-variants small {
+  display: block;
+  font-weight: 400;
+}
+
+.variant-order {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.variant-order button {
+  min-width: 2.4rem;
+  min-height: 2.4rem;
+  padding: 0.2rem 0.35rem;
+  font-weight: 700;
+}
+
 .route-variants {
   position: relative;
+  gap: 0.45rem;
+  font-size: 0.87rem;
   margin: 0.6rem 0 0.35rem 1.35rem;
   padding-inline-start: 0.65rem;
-  border-color: light-dark(#b7a2db, #75619a);
-  border-inline-start-style: dashed;
+  border-inline-start: 2px dashed light-dark(#b7a2db, #75619a);
   overflow-wrap: anywhere;
 }
 
 .route-variants legend {
+  font-weight: 650;
   max-width: 100%;
   padding: 0 0.3rem 0.3rem;
   font-size: 0.77rem;

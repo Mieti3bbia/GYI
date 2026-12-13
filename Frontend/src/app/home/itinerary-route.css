@@ -56,7 +56,7 @@
 }
 
 .timeline-body {
-  max-height: clamp(15rem, 36dvh, 29rem);
+  max-height: max(16rem, calc(var(--route-map-min-height) - 5rem));
   padding: 0.55rem;
   overflow: auto;
   overscroll-behavior: contain;
@@ -186,4 +186,16 @@
     max-height: none;
     overscroll-behavior: auto;
   }
+}
+
+.route-total {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.75rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 0.65rem;
+  color: var(--ui-experience);
+  background: var(--ui-experience-soft);
+  font-size: 0.9rem;
 }

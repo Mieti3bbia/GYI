@@ -11,13 +11,9 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize } from 'rxjs';
-import {
-  CatalogStop,
-  DraftStopChange,
-  FixedStop,
-  ItinerariesApi,
-  StopDetails,
-} from '../api/itineraries-api';
+import { ItinerariesApi } from '../api/itineraries-api';
+import type { CatalogStop, DraftStopChange, FixedStop, StopDetails } from '../api/itinerary';
+import { UiIcon } from '../ui/ui-icon';
 import { StopForm } from './stop-form';
 
 /** A selected stop with any unsaved change attached to its local editor state. */
@@ -47,7 +43,7 @@ function nameMatch(name: string, query: string): number {
 /** Searches eligible catalog stops and maintains the editor's ordered visit selection. */
 @Component({
   selector: 'app-stop-picker',
-  imports: [StopForm],
+  imports: [StopForm, UiIcon],
   templateUrl: './stop-picker.html',
   styleUrl: './stop-picker.css',
 })

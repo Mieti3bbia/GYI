@@ -1,0 +1,140 @@
+@let published = publishedEdit();
+@let requiresConfirmation = needsConfirmation();
+@let source = draftSource();
+<section class="panel" aria-labelledby="edit-fields">
+  @if (!editing()) {
+    <section class="duplicate-draft" aria-labelledby="duplicate-title">
+      <h2 id="duplicate-title">Duplica un itinerario</h2>
+      @if (loading()) {
+        <p role="status">Caricamento degli itinerari…</p>
+      } @else if (listError()) {
+        <p class="error" role="alert">Impossibile caricare gli itinerari da duplicare.</p>
+        <button type="button" class="secondary" (click)="retry.emit()">Riprova</button>
+      } @else if (itineraryGroups().length) {
+        <div class="field">
+          <label for="draft-source">Itinerario di origine</label>
+          <select
+            id="draft-source"
+            #sourceSelect
+            [value]="source?.id ?? ''"
+            [disabled]="saving()"
+            (change)="selectDraftSource(sourceSelect.value)"
+          >
+            <option value="">Inizia da una bozza vuota</option>
+            @for (group of itineraryGroups(); track group.id) {
+              <optgroup [label]="group.title">
+                @for (itinerary of group.items; track itinerary.id) {
+                  <option [value]="itinerary.id">{{ itinerary.title }}</option>
+                }
+              </optgroup>
+            }
+          </select>
+        </div>
+        @if (source?.loading) {
+          <p role="status">Caricamento dell’itinerario originale…</p>
+        } @else if (source?.error; as error) {
+          <p class="error" role="alert">{{ error }}</p>
+        }
+      } @else {
+        <p>Non hai ancora itinerari da duplicare.</p>
+      }
+    </section>
+  }
+  <h2 id="edit-fields">Dati e tappe</h2>
+  <form [formGroup]="form" (ngSubmit)="save()">
+    <fieldset [disabled]="saving() || !!source?.loading">
+      @for (field of fields; track field.key) {
+        @let error = fieldError(field.key);
+        <div class="field">
+          <label [for]="field.key">{{ field.label }}</label>
+          @if (field.key === 'description') {
+            <textarea
+              [id]="field.key"
+              [formControlName]="field.key"
+              rows="4"
+              required
+              [attr.aria-invalid]="error ? 'true' : null"
+              [attr.aria-describedby]="error ? field.key + '-error' : null"
+            ></textarea>
+          } @else {
+            <input
+              [id]="field.key"
+              [formControlName]="field.key"
+              required
+              [attr.aria-invalid]="error ? 'true' : null"
+              [attr.aria-describedby]="error ? field.key + '-error' : null"
+            />
+          }
+          @if (error) {
+            <p class="error" [id]="field.key + '-error'" role="alert">{{ error }}</p>
+          }
+        </div>
+      }
+      <fieldset class="participation">
+        <legend>Partecipazione degli operatori economici</legend>
+        @if (source) {
+          <p>La nuova bozza parte con la partecipazione <strong>chiusa</strong>.</p>
+        } @else {
+          <label class="check">
+            <input type="checkbox" [formControl]="participationOpen" />
+            Accetta proposte di tappe economiche
+          </label>
+          @if (!participationOpen.value) {
+            <p>La chiusura blocca nuovi invii e conserva le proposte già associate.</p>
+          }
+          @if (participationError(); as error) {
+            <p class="error" role="alert">{{ error }}</p>
+          }
+          @if (participationOpen.value && (!published || requiresConfirmation)) {
+            <p>Le proposte potranno essere inviate dalla pubblicazione dell’itinerario.</p>
+          }
+        }
+      </fieldset>
+      <app-stop-picker
+        [allowEditExisting]="!published"
+        [selected]="selectedStops()"
+        (selectedChange)="changeStops($event)"
+        [previewedId]="routePreviewStop()?.id ?? null"
+        (previewed)="routePreviewStop.set($event)"
+        [editing]="stopFormOpen()"
+        (editingChange)="stopFormOpen.set($event)"
+        [error]="stopError()"
+      />
+      @if (saveError(); as error) {
+        <p class="error" role="alert">{{ error }}</p>
+      }
+      @if (published && requiresConfirmation) {
+        <p>L’itinerario tornerà in bozza fino a una nuova conferma.</p>
+      }
+      <div class="actions">
+        <button
+          type="submit"
+          [class.action-positive]="editing() && !requiresConfirmation"
+          [disabled]="stopFormOpen() || !canSaveItinerary(requiresConfirmation)"
+        >
+          {{
+            saving()
+              ? 'Salvataggio…'
+              : published && requiresConfirmation
+                ? 'Proponi modifica'
+                : editing()
+                  ? 'Salva modifiche'
+                  : 'Proponi itinerario'
+          }}
+        </button>
+        <button type="button" class="secondary" (click)="cancelled.emit()">Annulla</button>
+      </div>
+    </fieldset>
+  </form>
+</section>
+<section class="map-card" aria-labelledby="preview-title">
+  <header class="row">
+    <h2 id="preview-title">Anteprima del percorso</h2>
+    <span>{{ selectedStops().length }} {{ selectedStops().length === 1 ? 'tappa' : 'tappe' }}</span>
+  </header>
+  <app-route-map
+    [stops]="selectedStops()"
+    [catalogPreview]="routePreviewStop()"
+    [area]="form.controls.geographicArea.value || 'Italia'"
+  />
+</section>

@@ -2,8 +2,7 @@
   padding-block: clamp(0.65rem, 1.4vw, 1.25rem) clamp(1.75rem, 3.5vw, 3.5rem);
 }
 
-.stop,
-.catalog-choice[aria-pressed='false'] {
+.stop {
   --glow-color: #9fbbff45;
 }
 
@@ -44,15 +43,6 @@
       color 180ms,
       box-shadow 180ms;
   }
-  .stop app-ui-icon,
-  .catalog-choice-icon {
-    transition:
-      rotate 180ms,
-      scale 180ms;
-  }
-  .catalog-choice:hover .catalog-choice-icon {
-    scale: 1.12;
-  }
   @keyframes reveal {
     from {
       opacity: 0;
@@ -70,12 +60,12 @@
 }
 
 .explorer {
-  --route-map-min-height: clamp(22rem, calc(100dvh - 15.75rem), 51rem);
+  --route-map-min-height: clamp(22rem, calc(100dvh - 23rem), 51rem);
   display: grid;
   grid-template:
-    'selector atlas' auto
-    'timeline atlas' minmax(0, 1fr)
-    / minmax(17rem, 22rem) minmax(0, 1fr);
+    'selector selector' auto
+    'timeline atlas' auto
+    / clamp(20rem, 30vw, 26rem) minmax(0, 1fr);
   align-items: start;
   gap: clamp(0.65rem, 1.1vw, 1rem);
 }
@@ -93,6 +83,7 @@
   position: sticky;
   top: 0.75rem;
   grid-area: atlas;
+  overflow: clip;
 }
 
 .atlas-heading {

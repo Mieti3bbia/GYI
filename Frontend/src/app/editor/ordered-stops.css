@@ -1,0 +1,13 @@
+.ordered-stops {
+  margin: 0;
+  padding-inline-start: 1.75rem;
+  overflow-wrap: anywhere;
+}
+
+.ordered-stops li + li {
+  margin-top: 0.75rem;
+}
+
+.ordered-stops .actions {
+  margin-top: 0.35rem;
+}

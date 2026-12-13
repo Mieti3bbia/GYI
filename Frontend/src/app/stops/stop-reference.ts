@@ -1,4 +1,4 @@
-import type { FixedStop } from '../api/itineraries-api';
+import type { FixedStop } from '../api/itinerary';
 
 export type Place = Pick<FixedStop, 'name'> &
   Partial<

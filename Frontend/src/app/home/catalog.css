@@ -57,8 +57,11 @@
 
 .catalog-options {
   display: grid;
-  gap: 0.3rem;
-  max-height: 8.5rem;
+  gap: 0.55rem;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(9rem, min(70%, 15rem));
+
+  scrollbar-width: thin;
   margin: 0 -0.2rem;
   padding: 0.2rem;
   overflow: auto;
@@ -112,25 +115,80 @@
   color: var(--ui-accent);
 }
 
-@media (max-width: 760px) {
+.catalog-strip {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+  grid-column: 1/-1;
+}
+.catalog-strip .secondary {
+  display: grid;
+  place-items: center;
+  width: 2.4rem;
+  min-height: 2.4rem;
+  padding: 0;
+  border-radius: 50%;
+}
+.previous app-ui-icon {
+  rotate: 180deg;
+}
+.catalog-options li {
+  scroll-snap-align: start;
+}
+.catalog-choice {
+  height: 100%;
+  min-height: 3.1rem;
+  border-color: var(--ui-line);
+}
+.catalog-choice-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+@media (min-width: 761px) {
+  .catalog {
+    grid-template-columns: 1fr minmax(16rem, 30%);
+    align-items: center;
+  }
+  .catalog-heading {
+    justify-content: start;
+  }
+  .catalog-note {
+    grid-column: 1/-1;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
   .catalog-options {
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(8.5rem, min(55%, 13rem));
-    max-height: none;
-    scroll-snap-type: inline proximity;
+    scroll-behavior: smooth;
   }
+}
+.catalog-choice[aria-pressed='false'] {
+  --glow-color: #9fbbff45;
+}
 
-  .catalog-options li {
-    scroll-snap-align: start;
+@media (prefers-reduced-motion: no-preference) {
+  .catalog-choice-icon {
+    transition:
+      rotate 180ms,
+      scale 180ms;
   }
-
-  .catalog-choice {
-    height: 100%;
+  .catalog-choice:hover .catalog-choice-icon {
+    scale: 1.12;
   }
-
-  .catalog-choice-title {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .catalog-choice:hover > app-ui-icon {
+    translate: 3px 0;
   }
+  .catalog-choice > app-ui-icon {
+    transition:
+      translate 200ms ease-out,
+      rotate 180ms ease-out;
+  }
+}
+.catalog-strip.fits .secondary {
+  display: none;
+}
+.catalog-strip.fits {
+  grid-template-columns: minmax(0, 1fr);
 }

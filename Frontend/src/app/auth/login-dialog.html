@@ -1,0 +1,26 @@
+<button class="close-dialog" type="button" (click)="dialog.close()" aria-label="Chiudi accesso">
+  <app-ui-icon name="close" />
+</button>
+<h2 id="login-title">Accedi a GYI</h2>
+<form [formGroup]="form" (ngSubmit)="login()">
+  <div class="field">
+    <label for="username">Nome utente</label>
+    <input id="username" autocomplete="username" formControlName="username" required autofocus />
+  </div>
+  <div class="field">
+    <label for="password">Password</label>
+    <input
+      id="password"
+      type="password"
+      autocomplete="current-password"
+      formControlName="password"
+      required
+    />
+  </div>
+  @if (failed()) {
+    <p class="error" role="alert">Nome utente o password non validi.</p>
+  }
+  <button class="login-trigger" type="submit" [disabled]="signingIn()">
+    <span>{{ signingIn() ? 'Accesso in corso…' : 'Accedi' }}</span>
+  </button>
+</form>

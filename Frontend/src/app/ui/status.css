@@ -1,0 +1,52 @@
+.error {
+  color: var(--ui-danger);
+}
+.success {
+  color: var(--ui-positive);
+}
+.status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  width: fit-content;
+  padding: 0.24rem 0.65rem;
+  border-radius: 99px;
+  color: var(--ui-muted);
+  background: var(--ui-paper);
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.status-tag::before {
+  flex: 0 0 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
+}
+.status-tag:is([data-status='pending'], [data-status='obsolete']) {
+  color: var(--ui-warning);
+  background: var(--ui-warning-soft);
+}
+.status-tag:is([data-status='confirmed'], [data-status='approved']) {
+  color: var(--ui-positive);
+  background: var(--ui-positive-soft);
+}
+.status-tag:is([data-status='rejected'], [data-status='removed'], [data-status='withdrawn']) {
+  color: var(--ui-danger);
+  background: var(--ui-danger-soft);
+}
+.workspace-notice {
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+}
+.workspace-notice.success {
+  border-color: light-dark(#bbdfd2, #276b58);
+  background: var(--ui-positive-soft);
+}
+.workspace-notice.error {
+  border-color: light-dark(#f2c5d0, #974862);
+  background: var(--ui-danger-soft);
+}

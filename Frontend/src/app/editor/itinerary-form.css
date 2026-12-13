@@ -1,0 +1,28 @@
+.participation {
+  padding-top: 1rem;
+  border-top: 1px solid var(--ui-line);
+}
+.duplicate-draft {
+  display: grid;
+  justify-items: start;
+  gap: 0.65rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--ui-line);
+}
+
+.duplicate-draft .field {
+  width: 100%;
+}
+
+.participation legend {
+  margin-bottom: 0.65rem;
+  font-weight: 700;
+}
+.participation .check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.participation input[type='checkbox'] {
+  width: auto;
+}

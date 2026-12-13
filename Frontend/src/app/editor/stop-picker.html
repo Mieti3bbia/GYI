@@ -18,11 +18,16 @@
       (cancelled)="editing.set(false)"
     />
   } @else {
-    <div><button type="button" class="secondary" (click)="edit(null)">Nuova tappa</button></div>
     <div class="field">
-      <label for="stop-search">Cerca per nome, comune, provincia o CAP</label>
+      <div class="row">
+        <label for="stop-search"><app-ui-icon name="search" /> Cerca tappe</label>
+        <button type="button" class="secondary icon-button" (click)="edit(null)">
+          <app-ui-icon name="plus" /> Nuova tappa
+        </button>
+      </div>
       <input
         id="stop-search"
+        placeholder="Nome, comune, provincia o CAP"
         type="search"
         autocomplete="off"
         #searchInput
@@ -79,10 +84,11 @@
               <button
                 type="button"
                 class="secondary"
+                title="Aggiungi"
                 [attr.aria-label]="'Aggiungi tappa: ' + stop.name"
                 (click)="add(stop); searchInput.focus()"
               >
-                Aggiungi
+                <app-ui-icon name="plus" /><span class="action-text">Aggiungi</span>
               </button>
             </li>
           }
@@ -99,51 +105,61 @@
     <p class="error" id="stop-selection-error" role="alert">{{ message }}</p>
   }
   @if (selected().length) {
+    <strong class="order-heading"
+      ><app-ui-icon name="route" /> Ordine di visita · {{ selected().length }}</strong
+    >
     <ol class="ordered-stops" aria-label="Ordine di visita">
       @for (stop of selected(); track stop.id; let index = $index, first = $first, last = $last) {
         <li>
-          <strong>{{ stop.name }}</strong>
-          @if (stop.municipality) {
-            <span> — {{ stop.municipality }}</span>
-          }
-          <div class="actions">
+          <span class="position" aria-hidden="true">{{ index + 1 }}</span>
+          <div class="place">
+            <strong>{{ stop.name }}</strong>
+            @if (stop.municipality) {
+              <small>{{ stop.municipality }}</small>
+            }
+          </div>
+          <div class="stop-actions">
             <button
               type="button"
               class="secondary"
               [disabled]="editing() || first"
+              title="Sposta prima"
               [attr.aria-label]="'Sposta prima: ' + stop.name"
               (click)="move(index, -1)"
             >
-              Sposta prima
+              <app-ui-icon name="up" /><span class="action-text">Sposta prima</span>
             </button>
             <button
               type="button"
               class="secondary"
               [disabled]="editing() || last"
+              title="Sposta dopo"
               [attr.aria-label]="'Sposta dopo: ' + stop.name"
               (click)="move(index, 1)"
             >
-              Sposta dopo
+              <app-ui-icon name="down" /><span class="action-text">Sposta dopo</span>
             </button>
             @if (canEdit(stop)) {
               <button
                 type="button"
                 class="secondary"
                 [disabled]="editing()"
+                title="Modifica"
                 [attr.aria-label]="'Modifica tappa: ' + stop.name"
                 (click)="edit(index)"
               >
-                Modifica
+                <app-ui-icon name="edit" /><span class="action-text">Modifica</span>
               </button>
             }
             <button
               type="button"
               class="secondary"
               [disabled]="editing()"
+              title="Rimuovi"
               [attr.aria-label]="'Rimuovi: ' + stop.name"
               (click)="remove(index)"
             >
-              Rimuovi
+              <app-ui-icon name="trash" /><span class="action-text">Rimuovi</span>
             </button>
           </div>
         </li>

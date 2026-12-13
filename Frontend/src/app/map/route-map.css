@@ -9,6 +9,7 @@ app-route-map {
   height: 100%;
   min-height: var(--route-map-min-height, 30rem);
   isolation: isolate;
+  color: var(--ui-ink);
   background: var(--ui-field);
 }
 
@@ -62,7 +63,7 @@ app-route-map {
   max-width: calc(100% - 5rem);
   min-height: 2.4rem;
   padding: 0.45rem 0.65rem;
-  border: 1px solid light-dark(#cbb8ed, #836cb3);
+  border: 1px solid #cbb8ed;
   background: var(--ui-surface);
   color: var(--ui-experience);
   box-shadow: var(--ui-shadow);
@@ -108,8 +109,8 @@ app-route-map {
 .route-map__surface {
   position: absolute;
   inset: 0;
-  --grid: light-dark(#cfdcee, #25344d);
-  background-color: light-dark(#e7eef8, var(--ui-field));
+  --grid: #cfdcee;
+  background-color: #e7eef8;
   background-image:
     linear-gradient(var(--grid) 1px, transparent 1px),
     linear-gradient(90deg, var(--grid) 1px, transparent 1px);
@@ -118,21 +119,6 @@ app-route-map {
 
 .route-map__tiles {
   filter: saturate(0.72) contrast(0.99);
-}
-
-[data-theme='dark'] .route-map__tiles {
-  filter: invert(1) hue-rotate(180deg) saturate(0.65) brightness(1.3) contrast(0.85);
-}
-
-[data-theme='dark']
-  .route-map
-  :is(.leaflet-popup-content-wrapper, .leaflet-popup-tip, .leaflet-control-attribution) {
-  color: var(--ui-muted);
-  background: var(--ui-surface);
-}
-
-[data-theme='dark'] .route-map .leaflet-control-attribution a {
-  color: var(--ui-accent);
 }
 
 .route-map__marker {

@@ -7,6 +7,9 @@ details {
 }
 
 .search-results {
+  max-height: 16rem;
+  overflow: auto;
+  scrollbar-width: thin;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -18,7 +21,7 @@ details {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
   gap: 0.75rem;
-  padding-block: 0.65rem;
+  padding: 0.6rem 0.4rem;
   border-top: 1px solid var(--ui-line);
   overflow-wrap: anywhere;
 }
@@ -55,4 +58,94 @@ details {
 
 summary {
   cursor: pointer;
+}
+
+.stop-picker {
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+  padding: 1rem;
+}
+
+.stop-picker legend {
+  font-weight: 650;
+  padding-inline: 0.35rem;
+}
+.row label,
+.order-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.order-heading {
+  border-top: 1px solid var(--ui-line);
+  padding-top: 0.85rem;
+}
+.order-heading app-ui-icon,
+.row label app-ui-icon {
+  color: var(--ui-accent);
+}
+.ordered-stops {
+  display: grid;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  gap: 0.45rem;
+}
+.ordered-stops li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  padding: 0.55rem;
+  border: 1px solid var(--ui-line);
+  border-radius: 0.75rem;
+  background: var(--ui-field);
+}
+.position {
+  display: grid;
+  place-items: center;
+  min-width: 1.75rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--ui-accent-fill);
+  color: white;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.place {
+  flex: 1 1 7rem;
+  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+}
+.place small {
+  display: block;
+  color: var(--ui-muted);
+}
+.stop-actions {
+  display: flex;
+  gap: 0.2rem;
+  margin-left: auto;
+}
+.stop-actions button,
+.search-results .secondary {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  min-height: 2.2rem;
+  width: 2.2rem;
+  color: var(--ui-accent);
+  background: var(--ui-surface);
+}
+.search-results .secondary {
+  background: var(--ui-accent-soft);
+}
+.stop-actions button:last-child {
+  color: var(--ui-danger);
+}
+.action-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }

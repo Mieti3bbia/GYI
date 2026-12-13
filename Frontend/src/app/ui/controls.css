@@ -1,0 +1,127 @@
+.field {
+  display: grid;
+  gap: 0.3rem;
+}
+fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-inline-size: 0;
+}
+label,
+dt {
+  font-weight: 650;
+}
+input,
+textarea,
+select,
+button {
+  font: inherit;
+}
+input,
+textarea,
+select {
+  padding: 0.6rem 0.75rem;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid light-dark(#adbcd0, #506789);
+  border-radius: var(--ui-radius);
+  color: var(--ui-ink);
+  background: var(--ui-field);
+}
+input:not([type='checkbox'], [type='radio']),
+select {
+  min-height: 2.75rem;
+}
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--ui-accent);
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--ui-muted);
+  opacity: 1;
+}
+textarea {
+  resize: vertical;
+}
+[aria-invalid='true'] {
+  border-color: var(--ui-danger);
+}
+button {
+  min-height: 2.65rem;
+  padding: 0.55rem 0.95rem;
+  border: 1px solid var(--ui-accent-fill);
+  border-radius: var(--ui-radius);
+  background: var(--ui-accent-fill);
+  color: white;
+  cursor: pointer;
+  font-weight: 650;
+}
+button.secondary {
+  border-color: var(--ui-line);
+  background: var(--ui-surface);
+  color: var(--ui-ink);
+}
+button.action-positive {
+  border-color: var(--ui-positive-fill);
+  background: var(--ui-positive-fill);
+}
+button.action-edit {
+  border-color: light-dark(#ccd9ff, #466499);
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+}
+button:is(.danger, .action-danger) {
+  border-color: var(--ui-danger-fill);
+  background: var(--ui-danger-fill);
+  color: white;
+}
+button.secondary:is(.danger, .action-danger) {
+  border-color: light-dark(#f2c5d0, #974862);
+  background: var(--ui-danger-soft);
+  color: var(--ui-danger);
+}
+@media (hover: hover) {
+  app-root button:enabled:hover:not(:where(.login-trigger, .theme-switch)) {
+    background-image: radial-gradient(
+      circle 7rem at var(--glow-x, 50%) var(--glow-y, 50%),
+      var(--glow-color, #ffffff35),
+      transparent
+    );
+    filter: saturate(1.16) brightness(0.96);
+  }
+  button.secondary:enabled:hover:not(.danger, .action-danger),
+  .route-map__center:enabled:hover {
+    background-color: var(--ui-accent-soft);
+    border-color: #9ab5ff;
+    color: light-dark(#173aaf, var(--ui-accent));
+  }
+  .route-map__outside:enabled:hover {
+    color: white;
+    background-color: var(--ui-experience-fill);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button {
+    transition:
+      color 160ms,
+      background-color 180ms,
+      border-color 180ms,
+      box-shadow 180ms,
+      filter 160ms,
+      scale 120ms;
+  }
+  button:enabled:active {
+    scale: 0.975;
+  }
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+:focus-visible {
+  outline: 3px solid #4774e9;
+  outline-offset: 3px;
+}

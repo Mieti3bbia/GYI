@@ -1,13 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import {
-  AbstractControl,
-  FormControl,
-  NonNullableFormBuilder,
-  ReactiveFormsModule,
-} from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   catchError,
@@ -15,39 +8,36 @@ import {
   EMPTY,
   finalize,
   map,
-  Observable,
   startWith,
   Subject,
   switchMap,
 } from 'rxjs';
-import {
+import { ItinerariesApi } from '../api/itineraries-api';
+import type {
   CatalogStop,
-  DraftInput,
   EconomicStop,
-  ItinerariesApi,
   ItineraryDetail,
   ItinerarySummary,
   StopDetails,
-} from '../api/itineraries-api';
+} from '../api/itinerary';
+import { bindRequest } from '../api/request';
 import { DemoSession } from '../auth/demo-session';
-import { type MapStop, RouteMap } from '../map/route-map';
+import { LogoutButton } from '../auth/logout-button';
+import { filterByTitle, findSegment } from '../itineraries';
+import type { MapStop } from '../map/map-stop';
+import { RouteMap } from '../map/route-map';
 import { Navbar } from '../ui/navbar';
 import { UiIcon } from '../ui/ui-icon';
+import { ItineraryForm } from './itinerary-form';
 import { ProposalReview } from './proposal-review';
-import { EditorStop, StopPicker } from './stop-picker';
 import { StopForm, type StopPreview } from './stop-form';
-
-function requiredText(control: AbstractControl<string>) {
-  return control.value.trim() ? null : { required: true };
-}
 
 /** Coordinates the editor's saved routes, published revisions, and catalog stop creation. */
 @Component({
   imports: [
-    ReactiveFormsModule,
+    LogoutButton,
+    ItineraryForm,
     RouterLink,
-    NgTemplateOutlet,
-    StopPicker,
     StopForm,
     RouteMap,
     ProposalReview,
@@ -55,7 +45,7 @@ function requiredText(control: AbstractControl<string>) {
     UiIcon,
   ],
   templateUrl: './editor-dashboard.html',
-  styleUrl: './editor-dashboard.css',
+  styleUrls: ['./editor-dashboard.css', './map-card.css', './ordered-stops.css'],
 })
 export class EditorDashboard {
   private readonly api = inject(ItinerariesApi);
@@ -66,18 +56,6 @@ export class EditorDashboard {
   private readonly reloadDetail = new Subject<void>();
   private readonly editingRoute = this.route.snapshot.data['edit'] === true;
 
-  protected readonly fields = [
-    { key: 'title', label: 'Titolo' },
-    { key: 'theme', label: 'Tema' },
-    { key: 'description', label: 'Descrizione' },
-    { key: 'geographicArea', label: 'Area geografica' },
-  ] as const;
-  protected readonly form = inject(NonNullableFormBuilder).group({
-    title: ['', requiredText],
-    theme: ['', requiredText],
-    description: ['', requiredText],
-    geographicArea: ['', requiredText],
-  });
   protected readonly itineraries = signal<ItinerarySummary[]>([]);
   protected readonly activeTab = signal<'itineraries' | 'create' | 'stop'>('itineraries');
   protected readonly itineraryGroups = computed(() => {
@@ -93,63 +71,31 @@ export class EditorDashboard {
   });
   protected readonly listQuery = signal('');
   protected readonly matchingGroups = computed(() => {
-    const query = this.listQuery().trim().toLocaleLowerCase('it');
     return this.itineraryGroups()
-      .map((group) => ({
-        ...group,
-        items: group.items.filter(({ title }) => title.toLocaleLowerCase('it').includes(query)),
-      }))
-      .filter(({ items }) => items.length);
+      .map((group) => ({ ...group, items: filterByTitle(group.items, this.listQuery()) }))
+      .filter((group) => group.items.length);
   });
   protected readonly loading = signal(false);
   protected readonly listError = signal(false);
   protected readonly saving = signal(false);
-  protected readonly saveError = signal<string | null>(null);
+  private readonly performWrite = bindRequest(this.saving);
   protected readonly detail = signal<ItineraryDetail | null>(null);
   protected readonly proposalPreview = signal<EconomicStop | null>(null);
   // Route changes can leave archived proposals on segments that no longer exist.
   protected readonly previewSegment = computed(() => {
     const stop = this.proposalPreview();
-    return stop
-      ? this.detail()?.segments.find(
-          (segment) =>
-            segment.departureStopId === stop.departureStopId &&
-            segment.arrivalStopId === stop.arrivalStopId,
-        ) ?? null
-      : null;
+    return stop ? (findSegment(this.detail()?.segments ?? [], stop) ?? null) : null;
   });
   protected readonly confirmError = signal<string | null>(null);
   protected readonly opening = signal(false);
   protected readonly detailError = signal<string | null>(null);
   protected readonly detailId = signal<string | null>(null);
   protected readonly dashboardLink = ['/editor', this.session.id];
-  protected readonly selectedStops = signal<EditorStop[]>([]);
-  protected readonly routePreviewStop = signal<CatalogStop | null>(null);
-  protected readonly stopError = signal<string | null>(null);
-  protected readonly draftSource = signal<{ id: string; loading: boolean; error?: string } | null>(
-    null,
-  );
   protected readonly editing = signal(false);
-  protected readonly publishedEdit = computed(
-    () => this.editing() && this.detail()?.status === 'confirmed',
-  );
-  protected readonly routeChanged = computed(() => {
-    const original = this.detail()?.stops;
-    if (!original) return false;
-    const stops = this.selectedStops();
-    return (
-      stops.length !== original.length ||
-      stops.some((stop, index) => stop.id !== original[index]?.id)
-    );
-  });
-  protected readonly stopFormOpen = signal(false);
   protected readonly saved = signal(false);
-  protected readonly logoutError = signal(false);
   protected readonly catalogStopPreview = signal<MapStop[]>([]);
   protected readonly catalogStopSaved = signal<CatalogStop | null>(null);
   protected readonly catalogStopError = signal<string | null>(null);
-  protected readonly participationOpen = new FormControl(false, { nonNullable: true });
-  protected readonly participationError = signal<string | null>(null);
   protected readonly deleteTarget = signal<ItinerarySummary | null>(null);
   protected readonly deleteError = signal<string | null>(null);
   protected readonly deletedTitle = signal<string | null>(null);
@@ -162,48 +108,47 @@ export class EditorDashboard {
         distinctUntilChanged(),
         switchMap((id) => {
           this.resetEdit();
-          this.proposalPreview.set(null);
           this.saved.set(false);
           this.confirmError.set(null);
-          this.participationError.set(null);
-          this.detail.set(null);
-          this.detailError.set(null);
           if (id === null || id === this.session.id) {
+            this.clearDetail();
             this.detailId.set(null);
             this.loadItineraries();
             return EMPTY;
           }
-
           this.deletedTitle.set(null);
           this.detailId.set(id);
           return this.reloadDetail.pipe(
             startWith(undefined),
-            switchMap(() => {
-              this.proposalPreview.set(null);
-              this.detail.set(null);
-              this.detailError.set(null);
-              this.opening.set(true);
-              return this.api.detail(id).pipe(
-                catchError((error: HttpErrorResponse) => {
-                  this.detailError.set(
-                    error.status === 404
-                      ? 'Itinerario non trovato.'
-                      : 'Impossibile aprire l’itinerario.',
-                  );
-                  return EMPTY;
-                }),
-                finalize(() => this.opening.set(false)),
-              );
-            }),
+            switchMap(() => this.loadDetail(id)),
           );
         }),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe((itinerary) => {
-        this.participationOpen.reset(itinerary.acceptsEconomicStops ?? false);
         this.detail.set(itinerary);
-        if (this.editingRoute) this.editItinerary(itinerary);
+        if (this.editingRoute) this.editItinerary();
       });
+  }
+
+  private clearDetail(): void {
+    this.proposalPreview.set(null);
+    this.detail.set(null);
+    this.detailError.set(null);
+  }
+
+  private loadDetail(id: string) {
+    this.clearDetail();
+    this.opening.set(true);
+    return this.api.detail(id).pipe(
+      catchError((error: HttpErrorResponse) => {
+        this.detailError.set(
+          error.status === 404 ? 'Itinerario non trovato.' : 'Impossibile aprire l’itinerario.',
+        );
+        return EMPTY;
+      }),
+      finalize(() => this.opening.set(false)),
+    );
   }
 
   protected loadItineraries(): void {
@@ -257,147 +202,28 @@ export class EditorDashboard {
 
   protected newDraft(): void {
     this.cancelEdit();
-    this.form.reset();
-    this.participationOpen.reset(false);
-    this.participationError.set(null);
-    this.saveError.set(null);
-    this.changeStops([]);
     this.saved.set(false);
     this.activeTab.set('create');
   }
 
-  /** Prefills the new draft from an owned route. It is persisted only when the editor saves it. */
-  protected selectDraftSource(id: string): void {
-    this.form.reset();
-    this.participationOpen.reset(false);
-    this.participationError.set(null);
-    this.saveError.set(null);
-    this.stopFormOpen.set(false);
-    this.changeStops([]);
-    if (!id) {
-      this.draftSource.set(null);
+  protected afterSave(draft: ItinerarySummary | null): void {
+    if (draft) {
+      void this.router.navigate(['/editor', draft.id]);
       return;
     }
-
-    const selection = { id, loading: true };
-    this.draftSource.set(selection);
-    this.api
-      .detail(id)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (original) => {
-          // Ignore a response for a selection the editor has since changed or left.
-          if (this.draftSource() !== selection) return;
-          this.fillItineraryFields(original);
-          this.changeStops(original.stops);
-          this.draftSource.set({ id, loading: false });
-        },
-        error: (response: HttpErrorResponse) => {
-          if (this.draftSource() !== selection) return;
-          this.draftSource.set({
-            id,
-            loading: false,
-            error:
-              response.status === 404 || response.status === 403
-                ? 'L’itinerario originale non esiste più o non è accessibile.'
-                : 'Impossibile caricare l’itinerario originale. Cambia la selezione e riprova.',
-          });
-        },
-      });
-  }
-
-  protected canSaveItinerary(requiresConfirmation: boolean): boolean {
-    const source = this.draftSource();
-    if (source?.loading || source?.error || this.selectedStops().length < 2) return false;
-    if (!this.publishedEdit() || requiresConfirmation) return true;
-    const original = this.detail();
-    return this.participationOpen.value !== original?.acceptsEconomicStops;
-  }
-
-  private fieldsChanged(): boolean {
-    const original = this.detail();
-    return (
-      original !== null &&
-      this.fields.some(({ key }) => this.form.controls[key].value !== (original[key] ?? ''))
-    );
-  }
-
-  protected needsConfirmation(): boolean {
-    return this.routeChanged() || this.fieldsChanged();
-  }
-
-  /** Sends the ordered selection through the create, draft update, or published revision endpoint. */
-  protected save(): void {
-    if (this.loading() || this.saving() || this.stopFormOpen()) return;
-    const published = this.publishedEdit();
-    const fieldsChanged = this.fieldsChanged();
-    const validateFields = !published || fieldsChanged;
-    if (validateFields) this.form.markAllAsTouched();
-    this.saveError.set(null);
-    this.stopError.set(null);
-    if (
-      (validateFields && this.form.invalid) ||
-      !this.canSaveItinerary(this.routeChanged() || fieldsChanged)
-    )
+    this.confirmError.set(null);
+    if (this.editingRoute) {
+      void this.router.navigate(['/editor', this.detailId()], { replaceUrl: true });
       return;
-    this.participationError.set(null);
-    const source = this.draftSource();
-    const participation = { acceptsEconomicStops: !source && this.participationOpen.value };
-
-    const id = this.editing() ? this.detailId() : null;
-    const fields = this.form.getRawValue();
-    const stops = this.selectedStops().map((stop) => stop.change ?? { stopId: stop.id });
-    const submission = { ...fields, stops, participation };
-    const request: Observable<ItinerarySummary | null> = id
-      ? (published
-          ? this.api.proposeRevision(id, stops, participation, fieldsChanged ? fields : undefined)
-          : this.api.update(id, submission)
-        ).pipe(map(() => null))
-      : this.api.create(source ? { ...submission, sourceItineraryId: source.id } : submission);
-    this.performWrite(request, {
-      next: (draft) => {
-        if (draft) {
-          void this.router.navigate(['/editor', draft.id]);
-        } else if (id === this.detailId()) {
-          this.confirmError.set(null);
-          if (this.editingRoute) {
-            void this.router.navigate(['/editor', id], { replaceUrl: true });
-          } else {
-            this.editing.set(false);
-            this.saved.set(true);
-            this.reloadDetail.next();
-          }
-        }
-      },
-      error: (response) => {
-        if (id === this.detailId()) this.showSaveErrors(response);
-      },
-    });
+    }
+    this.editing.set(false);
+    this.saved.set(true);
+    this.reloadDetail.next();
   }
 
-  protected changeStops(stops: EditorStop[]): void {
-    this.selectedStops.set(stops);
-    if (stops.some(({ id }) => id === this.routePreviewStop()?.id)) this.routePreviewStop.set(null);
-    this.stopError.set(null);
-  }
-
-  /** Loads editorial fields and preserves the first position of each stop in older saved routes. */
-  protected editItinerary(draft: ItineraryDetail): void {
-    this.fillItineraryFields(draft);
-    this.changeStops([...new Map(draft.stops.map((stop) => [stop.id, stop])).values()]);
+  protected editItinerary(): void {
     this.saved.set(false);
-    this.saveError.set(null);
-    this.participationError.set(null);
     this.editing.set(true);
-  }
-
-  private fillItineraryFields(draft: ItineraryDetail): void {
-    this.form.reset({
-      title: draft.title,
-      description: draft.description,
-      theme: draft.theme ?? '',
-      geographicArea: draft.geographicArea ?? '',
-    });
   }
 
   protected cancelEdit(): void {
@@ -411,10 +237,7 @@ export class EditorDashboard {
 
   private resetEdit(): void {
     this.activeTab.set('itineraries');
-    this.draftSource.set(null);
     this.editing.set(false);
-    this.stopFormOpen.set(false);
-    this.routePreviewStop.set(null);
   }
 
   protected showCatalogStopForm(): void {
@@ -473,77 +296,11 @@ export class EditorDashboard {
     });
   }
 
-  private performWrite<T>(
-    request: Observable<T>,
-    observer: { next: (result: T) => void; error: (response: HttpErrorResponse) => void },
-  ): void {
-    this.saving.set(true);
-    request
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.saving.set(false)),
-      )
-      .subscribe(observer);
-  }
-
-  private showSaveErrors(response: HttpErrorResponse): void {
-    const errors = response.error?.errors;
-    const keys = Object.keys(errors ?? {});
-    let hasFieldError = false;
-    const groupedErrors = [
-      { pattern: /^(stopIds|stops)/i, target: this.stopError },
-      { pattern: /^participation\./i, target: this.participationError },
-    ];
-    for (const { pattern, target } of groupedErrors) {
-      const key = keys.find((key) => pattern.test(key));
-      const message = key ? errors[key]?.[0] : null;
-      if (typeof message === 'string') {
-        target.set(message);
-        hasFieldError = true;
-      }
-    }
-    for (const { key } of this.fields) {
-      const message = errors?.[key]?.[0];
-      if (typeof message === 'string') {
-        this.form.controls[key].setErrors({ server: message });
-        hasFieldError = true;
-      }
-    }
-    if (!hasFieldError) this.saveError.set(response.error?.detail ?? this.writeError(response));
-  }
-
-  private writeError(response: HttpErrorResponse): string {
-    if (response.status === 401 || response.status === 403) {
-      return 'Accesso editor necessario. Torna alla home ed effettua il login.';
-    }
-    if (response.status === 404) return 'L’itinerario non è più modificabile.';
-    return 'Impossibile salvare l’itinerario. Riprova.';
-  }
-
-  protected fieldError(key: keyof DraftInput): string | null {
-    const control = this.form.controls[key];
-    if (!control.touched) return null;
-    return (
-      control.getError('server') ?? (control.hasError('required') ? 'Campo obbligatorio.' : null)
-    );
-  }
-
   protected retryDetail(): void {
     this.reloadDetail.next();
   }
 
   protected revealProposalOnMap(map: HTMLElement): void {
     map.scrollIntoView?.({ block: 'nearest' });
-  }
-
-  protected logout(): void {
-    this.logoutError.set(false);
-    this.session
-      .logout()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: () => void this.router.navigate(['/home']),
-        error: () => this.logoutError.set(true),
-      });
   }
 }

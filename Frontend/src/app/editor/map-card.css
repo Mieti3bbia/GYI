@@ -1,0 +1,28 @@
+.map-card {
+  min-width: 0;
+  overflow: clip;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-large);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow);
+}
+.map-card > header {
+  padding: 0.9rem 1.15rem;
+  border-bottom: 1px solid var(--ui-line);
+}
+
+.map-card > header span {
+  color: var(--ui-muted);
+  font-size: 0.82rem;
+}
+@media (min-width: 1190px) {
+  .map-card {
+    position: sticky;
+    top: 1rem;
+  }
+}
+@media (max-width: 640px) {
+  .map-card {
+    --route-map-min-height: 22rem;
+  }
+}

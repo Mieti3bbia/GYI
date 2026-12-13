@@ -10,6 +10,10 @@ import { afterNextRender, Component, DestroyRef, ElementRef, inject } from '@ang
       position: fixed;
       z-index: 2000;
       inset: 0 auto auto 0;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: transparent;
       width: 1.15rem;
       aspect-ratio: 1;
       mix-blend-mode: difference;
@@ -67,7 +71,19 @@ export class ElasticCursor {
       let angle = 0;
       let previousTime = 0;
 
+      // Modal dialogs sit above ordinary fixed elements, regardless of z-index.
+      let activeDialog: Element | null = null;
+      const syncLayer = (dialog: Element | null) => {
+        if (dialog === activeDialog || !this.host.showPopover) return;
+        this.host.removeAttribute('popover');
+        activeDialog = dialog;
+        if (dialog) {
+          this.host.popover = 'manual';
+          this.host.showPopover();
+        }
+      };
       const hide = () => {
+        syncLayer(null);
         visible = false;
         this.host.classList.remove('visible', 'interactive', 'pressed');
         if (frame !== undefined) view.cancelAnimationFrame(frame);
@@ -101,15 +117,12 @@ export class ElasticCursor {
             return;
           }
           const target = event.target instanceof Element ? event.target : null;
-          if (
-            target?.closest(
-              'dialog[open], input, select, textarea, .leaflet-dragging, .login-trigger, .theme-switch',
-            )
-          ) {
+          if (target?.closest('.leaflet-dragging, .login-trigger, .theme-switch')) {
             hide();
             return;
           }
 
+          syncLayer(target?.closest('dialog[open]') ?? null);
           targetX = event.clientX;
           targetY = event.clientY;
           if (!visible) {

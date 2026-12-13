@@ -1,12 +1,14 @@
 import { latLngBounds } from 'leaflet';
 import type { LatLngTuple, Map as LeafletMap, Point } from 'leaflet';
-import type { MapStop } from './route-map';
+import type { MapStop } from './map-stop';
 
 export interface PinEntry {
   stop: MapStop;
   point: LatLngTuple;
   number: string;
 }
+
+export type StopGroup = ReturnType<typeof groupStops>[number];
 
 // At Italian latitudes 3.5 projected degrees span about 280 km on the short side.
 const overviewSpan = 3.5;

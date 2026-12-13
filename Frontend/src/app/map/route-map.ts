@@ -16,61 +16,24 @@ import {
 } from '@angular/core';
 import {
   control,
-  divIcon,
   latLngBounds,
   layerGroup,
   map,
-  marker,
-  Point,
-  polyline,
-  popup,
   tileLayer,
+  type LatLngBounds,
+  type LatLngTuple,
 } from 'leaflet';
-import type { LatLngBounds, LatLngTuple, Map as LeafletMap, Marker } from 'leaflet';
-import type { FixedStop, Segment } from '../api/itineraries-api';
-import { StopCard } from '../home/stop-card';
-import { type Place, stopSource, wikipediaReference } from '../home/stop-reference';
+import type { EconomicStopSegment } from '../api/itinerary';
+import { StopCard } from '../stops/stop-card';
+import { type Place, stopSource, wikipediaReference } from '../stops/stop-reference';
 import { UiIcon } from '../ui/ui-icon';
+import { type MapStop, type MapCoordinates, position, sameRoute } from './map-stop';
+import { drawRouteLines } from './route-lines';
+import { type MarkerPreview, RouteMarkers, routePadding } from './route-markers';
 import { groupStops, type PinEntry } from './stop-groups';
 
 const italy: LatLngTuple = [42.6, 12.45];
 const routeMinZoom = 3;
-// Leave space for the controls on the right, including on narrow screens.
-const routePadding = {
-  paddingTopLeft: new Point(32, 54),
-  paddingBottomRight: new Point(80, 54),
-};
-export type MapStop = Place &
-  Pick<FixedStop, 'id' | 'latitude' | 'longitude'> & { optional?: boolean };
-export type MapCoordinates = Pick<MapStop, 'latitude' | 'longitude'>;
-interface MarkerPreview {
-  place: Place;
-  left: number;
-  top: number;
-  width: number;
-  tip: number;
-  below: boolean;
-}
-
-function pinIcon(label: string, modifier = '', compactAnchor?: [number, number]) {
-  return divIcon({
-    className: 'route-map__marker' + modifier + (compactAnchor ? ' route-map__compact' : ''),
-    html: `<span>${label}</span>`,
-    iconSize: compactAnchor ? [26, 30] : [34, 39],
-    iconAnchor: compactAnchor ?? [17, 38],
-  });
-}
-
-/** Converts usable coordinates to Leaflet's latitude-longitude order. */
-function position(stop: MapCoordinates): LatLngTuple | null {
-  const { latitude, longitude } = stop;
-  return Number.isFinite(latitude) &&
-    Number.isFinite(longitude) &&
-    Math.abs(latitude) <= 90 &&
-    Math.abs(longitude) <= 180
-    ? [latitude, longitude]
-    : null;
-}
 
 /** Draws a route and supports positioning an experience within a selected segment. */
 @Component({
@@ -85,7 +48,7 @@ export class RouteMap {
   readonly stops = input.required<readonly MapStop[]>();
   readonly activeStopId = model<string | null>(null);
   readonly area = input('Italia');
-  readonly focusedSegment = input<Pick<Segment, 'departureStopId' | 'arrivalStopId'> | null>(null);
+  readonly focusedSegment = input<EconomicStopSegment | null>(null);
   readonly proposedStop = input<(MapCoordinates & Pick<MapStop, 'name'>) | null>(null);
   readonly catalogPreview = input<MapStop | null>(null);
   readonly allowPlacement = input(false);
@@ -97,12 +60,10 @@ export class RouteMap {
 
   private readonly surface = viewChild<ElementRef<HTMLElement>>('surface');
   private readonly destroyRef = inject(DestroyRef);
-  private readonly instance = signal<LeafletMap | null>(null);
+  private readonly markers = signal<RouteMarkers | null>(null);
+  private readonly instance = computed(() => this.markers()?.instance ?? null);
   private readonly viewport = signal<LatLngBounds | null>(null);
-  // Keep the experience preview separate so a coordinate edit can update just that overlay.
-  private readonly route = layerGroup();
   private readonly lines = layerGroup();
-  private readonly proposalLayer = layerGroup();
   private readonly zoom = signal(0);
   private readonly shortSide = signal(0);
   private readonly groups = computed(() => {
@@ -116,20 +77,12 @@ export class RouteMap {
     }
     return groupStops(instance, entries, this.zoom(), this.shortSide());
   });
-  private readonly markers = new Map<Marker, PinEntry[]>();
   private readonly locatedStops = computed(() =>
     this.stops().map((stop) => ({ stop, point: position(stop) })),
   );
   // Only a change to the fixed itinerary should reset the visitor's zoom and pan.
   private readonly fixedStops = computed(() => this.stops().filter((stop) => !stop.optional), {
-    equal: (a, b) =>
-      a.length === b.length &&
-      a.every(
-        (stop, i) =>
-          stop.id === b[i].id &&
-          stop.latitude === b[i].latitude &&
-          stop.longitude === b[i].longitude,
-      ),
+    equal: sameRoute,
   });
   // Keep the fixed leg intact while an optional detour lies outside the visible map.
   private readonly visibleRoute = computed(() => {
@@ -160,73 +113,7 @@ export class RouteMap {
   protected readonly tilesUnavailable = signal(false);
 
   constructor() {
-    // Leaflet binds to the rendered surface and is released with the component.
-    afterNextRender(() => {
-      const element = this.surface()?.nativeElement;
-      if (!element) return;
-
-      const instance = map(element, {
-        zoomControl: false,
-        scrollWheelZoom: true,
-        zoomSnap: 0.25,
-        minZoom: routeMinZoom,
-      }).setView(italy, 6);
-      instance.attributionControl.setPrefix(false);
-      instance.on('movestart zoomstart', () => this.preview.set(null));
-      this.zoom.set(instance.getZoom());
-      instance.on('zoomend', () => this.zoom.set(instance.getZoom()));
-      instance.on('moveend', () => this.viewport.set(instance.getBounds()));
-      control
-        .zoom({ position: 'bottomright', zoomInTitle: 'Ingrandisci', zoomOutTitle: 'Riduci' })
-        .addTo(instance);
-
-      const tiles = tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        className: 'route-map__tiles',
-        attribution:
-          '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
-      });
-      let tileLoaded = false;
-      tiles.on('tileload', () => {
-        tileLoaded = true;
-        this.tilesUnavailable.set(false);
-      });
-      tiles.on('load', () => this.tilesUnavailable.set(!tileLoaded));
-      tiles.addTo(instance);
-
-      instance.on('click', ({ latlng }) => {
-        if (!this.allowPlacement() || !this.segmentPoints()) return;
-        // Wrap coordinates from repeated map worlds before returning them to the operator form.
-        const { lat, lng } = latlng.wrap();
-        this.positionSelected.emit({
-          latitude: Number(lat.toFixed(6)),
-          longitude: Number(lng.toFixed(6)),
-        });
-      });
-      this.lines.addTo(instance);
-      this.route.addTo(instance);
-      this.proposalLayer.addTo(instance);
-      const shortSide = () => Math.min(instance.getSize().x, instance.getSize().y);
-      this.shortSide.set(shortSide());
-      this.instance.set(instance);
-      const resize = new ResizeObserver(() => {
-        if (!element.clientWidth || !element.clientHeight) return;
-        const previous = this.shortSide();
-        instance.invalidateSize({ animate: false });
-        const size = shortSide();
-        this.shortSide.set(size);
-        // Keep the geographic scale consistent when entering and leaving fullscreen.
-        if (previous && size && size !== previous) {
-          instance.setZoom(instance.getZoom() + Math.log2(size / previous), { animate: false });
-        }
-        this.viewport.set(instance.getBounds());
-      });
-      resize.observe(element);
-      this.destroyRef.onDestroy(() => {
-        resize.disconnect();
-        instance.remove();
-      });
-    });
+    afterNextRender(() => this.initializeMap());
 
     effect(() => {
       const instance = this.instance();
@@ -237,156 +124,37 @@ export class RouteMap {
       untracked(() => this.center());
     });
 
-    effect(() => {
-      const stops = this.visibleRoute();
-      const segmentPoints = this.segmentPoints();
-      this.lines.clearLayers();
-      const legs: LatLngTuple[][] = [];
-      const experienceLegs: LatLngTuple[][] = [];
-      const anchors = new Map<string, LatLngTuple>();
-      for (const { entries, point } of this.groups()) {
-        for (const { stop } of entries) anchors.set(stop.id, point);
-      }
-      stops.forEach(({ stop }, index) => {
-        const next = stops[index + 1]?.stop;
-        const from = anchors.get(stop.id);
-        const to = next && anchors.get(next.id);
-        if (!from || !to || from === to) return;
-        const target = stop.optional || next.optional ? experienceLegs : legs;
-        target.push([from, to]);
-      });
-      if (legs.length || experienceLegs.length) {
-        polyline([...legs, ...experienceLegs], {
-          color: '#ffffff',
-          weight: 9,
-          opacity: 0.94,
-          interactive: false,
-        }).addTo(this.lines);
-      }
-      if (legs.length) {
-        polyline(legs, {
-          color: segmentPoints ? '#839a8a' : '#365bd8',
-          weight: 4,
-          opacity: 1,
-          interactive: false,
-        }).addTo(this.lines);
-      }
-      if (experienceLegs.length) {
-        polyline(experienceLegs, {
-          color: '#7b58b9',
-          weight: 4,
-          dashArray: '5 7',
-          interactive: false,
-        }).addTo(this.lines);
-      }
-      if (segmentPoints) {
-        polyline(segmentPoints, {
-          color: '#19654d',
-          weight: 5,
-          opacity: 1,
-          interactive: false,
-        }).addTo(this.lines);
-      }
-    });
+    effect(() =>
+      drawRouteLines(this.lines, this.visibleRoute(), this.groups(), this.segmentPoints()),
+    );
 
     effect(() => {
-      const instance = this.instance();
-      const groups = this.groups();
-      const segment = this.focusedSegment();
-      const segmentPoints = this.segmentPoints();
-      if (!instance) return;
-      this.preview.set(null);
-      instance.closePopup();
-      this.route.clearLayers();
-      this.markers.clear();
-      for (const { entries, point, compact, anchor, angle } of groups) {
-        const { stop, number } = entries[0];
-        if (entries.length > 1) {
-          const label =
-            `Mostra ${entries.length} tappe vicine` +
-            (entries.some((entry) => entry.stop.optional)
-              ? ', incluse esperienze facoltative'
-              : '');
-          const pin = marker(point, {
-            title: label,
-            icon: divIcon({
-              className: 'route-map__cluster' + (compact ? ' route-map__compact' : ''),
-              html: String(entries.length),
-              iconSize: compact ? [26, 25] : [34, 32],
-              iconAnchor: compact ? [13, 25] : [17, 32],
-            }),
-          }).addTo(this.route);
-          pin.getElement()?.setAttribute('aria-label', label);
-          pin.on('click', () => this.expandGroup(instance, entries));
-          this.markers.set(pin, entries);
-          continue;
-        }
-        const pinClass = stop.optional ? ' route-map__marker--optional' : '';
-        const pin = marker(point, {
-          icon: pinIcon(number, pinClass, compact ? anchor : undefined),
-        }).addTo(this.route);
-        if (angle) pin.getElement()?.style.setProperty('--pin-angle', angle + 'deg');
-        const label = stop.optional ? 'Esperienza opzionale' : 'Tappa ' + number;
-        this.bindPreview(instance, pin, stop, `${label}. ${stop.name}`);
-        pin.on('click', () => this.selectStop(stop));
-        if (
-          segmentPoints &&
-          stop.id !== segment?.departureStopId &&
-          stop.id !== segment?.arrivalStopId
-        )
-          pin.getElement()?.classList.add('route-map__marker--context');
-        this.markers.set(pin, entries);
-      }
+      const markers = this.markers();
+      if (!markers) return;
+      markers.draw(this.groups(), this.segmentPoints() ? this.focusedSegment() : null);
+      markers.setActive(untracked(this.activeStopId));
     });
 
+    effect(() => this.markers()?.setActive(this.activeStopId()));
+
     effect(() => {
-      const instance = this.instance();
-      const segment = this.segmentPoints();
-      const proposal = this.proposedStop();
-      const catalogStop = this.catalogPreview();
+      const markers = this.markers();
+      if (!markers) return;
+      const catalog = this.catalogPreview();
       const point = this.catalogPoint() ?? this.proposedPoint();
-      const stop = catalogStop ?? proposal;
-      this.preview.set(null);
-      this.proposalLayer.clearLayers();
-      if (!instance || !stop || !point) return;
-
-      // Historical proposals can still be located after their original segment is gone.
-      if (segment && !catalogStop) {
-        const [departure, arrival] = segment;
-        polyline([departure, point, arrival], {
-          color: '#a45221',
-          weight: 4,
-          opacity: 1,
-          dashArray: '7 7',
-          interactive: false,
-        }).addTo(this.proposalLayer);
-      }
-      const pin = marker(point, {
-        icon: catalogStop
-          ? pinIcon('↗', ' route-map__marker--catalog')
-          : pinIcon('+', ' route-map__marker--proposal'),
-        zIndexOffset: 1000,
-      }).addTo(this.proposalLayer);
-      this.bindPreview(
-        instance,
-        pin,
+      const stop = catalog ?? this.proposedStop();
+      markers.drawPreview(
         stop,
-        catalogStop ? `Apri la fonte di ${stop.name}` : `Tappa proposta. ${stop.name}`,
+        point,
+        this.segmentPoints(),
+        catalog ? () => this.openSource(catalog) : undefined,
       );
-      if (catalogStop) pin.on('click', () => this.openSource(catalogStop));
-      if (!this.allowPlacement() || !instance.getBounds().contains(point)) this.center();
-    });
-
-    effect(() => {
-      const activeId = this.activeStopId();
-      this.groups();
-      this.focusedSegment();
-      this.markers.forEach((entries, pin) => {
-        const active = entries.some(({ stop }) => stop.id === activeId);
-        const element = pin.getElement();
-        element?.classList.toggle('route-map__marker--active', active);
-        if (entries.length === 1) element?.setAttribute('aria-pressed', String(active));
-      });
+      if (
+        stop &&
+        point &&
+        (!this.allowPlacement() || !markers.instance.getBounds().contains(point))
+      )
+        this.center();
     });
 
     effect(() => {
@@ -398,6 +166,77 @@ export class RouteMap {
       if (point && !instance.getBounds().pad(-0.14).contains(point)) {
         instance.panTo(point, { animate: false });
       }
+    });
+  }
+
+  private initializeMap(): void {
+    const element = this.surface()?.nativeElement;
+    if (!element) return;
+
+    const instance = map(element, {
+      zoomControl: false,
+      scrollWheelZoom: true,
+      zoomSnap: 0.25,
+      minZoom: routeMinZoom,
+    }).setView(italy, 6);
+    instance.attributionControl.setPrefix(false);
+    instance.on('movestart zoomstart', () => this.preview.set(null));
+    this.zoom.set(instance.getZoom());
+    instance.on('zoomend', () => this.zoom.set(instance.getZoom()));
+    instance.on('moveend', () => this.viewport.set(instance.getBounds()));
+    control
+      .zoom({ position: 'bottomright', zoomInTitle: 'Ingrandisci', zoomOutTitle: 'Riduci' })
+      .addTo(instance);
+
+    const tiles = tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      className: 'route-map__tiles',
+      attribution:
+        '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+    });
+    let tileLoaded = false;
+    tiles.on('tileload', () => {
+      tileLoaded = true;
+      this.tilesUnavailable.set(false);
+    });
+    tiles.on('load', () => this.tilesUnavailable.set(!tileLoaded));
+    tiles.addTo(instance);
+
+    instance.on('click', ({ latlng }) => {
+      if (!this.allowPlacement() || !this.segmentPoints()) return;
+      // Wrap coordinates from repeated map worlds before returning them to the operator form.
+      const { lat, lng } = latlng.wrap();
+      this.positionSelected.emit({
+        latitude: Number(lat.toFixed(6)),
+        longitude: Number(lng.toFixed(6)),
+      });
+    });
+    this.lines.addTo(instance);
+    const shortSide = () => Math.min(instance.getSize().x, instance.getSize().y);
+    this.shortSide.set(shortSide());
+    this.markers.set(
+      new RouteMarkers(
+        instance,
+        (stop) => this.selectStop(stop),
+        (preview) => this.preview.set(preview),
+      ),
+    );
+    const resize = new ResizeObserver(() => {
+      if (!element.clientWidth || !element.clientHeight) return;
+      const previous = this.shortSide();
+      instance.invalidateSize({ animate: false });
+      const size = shortSide();
+      this.shortSide.set(size);
+      // Keep the geographic scale consistent when entering and leaving fullscreen.
+      if (previous && size && size !== previous) {
+        instance.setZoom(instance.getZoom() + Math.log2(size / previous), { animate: false });
+      }
+      this.viewport.set(instance.getBounds());
+    });
+    resize.observe(element);
+    this.destroyRef.onDestroy(() => {
+      resize.disconnect();
+      instance.remove();
     });
   }
 
@@ -428,41 +267,6 @@ export class RouteMap {
     if (!document.fullscreenElement) this.fullscreen.set(false);
   }
 
-  private expandGroup(instance: LeafletMap, entries: PinEntry[]): void {
-    const bounds = latLngBounds(entries.map((entry) => entry.point));
-    if (
-      instance.getZoom() < instance.getMaxZoom() &&
-      !bounds.getNorthEast().equals(bounds.getSouthWest())
-    ) {
-      const padding = routePadding.paddingTopLeft.add(routePadding.paddingBottomRight);
-      if (instance.getBoundsZoom(bounds, false, padding) > instance.getZoom()) {
-        instance.fitBounds(bounds, { ...routePadding, animate: false });
-      } else {
-        instance.setView(bounds.getCenter(), instance.getZoom() + 1, { animate: false });
-      }
-      return;
-    }
-
-    // Some experiences share the same coordinates even at maximum zoom.
-    const list = document.createElement('div');
-    list.className = 'route-map__choices';
-    for (const { stop, number } of entries) {
-      const choice = document.createElement('button');
-      choice.type = 'button';
-      choice.textContent = `${number} · ${stop.name}`;
-      choice.addEventListener('click', () => {
-        instance.closePopup();
-        this.selectStop(stop);
-      });
-      list.append(choice);
-    }
-    popup({ maxWidth: 240, maxHeight: 140 })
-      .setLatLng(entries[0].point)
-      .setContent(list)
-      .openOn(instance);
-    list.querySelector('button')?.focus({ preventScroll: true });
-  }
-
   private selectStop(stop: MapStop): void {
     this.activeStopId.set(stop.id);
     this.openSource(stop);
@@ -473,30 +277,6 @@ export class RouteMap {
     this.preview.set(null);
     const url = stopSource(stop.sourceUrl) ?? wikipediaReference(stop).url;
     window.open(url.href, '_blank', 'noopener,noreferrer');
-  }
-
-  private bindPreview(instance: LeafletMap, pin: Marker, place: Place, label: string): void {
-    const element = pin.getElement();
-    if (!element) return;
-    element.setAttribute('aria-label', label);
-    const show = () => {
-      const bounds = instance.getContainer().getBoundingClientRect();
-      const marker = element.getBoundingClientRect();
-      const x = marker.left + marker.width / 2 - bounds.left;
-      const width = Math.min(256, bounds.width - 16);
-      const left = Math.max(8, Math.min(x - width / 2, bounds.width - width - 8));
-      const above = marker.top - bounds.top;
-      const below = above < 175 && bounds.bottom - marker.bottom > above;
-      const top = below ? marker.bottom - bounds.top + 7 : above - 7;
-      this.preview.set({ place, width, left, top, below, tip: x - left });
-    };
-    const hide = () => this.preview.set(null);
-    element.addEventListener('pointerenter', (event) => {
-      if (event.pointerType === 'mouse') show();
-    });
-    element.addEventListener('pointerleave', hide);
-    element.addEventListener('focus', show);
-    element.addEventListener('blur', hide);
   }
 
   /** Fits the selected segment and preview, or the full route when no segment is focused. */

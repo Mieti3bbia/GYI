@@ -1,12 +1,11 @@
 import { Component, DestroyRef, effect, inject, input, output } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { FixedStop, StopDetails } from '../api/itineraries-api';
-import { stopSource } from '../home/stop-reference';
+import type { FixedStop, StopDetails } from '../api/itinerary';
+import { stopSource } from '../stops/stop-reference';
+import { requiredText, hasCentPrecision, postalCode } from '../stops/validators';
 
 export type StopPreview = Omit<StopDetails, 'cap' | 'price'>;
-
-const requiredText = [Validators.required, Validators.pattern(/\S/)];
 
 /** Creates the inclusive latitude or longitude validator shared by stop form instances. */
 function coordinateWithin(limit: number) {
@@ -20,10 +19,7 @@ function coordinateWithin(limit: number) {
 
 function validPrice(control: AbstractControl<number | null>) {
   const price = control.value;
-  return price === null ||
-    (Number.isFinite(price) && price >= 0 && Number(price.toFixed(2)) === price)
-    ? null
-    : { price: true };
+  return price === null || (price >= 0 && hasCentPrecision(price)) ? null : { price: true };
 }
 
 function validUrl(control: AbstractControl<string>) {
@@ -53,10 +49,7 @@ export class StopForm {
     description: this.builder.nonNullable.control('', requiredText),
     municipality: this.builder.nonNullable.control('', requiredText),
     province: this.builder.nonNullable.control('', requiredText),
-    cap: this.builder.nonNullable.control('', [
-      Validators.required,
-      Validators.pattern(/^(?!00000$)[0-9]{5}$/),
-    ]),
+    cap: this.builder.nonNullable.control('', postalCode),
     price: this.builder.control<number | null>(null, [Validators.required, validPrice]),
     sourceUrl: this.builder.nonNullable.control('', validUrl),
     coverImageUrl: this.builder.nonNullable.control('', validUrl),

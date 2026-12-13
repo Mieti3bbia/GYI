@@ -1,5 +1,5 @@
-import { Component, input, signal } from '@angular/core';
-import { type EconomicStopProposal, proposalStatus } from '../api/itineraries-api';
+import { Component, computed, input, signal, type Signal } from '@angular/core';
+import { type EconomicStopProposal, proposalStatus } from '../api/itinerary';
 
 const columns = {
   experience: { label: 'Esperienza', value: (item: EconomicStopProposal) => item.stop.name },
@@ -20,11 +20,30 @@ const columns = {
 export type ProposalColumn = keyof typeof columns;
 const collator = new Intl.Collator('it', { numeric: true, sensitivity: 'base' });
 
-export class ProposalSort {
+/** Shared sort order and status filter for both proposal tables. */
+export class ProposalTable {
+  readonly filter = signal('');
+  readonly columns: ProposalColumn[];
   readonly current = signal<{ column: ProposalColumn; direction: 'ascending' | 'descending' }>({
     column: 'updated',
     direction: 'descending',
   });
+  readonly visible = computed(() => {
+    const filter = this.filter();
+    const matching = this.proposals().filter(({ status }) =>
+      filter === 'history'
+        ? status !== 'pending' && status !== 'approved'
+        : !filter || status === filter,
+    );
+    return this.order(matching);
+  });
+
+  constructor(
+    private readonly proposals: Signal<readonly EconomicStopProposal[]>,
+    group: 'itinerary' | 'operator',
+  ) {
+    this.columns = ['experience', group, 'segment', 'status', 'price', 'updated'];
+  }
 
   change(column: ProposalColumn): void {
     this.current.update((current) => ({
@@ -34,11 +53,11 @@ export class ProposalSort {
     }));
   }
 
-  order(items: readonly EconomicStopProposal[]): EconomicStopProposal[] {
+  private order(items: EconomicStopProposal[]): EconomicStopProposal[] {
     const { column, direction } = this.current();
     const value = columns[column].value;
     const multiplier = direction === 'ascending' ? 1 : -1;
-    return [...items].sort((a, b) => {
+    return items.sort((a, b) => {
       const left = value(a);
       const right = value(b);
       return (
@@ -68,7 +87,7 @@ export class ProposalSort {
 })
 export class ProposalColumnHeader {
   readonly column = input.required<ProposalColumn>({ alias: 'appProposalColumn' });
-  readonly sort = input.required<ProposalSort>();
+  readonly sort = input.required<ProposalTable>();
   protected readonly columns = columns;
 
   protected direction(): 'ascending' | 'descending' | null {

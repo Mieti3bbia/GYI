@@ -1,0 +1,57 @@
+/* Leaflet, its controls and stop previews always use the daytime palette. */
+:root,
+.route-map {
+  color-scheme: light;
+  --ui-accent-fill: #244ed3;
+  --ui-positive-fill: #126046;
+  --ui-danger-fill: #a5223c;
+  --ui-experience-fill: #6341a8;
+  --ui-ink: #111f37;
+  --ui-muted: #526179;
+  --ui-paper: #f2f5fa;
+  --ui-surface: #fff;
+  --ui-field: #f7f9fc;
+  --ui-line: #dce4ef;
+  --ui-accent: var(--ui-accent-fill);
+  --ui-accent-soft: #ecf1ff;
+  --ui-positive: var(--ui-positive-fill);
+  --ui-positive-soft: #e5f6ef;
+  --ui-warning: #855013;
+  --ui-warning-soft: #fff1d7;
+  --ui-danger: var(--ui-danger-fill);
+  --ui-danger-soft: #fff0f2;
+  --ui-experience: var(--ui-experience-fill);
+  --ui-experience-soft: #f1eafd;
+  --ui-nav: #111e35;
+  --ui-nav-line: #30425d;
+  --ui-nav-text: #e3ebfa;
+  --ui-nav-muted: #a5b6d2;
+  --ui-radius: 0.6rem;
+  --ui-radius-large: 1rem;
+  --ui-shadow: 0 1px 2px #172a5210, 0 8px 26px -18px #172a5266;
+  --ui-elevation: 0 24px 72px #0e1e4a4a;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --ui-ink: #edf3ff;
+  --ui-muted: #b0bfd7;
+  --ui-paper: #0c1423;
+  --ui-surface: #162238;
+  --ui-field: #101b2e;
+  --ui-line: #354660;
+  --ui-accent: #a0bbff;
+  --ui-accent-fill: #345ed6;
+  --ui-accent-soft: #223b68;
+  --ui-positive: #86e3bf;
+  --ui-positive-soft: #113d36;
+  --ui-warning: #ffd58a;
+  --ui-warning-soft: #45351d;
+  --ui-danger: #ffa6b7;
+  --ui-danger-soft: #4a2334;
+  --ui-experience: #d3baff;
+  --ui-experience-soft: #372957;
+  --ui-nav: #121f34;
+  --ui-shadow: 0 3px 14px #04081433;
+  --ui-elevation: 0 20px 70px #03081699;
+}
