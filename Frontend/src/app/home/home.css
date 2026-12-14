@@ -60,7 +60,7 @@
 }
 
 .explorer {
-  --route-map-min-height: clamp(22rem, calc(100dvh - 23rem), 51rem);
+  --route-map-min-height: clamp(22rem, calc(100dvh - 26rem), 51rem);
   display: grid;
   grid-template:
     'selector selector' auto
@@ -191,4 +191,8 @@
     align-items: baseline;
     gap: 0.15rem 0.65rem;
   }
+}
+.no-matches .atlas,
+.no-matches .timeline {
+  display: none;
 }

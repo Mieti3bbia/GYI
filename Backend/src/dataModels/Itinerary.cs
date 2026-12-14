@@ -5,6 +5,9 @@ using GYI.src.enumerations;
 
 namespace GYI.src.dataModels;
 
+/// <summary>Catalog entry with a short preview, independent of the full route and stops.</summary>
+public sealed record ItineraryListing(Guid Id, string Title, ItineraryStatus Status, ItineraryTheme? Theme, string Description);
+
 /// <summary>
 /// An itinerary exposed to clients, including its stops in visit order.
 /// </summary>
@@ -17,7 +20,7 @@ public class Itinerary : IDataModel
     public required string Title { get; set; }
 
     /// <summary>The itinerary's theme, or <see langword="null"/> when unset.</summary>
-    public string? Theme { get; set; }
+    public ItineraryTheme? Theme { get; set; }
 
     /// <summary>The itinerary's description.</summary>
     public required string Description { get; set; }

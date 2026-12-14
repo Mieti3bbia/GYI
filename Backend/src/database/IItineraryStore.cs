@@ -27,9 +27,11 @@ public interface IItineraryStore
     /// <summary>Lists the itineraries visible in the selected scope, most recently created first.</summary>
     /// <param name="editor">The owner's user ID, or <see langword="null"/> for the confirmed public catalog.</param>
     /// <param name="ct">Cancels the database operation.</param>
-    /// <returns>Identifiers, titles, and publication states for the visible itineraries.</returns>
-    Task<IReadOnlyList<(Guid Id, string Title, ItineraryStatus Status)>> GetItinerariesAsync(
-        Guid? editor, CancellationToken ct);
+    /// <param name="query">Words that must each be present in the title or description.</param>
+    /// <param name="theme">Optional exact theme, ignoring case and surrounding spaces.</param>
+    /// <returns>Matching entries with their theme and description preview.</returns>
+    Task<IReadOnlyList<ItineraryListing>> GetItinerariesAsync(
+        Guid? editor, CancellationToken ct, string? query = null, string? theme = null);
 
     /// <summary>Reads an itinerary and its stops in visit order.</summary>
     /// <param name="editor">The owner's user ID, or <see langword="null"/> for confirmed public access.</param>

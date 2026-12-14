@@ -14,7 +14,7 @@ namespace tests.Controllers;
 [TestClass]
 public sealed class ItinerariesControllerTests
 {
-    private static readonly ItineraryFields Fields = new("Borghi", "Arte", "Una visita", "Marche");
+    private static readonly ItineraryFields Fields = new("Borghi", ItineraryTheme.Artistico, "Una visita", "Marche");
     private static DraftStopChange[] Legs => [new(Departure, null), new(Arrival, null)];
     private static CreateDraft Draft => new(Fields.Title, Fields.Theme, Fields.Description,
         Fields.GeographicArea, [Departure, Arrival], null);
@@ -41,7 +41,7 @@ public sealed class ItinerariesControllerTests
         var input = field switch
         {
             "title" => Draft with { Title = null },
-            "theme" => Draft with { Theme = "\t" },
+            "theme" => Draft with { Theme = null },
             "description" => Draft with { Description = "x\0y" },
             _ => Draft with { GeographicArea = "" }
         };
@@ -113,7 +113,7 @@ public sealed class ItinerariesControllerTests
     public async Task DuplicatingReturnsANewDraftLocation()
     {
         var newId = Guid.NewGuid();
-        var fields = Fields with { Title = "Borghi (copia)", Theme = "Storia" };
+        var fields = Fields with { Title = "Borghi (copia)", Theme = ItineraryTheme.Storico };
         DraftStopChange[] stops = [new(Arrival, null), new(Departure, StopsControllerTests.Valid)];
         using var store = SingleCall<IItineraryStore>.Expect(nameof(IItineraryStore.DuplicateItineraryAsync),
             Task.FromResult((ItineraryWriteResult.Saved, newId)), Actor, Route, fields, stops, CancellationToken.None);

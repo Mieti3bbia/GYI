@@ -1,3 +1,5 @@
+using GYI.src.enumerations;
+
 namespace GYI.src.dataModels;
 
 /// <summary>
@@ -7,7 +9,7 @@ namespace GYI.src.dataModels;
 /// <param name="Theme">The itinerary theme.</param>
 /// <param name="Description">The itinerary description.</param>
 /// <param name="GeographicArea">The geographic area the itinerary covers.</param>
-public sealed record ItineraryFields(string Title, string Theme, string Description, string GeographicArea);
+public sealed record ItineraryFields(string Title, ItineraryTheme Theme, string Description, string GeographicArea);
 
 /// <summary>
 /// A single stop selection within a draft itinerary.

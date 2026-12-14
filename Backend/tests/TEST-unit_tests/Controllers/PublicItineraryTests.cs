@@ -32,17 +32,27 @@ public sealed class PublicItineraryTests
     [DataRow(false, 2)]
     public async Task CatalogUsesTheCorrectScopeAndPreservesOrder(bool isPublic, int count)
     {
-        IReadOnlyList<(Guid, string, ItineraryStatus)> rows = new[]
+        IReadOnlyList<ItineraryListing> rows = new[]
         {
-            (Route, "Zeta", ItineraryStatus.Confirmed), (Departure, "Alfa", ItineraryStatus.Confirmed)
+            new ItineraryListing(Route, "Zeta", ItineraryStatus.Confirmed, ItineraryTheme.Artistico, "Il museo"),
+            new ItineraryListing(Departure, "Alfa", ItineraryStatus.Confirmed, ItineraryTheme.Artistico, "Il museo civico")
         }.Take(count).ToArray();
         using var store = SingleCall<IItineraryStore>.Expect(nameof(IItineraryStore.GetItinerariesAsync),
-            Task.FromResult(rows), isPublic ? null : Actor, CancellationToken.None);
+            Task.FromResult(rows), isPublic ? null : Actor, CancellationToken.None,
+            isPublic ? "museo" : null, isPublic ? "Artistico" : null);
         using var proposals = SingleCall<IEconomicStopStore>.NoCalls();
         var controller = Controller(store.Object, proposals.Object);
-        var result = isPublic ? await controller.Public(default) : await controller.Mine(default);
-        var summaries = (IEnumerable<ItinerarySummary>)((OkObjectResult)result.Result!).Value!;
-        CollectionAssert.AreEqual(rows.Select(row => new ItinerarySummary(row.Item1, row.Item2, row.Item3)).ToArray(), summaries.ToArray());
+        if (isPublic)
+        {
+            var result = await controller.Public(default, "museo", "Artistico");
+            Assert.AreSame(rows, ((OkObjectResult)result.Result!).Value);
+        }
+        else
+        {
+            var result = await controller.Mine(default);
+            var summaries = (IEnumerable<ItinerarySummary>)((OkObjectResult)result.Result!).Value!;
+            CollectionAssert.AreEqual(rows.Select(row => new ItinerarySummary(row.Id, row.Title, row.Status)).ToArray(), summaries.ToArray());
+        }
     }
 
     /// <summary>

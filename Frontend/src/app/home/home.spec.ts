@@ -1,4 +1,6 @@
 import { HttpTestingController } from '@angular/common/http/testing';
+import { itineraryThemes } from '../api/itinerary-theme';
+import { vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -13,8 +15,20 @@ describe('Home', () => {
   it('shows confirmed itineraries only and sends the selected visit order to the map', async () => {
     const harness = await RouterTestingHarness.create('/home');
     const http = TestBed.inject(HttpTestingController);
-    const first = { id: 'first', title: 'Tra i borghi', status: 'confirmed' };
-    const second = { id: 'second', title: 'Lungo la costa', status: 'confirmed' };
+    const first = {
+      id: 'first',
+      title: 'Tra i borghi',
+      status: 'confirmed',
+      theme: 'Artistico',
+      description: 'Visita al museo',
+    };
+    const second = {
+      id: 'second',
+      title: 'Lungo la costa',
+      status: 'confirmed',
+      theme: 'Naturalistico',
+      description: 'Una passeggiata sul mare',
+    };
     http
       .expectOne('/api/itineraries/public')
       .flush([first, { id: 'draft', title: 'Proposta in attesa', status: 'pending' }, second]);
@@ -24,18 +38,22 @@ describe('Home', () => {
       Array.from(
         harness.routeNativeElement!.querySelectorAll<HTMLButtonElement>('.catalog-choice'),
       );
-    expect(catalogChoices().map((button) => button.textContent?.trim())).toEqual([
-      'Tra i borghi',
-      'Lungo la costa',
-    ]);
+    expect(
+      catalogChoices().map((button) =>
+        button.querySelector('.catalog-choice-title')?.textContent?.trim(),
+      ),
+    ).toEqual(['Tra i borghi', 'Lungo la costa']);
     const search =
       harness.routeNativeElement!.querySelector<HTMLInputElement>('.catalog-search input')!;
     search.value = 'costa';
     search.dispatchEvent(new Event('input'));
+    (await vi.waitFor(() => http.expectOne('/api/itineraries/public?q=costa'))).flush([second]);
     harness.detectChanges();
-    expect(catalogChoices().map((button) => button.textContent?.trim())).toEqual([
-      'Lungo la costa',
-    ]);
+    expect(
+      catalogChoices().map((button) =>
+        button.querySelector('.catalog-choice-title')?.textContent?.trim(),
+      ),
+    ).toEqual(['Lungo la costa']);
     catalogChoices()[0].click();
     expect(firstRequest.cancelled).toBe(true);
     const stops = [
@@ -222,6 +240,77 @@ describe('Home', () => {
     expect(summary.querySelector('.summary-experiences')).toBeNull();
     summary.querySelector('button')!.click();
     expect(summary.open).toBe(false);
+  });
+
+  it('combines keywords with a theme, cancels stale results and clears filters without logging in', async () => {
+    const harness = await RouterTestingHarness.create('/home');
+    const http = TestBed.inject(HttpTestingController);
+    const url = '/api/itineraries/public';
+    const art = { ...collaboration, theme: 'Artistico', description: 'Mostra nei borghi' };
+    const nature = {
+      id: 'coast',
+      title: 'Cammino lungo la costa',
+      theme: 'Naturalistico',
+      description: 'Scogliere sul mare',
+      status: 'confirmed',
+    };
+    http
+      .expectOne(url)
+      .flush([
+        art,
+        nature,
+        { ...nature, id: 'other', theme: 'Tema libero' },
+        { ...art, id: 'hidden', theme: 'Riservato', status: 'withdrawn' },
+      ]);
+    http.expectOne(url + '/trip').flush(art);
+    harness.detectChanges();
+    const page = harness.routeNativeElement!;
+    const select = page.querySelector<HTMLSelectElement>('.catalog-filters select')!;
+    const search = page.querySelector<HTMLInputElement>('.catalog-search input')!;
+    expect(Array.from(select.options, (option) => option.text)).toEqual([
+      'Tutti i temi',
+      ...itineraryThemes,
+    ]);
+    expect(itineraryThemes).toHaveLength(20);
+    expect(page.textContent).not.toContain('Tema libero');
+    expect(page.querySelector('.route-theme')?.textContent).toContain('Artistico');
+    expect(page.querySelectorAll('.catalog-choice')).toHaveLength(3);
+    const setQuery = (q: string) => {
+      search.value = q;
+      search.dispatchEvent(new Event('input'));
+      harness.detectChanges();
+    };
+    const setTheme = (value: string) => {
+      select.value = value;
+      select.dispatchEvent(new Event('change'));
+      harness.detectChanges();
+    };
+    setTheme('Artistico');
+    http.expectOne(url + '?theme=Artistico').flush([art]);
+    harness.detectChanges();
+    expect(page.querySelector('.catalog-theme')?.textContent).toContain(art.theme);
+    expect(page.querySelector('.catalog-description')?.textContent).toContain(art.description);
+    setQuery('Mostra');
+    const stale = await vi.waitFor(() => http.expectOne((req) => req.params.get('q') === 'Mostra'));
+    setQuery('  Mostra mare  ');
+    expect(stale.cancelled).toBe(true);
+    const current = await vi.waitFor(() =>
+      http.expectOne((req) => req.url === url && req.params.get('q') === 'Mostra mare'),
+    );
+    expect(current.request.params.get('theme')).toBe('Artistico');
+    current.flush([]);
+    harness.detectChanges();
+    expect(page.querySelectorAll('.catalog-choice')).toHaveLength(0);
+    expect(page.querySelector('.catalog-note')?.textContent).toContain('rimuovere i filtri');
+    expect(page.querySelector('.explorer')?.classList.contains('no-matches')).toBe(true);
+    page.querySelector<HTMLButtonElement>('.clear-filters')!.click();
+    http.expectOne(url).flush([art, nature]);
+    harness.detectChanges();
+    expect(search.value).toBe('');
+    expect(select.value).toBe('');
+    expect(page.querySelectorAll('.catalog-choice')).toHaveLength(2);
+    expect(page.querySelector('.explorer')?.classList.contains('no-matches')).toBe(false);
+    http.expectNone('/api/session');
   });
 
   it('follows the initial catalog order and averages only the selected paid stops', async () => {

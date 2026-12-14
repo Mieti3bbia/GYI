@@ -9,9 +9,9 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { catchError, finalize, of, Subject, switchMap } from 'rxjs';
+import { catchError, of, Subject, switchMap, timer } from 'rxjs';
 import { ItinerariesApi } from '../api/itineraries-api';
-import type { ItinerarySummary } from '../api/itinerary';
+import type { CatalogFilters, PublishedItinerary } from '../api/itinerary';
 import { LoginDialog } from '../auth/login-dialog';
 import { RouteMap } from '../map/route-map';
 import { StopLinks } from '../stops/stop-links';
@@ -43,7 +43,8 @@ export class Home {
   protected readonly euros = euros;
   protected readonly experiencePrice = experiencePrice;
   protected readonly formatPrice = formatPrice;
-  protected readonly itineraries = signal<ItinerarySummary[]>([]);
+  private readonly searches = new Subject<CatalogFilters>();
+  protected readonly itineraries = signal<PublishedItinerary[]>([]);
   protected readonly selectedId = signal('');
   protected readonly activeStopId = signal<string | null>(null);
   protected readonly detailStopId = signal<string | null>(null);
@@ -65,27 +66,33 @@ export class Home {
         this.plan.itinerary.set(confirmed ? detail : null);
       });
 
+    // Cancel both the debounce and any previous HTTP request as soon as a filter changes.
+    this.searches
+      .pipe(
+        switchMap((filters) =>
+          (filters.q.trim() ? timer(220) : of(0)).pipe(
+            switchMap(() => this.api.publicItineraries(filters)),
+            catchError(() => of(null)),
+          ),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((items) => {
+        this.loadingCatalog.set(false);
+        this.catalogError.set(items === null);
+        const confirmed = items?.filter((item) => item.status === 'confirmed') ?? [];
+        this.itineraries.set(confirmed);
+        if (confirmed.length && !confirmed.some((item) => item.id === this.selectedId())) {
+          this.selectItinerary(confirmed[0].id);
+        }
+      });
     this.loadCatalog();
   }
 
-  protected loadCatalog(): void {
-    if (this.loadingCatalog()) return;
-    this.loadingCatalog.set(true);
+  protected loadCatalog(filters: CatalogFilters = { q: '', theme: '' }): void {
     this.catalogError.set(false);
-    this.api
-      .publicItineraries()
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.loadingCatalog.set(false)),
-      )
-      .subscribe({
-        next: (itineraries) => {
-          const confirmed = itineraries.filter(({ status }) => status === 'confirmed');
-          this.itineraries.set(confirmed);
-          if (confirmed.length) this.selectItinerary(confirmed[0].id);
-        },
-        error: () => this.catalogError.set(true),
-      });
+    this.loadingCatalog.set(true);
+    this.searches.next(filters);
   }
 
   /** Resets the visitor's optional selections and map focus for the newly selected route. */

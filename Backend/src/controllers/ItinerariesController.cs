@@ -35,7 +35,7 @@ public sealed class ItinerariesController(IItineraryStore database, IEconomicSto
             return ValidationProblem(ModelState);
         }
 
-        var fields = new ItineraryFields(input.Title!, input.Theme!, input.Description!, input.GeographicArea!);
+        var fields = new ItineraryFields(input.Title!, input.Theme!.Value, input.Description!, input.GeographicArea!);
         var editor = security.AuthorizeEditor();
         var (result, id) = input.SourceItineraryId is Guid sourceId
             ? await database.DuplicateItineraryAsync(editor, sourceId, fields, stops, ct)
@@ -85,11 +85,13 @@ public sealed class ItinerariesController(IItineraryStore database, IEconomicSto
         };
 
     /// <summary>
-    /// Returns every confirmed itinerary for anonymous access.
+    /// Searches confirmed itineraries anonymously, combining words with an optional theme.
     /// </summary>
     [AllowAnonymous]
     [HttpGet("public")]
-    public Task<ActionResult<IReadOnlyList<ItinerarySummary>>> Public(CancellationToken ct) => ListItineraries(null, ct);
+    public async Task<ActionResult<IReadOnlyList<ItineraryListing>>> Public(CancellationToken ct,
+        [FromQuery] string? q = null, [FromQuery] string? theme = null) =>
+        Ok(await database.GetItinerariesAsync(null, ct, q, theme));
 
     /// <summary>
     /// Returns one confirmed itinerary for anonymous access.
@@ -119,7 +121,7 @@ public sealed class ItinerariesController(IItineraryStore database, IEconomicSto
             return ValidationProblem(ModelState);
         }
 
-        var draftFields = new ItineraryFields(input.Title!, input.Theme!, input.Description!, input.GeographicArea!);
+        var draftFields = new ItineraryFields(input.Title!, input.Theme!.Value, input.Description!, input.GeographicArea!);
         var result = await database.UpdateDraftAsync(security.AuthorizeEditor(), id,
             stops, draftFields, input.Participation?.AcceptsEconomicStops, ct);
         return WriteResponse(result);
@@ -220,10 +222,11 @@ public sealed class ItinerariesController(IItineraryStore database, IEconomicSto
         new(itinerary.Id, itinerary.Title, itinerary.Theme, itinerary.Description, itinerary.GeographicArea,
             itinerary.Status, itinerary.Stops, itinerary.GetSegments(), itinerary.AcceptsEconomicStops, variants ?? [], editorProposals);
 
-    private void ValidateItinerary(string? title, string? theme, string? description, string? geographicArea)
+    private void ValidateItinerary(string? title, ItineraryTheme? theme, string? description, string? geographicArea)
     {
         StopInputValidation.ValidateText(ModelState, "title", title);
-        StopInputValidation.ValidateText(ModelState, "theme", theme);
+        if (theme is null || !Enum.IsDefined(theme.Value))
+            ModelState.AddModelError("theme", "Seleziona un tema tra quelli disponibili.");
         StopInputValidation.ValidateText(ModelState, "description", description);
         StopInputValidation.ValidateText(ModelState, "geographicArea", geographicArea);
     }
@@ -268,7 +271,7 @@ public sealed class ItinerariesController(IItineraryStore database, IEconomicSto
 /// <param name="Stops">Stop selections that may include new stops, mutually exclusive with <paramref name="StopIds"/>.</param>
 /// <param name="Participation">Optional participation settings for a draft created from scratch.</param>
 /// <param name="SourceItineraryId">The source of the prefilled draft. It must still be owned by the editor at save time.</param>
-public sealed record CreateDraft(string? Title, string? Theme, string? Description, string? GeographicArea,
+public sealed record CreateDraft(string? Title, ItineraryTheme? Theme, string? Description, string? GeographicArea,
     Guid[]? StopIds, DraftStopChange?[]? Stops, ParticipationInput? Participation = null, Guid? SourceItineraryId = null);
 
 /// <summary>
@@ -280,7 +283,7 @@ public sealed record CreateDraft(string? Title, string? Theme, string? Descripti
 /// <param name="GeographicArea">The geographic area the itinerary covers.</param>
 /// <param name="Stops">The stop selections in visit order.</param>
 /// <param name="Participation">Optional participation settings for publication.</param>
-public sealed record UpdateDraft(string? Title, string? Theme, string? Description, string? GeographicArea,
+public sealed record UpdateDraft(string? Title, ItineraryTheme? Theme, string? Description, string? GeographicArea,
     [Required] DraftStopChange?[] Stops, ParticipationInput? Participation = null);
 
 /// <summary>
@@ -324,7 +327,7 @@ public sealed record ItinerarySummary(Guid Id, string Title, ItineraryStatus Sta
 /// <param name="Variants">Approved optional stops for the public route.</param>
 /// <param name="Proposals">Proposal history, included only in the owning editor's view.</param>
 public sealed record ItineraryDetail(
-    Guid Id, string Title, string? Theme, string Description, string? GeographicArea,
+    Guid Id, string Title, ItineraryTheme? Theme, string Description, string? GeographicArea,
     ItineraryStatus Status, IReadOnlyList<Stop> Stops, IReadOnlyList<Segment> Segments,
     bool AcceptsEconomicStops, IReadOnlyList<EconomicStopVariant> Variants,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<EconomicStopProposal>? Proposals = null);

@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { itineraryThemes } from '../api/itinerary-theme';
 import { RouteMap } from '../map/route-map';
 import { configureAppTests, loginEditor } from '../testing/app-test';
 import { experience, pendingExperience } from '../testing/itinerary-fixtures';
@@ -15,6 +16,12 @@ const stopMetadata = {
   sourceUrl: 'https://example.com/tappa',
   coverImageUrl: 'https://example.com/cover.jpg',
 };
+
+function selectTheme(page: HTMLElement, value: string): void {
+  const select = page.querySelector<HTMLSelectElement>('select#theme')!;
+  select.value = value;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+}
 
 function fillStopMetadata(fill: (id: string, value: string) => void): void {
   fill('stop-cap', stopMetadata.cap);
@@ -37,7 +44,7 @@ describe('Itinerary and stop forms', () => {
     const draft = {
       id,
       title: 'Titolo iniziale',
-      theme: 'Storia',
+      theme: 'Storico',
       description: 'Descrizione iniziale',
       geographicArea: 'Marche',
       status: 'pending',
@@ -71,6 +78,10 @@ describe('Itinerary and stop forms', () => {
     http.expectOne('/api/stops').flush([catalogStop]);
     harness.detectChanges();
     expect(page.querySelector<HTMLInputElement>('#title')?.value).toBe(draft.title);
+    const themes = page.querySelector<HTMLSelectElement>('select#theme')!;
+    expect(themes.value).toBe('Storico');
+    expect(Array.from(themes.options, (option) => option.value)).toEqual(['', ...itineraryThemes]);
+    selectTheme(page, 'Termale e benessere');
     setField('title', 'Titolo aggiornato');
     setField('description', 'Descrizione aggiornata');
     click('Nuova tappa');
@@ -117,7 +128,7 @@ describe('Itinerary and stop forms', () => {
     const update = http.expectOne({ method: 'PUT', url: endpoint });
     expect(update.request.body).toEqual({
       title: 'Titolo aggiornato',
-      theme: 'Storia',
+      theme: 'Termale e benessere',
       description: 'Descrizione aggiornata',
       geographicArea: 'Marche',
       stops: [{ stopId: undefined, details }, { stopId: catalogStop.id }],
@@ -126,6 +137,7 @@ describe('Itinerary and stop forms', () => {
     update.flush(null, { status: 204, statusText: 'No Content' });
     http.expectOne(endpoint).flush({
       ...draft,
+      theme: 'Termale e benessere',
       title: 'Titolo aggiornato',
       description: 'Descrizione aggiornata',
       stops: [{ id: '2', ...details }, catalogStop],
@@ -256,7 +268,9 @@ describe('Itinerary and stop forms', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     harness.detectChanges();
     expect(page.querySelector('.map-stop-preview')).toBeNull();
-    for (const key of ['title', 'description', 'theme', 'geographicArea']) fill(key, 'Test');
+    for (const key of ['title', 'description', 'geographicArea']) fill(key, 'Test');
+    expect(page.querySelector('input#theme')).toBeNull();
+    expect(page.querySelector<HTMLSelectElement>('select#theme')?.value).toBe('');
     click('Nuova tappa');
     fillStop('Tappa del percorso');
     click('Applica tappa');
@@ -267,7 +281,12 @@ describe('Itinerary and stop forms', () => {
     harness.detectChanges();
     expect(page.querySelector('#average-price')).toBeNull();
     click('Proponi itinerario');
+    http.expectNone({ method: 'POST', url: '/api/itineraries' });
+    expect(page.querySelector('#theme-error')?.textContent).toContain('Campo obbligatorio');
+    selectTheme(page, 'Scientifico');
+    click('Proponi itinerario');
     const create = http.expectOne({ method: 'POST', url: '/api/itineraries' });
+    expect(create.request.body.theme).toBe('Scientifico');
     expect(create.request.body.participation).toEqual({
       acceptsEconomicStops: true,
     });
@@ -280,6 +299,7 @@ describe('Itinerary and stop forms', () => {
     http.expectOne('/api/itineraries/new').flush({
       id: 'new',
       title: 'Test',
+      theme: 'Scientifico',
       status: 'pending',
       stops: [{ id: 'private', ...details }, catalogStop],
     });
@@ -299,7 +319,11 @@ describe('Itinerary and stop forms', () => {
       const harness = await RouterTestingHarness.create('/editor/' + editor);
       const http = TestBed.inject(HttpTestingController);
       const summary = { id: 'source', title: 'Tra i borghi', status };
-      const fields = { theme: 'Storia', description: 'Visita ai borghi', geographicArea: 'Marche' };
+      const fields = {
+        theme: 'Storico',
+        description: 'Visita ai borghi',
+        geographicArea: 'Marche',
+      };
       const stops = [
         { id: 'b', name: 'Rocca', description: 'Tappa alta', latitude: 43.5, longitude: 13.5 },
         { id: 'a', name: 'Museo', description: 'Tappa culturale', latitude: 43.6, longitude: 13.6 },
@@ -341,7 +365,7 @@ describe('Itinerary and stop forms', () => {
       });
       harness.detectChanges();
       const field = (id: string) =>
-        page.querySelector<HTMLInputElement | HTMLTextAreaElement>('#' + id)!;
+        page.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('#' + id)!;
       expect(field('title').value).toBe(summary.title);
       for (const [id, value] of Object.entries(fields)) expect(field(id).value).toBe(value);
       const map = harness.routeDebugElement!.query(By.directive(RouteMap))
@@ -474,7 +498,7 @@ describe('Itinerary and stop forms', () => {
     const endpoint = '/api/itineraries/' + summary.id;
     const itinerary = {
       ...summary,
-      theme: 'Storia',
+      theme: 'Storico',
       description: 'Un percorso storico',
       geographicArea: 'Marche',
       stops: change === 'remove' ? [...originalStops, extraStop] : originalStops,
@@ -513,7 +537,7 @@ describe('Itinerary and stop forms', () => {
     }
     const fields = {
       title: 'Tra borghi e musei',
-      theme: 'Arte',
+      theme: 'Artistico',
       description: 'Un nuovo percorso',
       geographicArea: 'Umbria',
     };
@@ -530,7 +554,10 @@ describe('Itinerary and stop forms', () => {
       fill('title', ' ');
       click('Proponi modifica');
       http.expectNone({ method: 'PUT', url: endpoint + '/revision' });
-      Object.entries(fields).forEach(([key, value]) => fill(key, value));
+      Object.entries(fields).forEach(([key, value]) => {
+        if (key === 'theme') selectTheme(harness.routeNativeElement!, value);
+        else fill(key, value);
+      });
     }
     const map = harness.routeDebugElement!.query(By.directive(RouteMap))
       .componentInstance as RouteMap;
@@ -616,7 +643,8 @@ describe('Itinerary and stop forms', () => {
     ]);
     harness.detectChanges();
 
-    for (const id of ['title', 'theme', 'description', 'geographicArea']) {
+    selectTheme(page, 'Archeologico');
+    for (const id of ['title', 'description', 'geographicArea']) {
       const field = page.querySelector<HTMLInputElement>('#' + id)!;
       field.value = 'Prova';
       field.dispatchEvent(new Event('input', { bubbles: true }));

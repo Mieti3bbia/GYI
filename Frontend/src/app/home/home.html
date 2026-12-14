@@ -18,7 +18,7 @@
   @let detail = plan.itinerary();
   @let stopCount = detail ? detail.stops.length : 0;
   @let costs = plan.costs();
-  <div class="explorer">
+  <div class="explorer" [class.no-matches]="!itineraries().length">
     <div
       class="planner-selector"
       appItineraryCatalog
@@ -26,7 +26,7 @@
       [selectedId]="selectedId()"
       [loading]="loadingCatalog()"
       [failed]="catalogError()"
-      (retry)="loadCatalog()"
+      (search)="loadCatalog($event)"
       (selected)="selectItinerary($event)"
     ></div>
     <section class="atlas" id="mappa" tabindex="-1" aria-labelledby="map-title">
@@ -291,8 +291,9 @@
                 @for (visit of plan.economicStops(); track visit.id) {
                   <div class="expense">
                     <div class="row">
-                      <strong>{{ visit.name }}</strong
-                      ><span>{{ experiencePrice(visit.price) }}</span>
+                      <strong>{{ visit.name }}</strong><span>{{
+                        experiencePrice(visit.price)
+                      }}</span>
                     </div>
                     @if (visit.price > 0 && costs.total > 0) {
                       <div class="bar" aria-hidden="true">

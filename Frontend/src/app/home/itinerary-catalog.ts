@@ -3,13 +3,12 @@ import {
   ElementRef,
   viewChild,
   Component,
-  computed,
   input,
   output,
   signal,
 } from '@angular/core';
-import type { ItinerarySummary } from '../api/itinerary';
-import { filterByTitle } from '../itineraries';
+import type { CatalogFilters, PublishedItinerary } from '../api/itinerary';
+import { itineraryTheme, itineraryThemes } from '../api/itinerary-theme';
 import { UiIcon } from '../ui/ui-icon';
 
 @Component({
@@ -19,11 +18,13 @@ import { UiIcon } from '../ui/ui-icon';
   styleUrl: './catalog.css',
 })
 export class ItineraryCatalog {
-  readonly itineraries = input.required<readonly ItinerarySummary[]>();
+  readonly itineraries = input.required<readonly PublishedItinerary[]>();
   readonly selectedId = input.required<string>();
   readonly loading = input.required<boolean>();
   readonly failed = input.required<boolean>();
-  readonly retry = output<void>();
+  protected readonly themes = itineraryThemes;
+  readonly search = output<CatalogFilters>();
+  protected readonly filters = signal<CatalogFilters>({ q: '', theme: '' });
   readonly selected = output<string>();
 
   private readonly choices = viewChild<ElementRef<HTMLElement>>('choices');
@@ -33,13 +34,21 @@ export class ItineraryCatalog {
   constructor() {
     afterRenderEffect((cleanup) => {
       const list = this.choices()?.nativeElement;
-      if (!list || !this.visibleItineraries().length) return;
+      if (!list || !this.itineraries().length) return;
       this.updateScroll(list);
       if (typeof ResizeObserver === 'undefined') return;
       const observer = new ResizeObserver(() => this.updateScroll(list));
       observer.observe(list);
       cleanup(() => observer.disconnect());
     });
+  }
+
+  protected page(list: HTMLElement, direction: 1 | -1): void {
+    const [first, second] = list.querySelectorAll('li');
+    if (!second) return;
+    const stride = second.offsetLeft - first.offsetLeft;
+    if (stride > 0)
+      list.scrollBy(direction * stride * Math.max(1, Math.floor(list.clientWidth / stride)), 0);
   }
 
   protected scrollCatalog(event: WheelEvent): void {
@@ -64,8 +73,12 @@ export class ItineraryCatalog {
     this.canScrollForward.set(list.scrollLeft + list.clientWidth < list.scrollWidth - 1);
   }
 
-  protected readonly catalogQuery = signal('');
-  protected readonly visibleItineraries = computed(() =>
-    filterByTitle(this.itineraries(), this.catalogQuery()),
-  );
+  protected selectTheme(value: string): void {
+    this.apply({ theme: itineraryTheme(value) ?? '' });
+  }
+
+  protected apply(filters: Partial<CatalogFilters> = {}): void {
+    this.filters.update((current) => ({ ...current, ...filters }));
+    this.search.emit(this.filters());
+  }
 }

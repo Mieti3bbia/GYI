@@ -238,7 +238,7 @@
             <dl class="itinerary-info">
               <div>
                 <dt>Tema</dt>
-                <dd>{{ itinerary.theme ?? '—' }}</dd>
+                <dd>{{ itinerary.theme ?? 'Da selezionare in modifica' }}</dd>
               </div>
               <div>
                 <dt>Area geografica</dt>
@@ -270,6 +270,9 @@
               @if (itinerary.stops.length < 2) {
                 <p>Per pubblicare aggiungi almeno due tappe fisse.</p>
               }
+              @if (!itinerary.theme) {
+                <p>Per pubblicare, scegli un tema in “Modifica itinerario”.</p>
+              }
               <div class="actions">
                 <button
                   type="button"
@@ -282,7 +285,7 @@
                 <button
                   type="button"
                   class="action-positive"
-                  [disabled]="saving() || itinerary.stops.length < 2"
+                  [disabled]="saving() || !itinerary.theme || itinerary.stops.length < 2"
                   (click)="confirmItinerary(itinerary)"
                 >
                   {{ saving() ? 'Conferma in corso…' : 'Conferma itinerario' }}

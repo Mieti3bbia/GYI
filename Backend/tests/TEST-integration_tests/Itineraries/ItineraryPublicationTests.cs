@@ -137,7 +137,7 @@ public sealed class ItineraryPublicationTests : ApiTest
         var (method, suffix, body) = action switch
         {
             "detail" => (HttpMethod.Get, "", (object?)null),
-            "update" => (HttpMethod.Put, "", new UpdateDraft("Intruso", "Natura", "Prova", "Lazio", Selection(stops))),
+            "update" => (HttpMethod.Put, "", new UpdateDraft("Intruso", ItineraryTheme.Naturalistico, "Prova", "Lazio", Selection(stops))),
             "stops" => (HttpMethod.Put, "/stops", new UpdateDraftStops([stops[2], stops[0]])),
             "publish" => (HttpMethod.Put, "/confirm", null),
             "revision" => (HttpMethod.Put, "/revision", new RevisePublishedItinerary(Selection(stops[1], stops[0]))),
@@ -178,7 +178,7 @@ public sealed class ItineraryPublicationTests : ApiTest
             _ => original
         };
         var newFields = change == "edit-details"
-            ? new ItineraryFields("Palazzi", "Architettura", "Una visita guidata", "Umbria")
+            ? new ItineraryFields("Palazzi", ItineraryTheme.Architettonico, "Una visita guidata", "Umbria")
             : null;
         var selection = Selection(desired);
         if (change == "add-manual-stop") selection = [.. selection, new DraftStopChange(null, StopInput(4))];
@@ -189,7 +189,7 @@ public sealed class ItineraryPublicationTests : ApiTest
         var pending = await GetAsync<ItineraryDetail>(editor, $"{Itineraries}/{id}");
         Assert.AreEqual(ItineraryStatus.Pending, pending.Status);
         Assert.AreEqual(id, pending.Id);
-        Assert.AreEqual(newFields ?? Editorial, new ItineraryFields(pending.Title, pending.Theme!,
+        Assert.AreEqual(newFields ?? Editorial, new ItineraryFields(pending.Title, pending.Theme!.Value,
             pending.Description, pending.GeographicArea!));
         Assert.IsTrue(pending.AcceptsEconomicStops);
         if (change == "add-manual-stop")
@@ -255,7 +255,7 @@ public sealed class ItineraryPublicationTests : ApiTest
         var id = await CreateItineraryAsync(editor, stops, publish: true);
         var path = $"{Itineraries}/{id}";
         await ExpectAsync(editor, HttpMethod.Put, path, HttpStatusCode.NotFound,
-            new UpdateDraft("Nuovo", "Arte", "Descrizione", "Marche", Selection(stops)));
+            new UpdateDraft("Nuovo", ItineraryTheme.Artistico, "Descrizione", "Marche", Selection(stops)));
         await ExpectAsync(editor, HttpMethod.Put, path + "/stops", HttpStatusCode.NotFound,
             new UpdateDraftStops([stops[2], stops[1]]));
         Assert.AreEqual(Editorial.Title, (await GetAsync<ItineraryDetail>(NewClient(), $"{Public}/{id}")).Title);

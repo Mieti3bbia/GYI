@@ -1,5 +1,6 @@
 using Npgsql;
 using FYI.Demo;
+using GYI.src.enumerations;
 
 namespace FYI.Managers.Database;
 
@@ -33,6 +34,7 @@ public sealed class DatabaseInitializer(
 
             await using var initialization = new NpgsqlCommand(sql, connection, transaction);
             await initialization.ExecuteNonQueryAsync(cancellationToken);
+            await InitializeItineraryThemesAsync(connection, transaction, cancellationToken);
 
             if (environment.IsDevelopment())
             {
@@ -67,5 +69,33 @@ public sealed class DatabaseInitializer(
                 exception.InnerException?.GetType().Name);
             return false;
         }
+    }
+
+    // Keep the original text when migrating old routes. Unknown labels need a choice by the editor.
+    private static async Task InitializeItineraryThemesAsync(NpgsqlConnection connection,
+        NpgsqlTransaction transaction, CancellationToken ct)
+    {
+        await using var command = new NpgsqlCommand("""
+            INSERT INTO fyi.itinerary_theme(name)
+            SELECT unnest(@themes::text[]) ON CONFLICT DO NOTHING;
+
+            UPDATE fyi.itinerary i
+            SET legacy_theme = coalesce(i.legacy_theme, i.theme),
+                theme = (SELECT name FROM fyi.itinerary_theme WHERE lower(name) = lower(btrim(i.theme)))
+            WHERE i.theme IS NOT NULL AND i.theme <> ALL(@themes);
+
+            DO $$
+            BEGIN
+                IF NOT EXISTS (
+                    SELECT 1 FROM pg_constraint
+                    WHERE conrelid = 'fyi.itinerary'::regclass AND conname = 'itinerary_theme_valid'
+                ) THEN
+                    ALTER TABLE fyi.itinerary ADD CONSTRAINT itinerary_theme_valid
+                        FOREIGN KEY (theme) REFERENCES fyi.itinerary_theme(name);
+                END IF;
+            END $$;
+            """, connection, transaction);
+        command.Parameters.AddWithValue("themes", ItineraryThemes.Labels.ToArray());
+        await command.ExecuteNonQueryAsync(ct);
     }
 }

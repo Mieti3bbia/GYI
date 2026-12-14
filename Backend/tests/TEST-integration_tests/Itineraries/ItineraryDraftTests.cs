@@ -48,7 +48,7 @@ public sealed class ItineraryDraftTests : ApiTest
     [TestMethod]
     [DataRow("title", null)]
     [DataRow("title", "  ")]
-    [DataRow("theme", "")]
+    [DataRow("theme", null)]
     [DataRow("description", "Guida\0invalida")]
     [DataRow("geographicArea", "\t")]
     public async Task DraftsRequireEditorialFields(string field, string? value)
@@ -58,7 +58,7 @@ public sealed class ItineraryDraftTests : ApiTest
         draft = field switch
         {
             "title" => draft with { Title = value },
-            "theme" => draft with { Theme = value },
+            "theme" => draft with { Theme = null },
             "description" => draft with { Description = value },
             _ => draft with { GeographicArea = value }
         };
@@ -278,7 +278,7 @@ public sealed class ItineraryDraftTests : ApiTest
             HttpStatusCode.Created);
         var path = $"{Itineraries}/{draft.Id}";
         var previous = await GetAsync<ItineraryDetail>(editor, path);
-        var input = new UpdateDraft("Ville", "Natura", "Giardini storici", "Lazio",
+        var input = new UpdateDraft("Ville", ItineraryTheme.Naturalistico, "Giardini storici", "Lazio",
             [new(stops[1], null), new(null, StopInput(5))], new ParticipationInput(true));
 
         await ExpectAsync(editor, HttpMethod.Put, path, HttpStatusCode.NoContent, input);
@@ -306,7 +306,7 @@ public sealed class ItineraryDraftTests : ApiTest
         var stops = await CreateStopsAsync(editor);
         var id = await CreateItineraryAsync(editor, stops);
         var path = $"{Itineraries}/{id}";
-        var invalid = new UpdateDraft("Titolo non salvato", "Natura", "Descrizione nuova", "Lazio",
+        var invalid = new UpdateDraft("Titolo non salvato", ItineraryTheme.Naturalistico, "Descrizione nuova", "Lazio",
             Selection(stops[1], Guid.NewGuid()), new ParticipationInput(true));
         var response = await SendAsync<JsonElement>(editor, HttpMethod.Put, path, invalid, HttpStatusCode.BadRequest);
 
@@ -336,7 +336,7 @@ public sealed class ItineraryDraftTests : ApiTest
             Draft(stops) with { Description = "Descrizione diversa" }, HttpStatusCode.Conflict);
         StringAssert.Contains(create.GetProperty("detail").GetString(), "nello stesso ordine");
         var update = await SendAsync<JsonElement>(other, HttpMethod.Put, path,
-            new UpdateDraft(Editorial.Title, "Nuovo tema", "Nuova descrizione", "Lazio", Selection(stops)),
+            new UpdateDraft(Editorial.Title, ItineraryTheme.Musicale, "Nuova descrizione", "Lazio", Selection(stops)),
             HttpStatusCode.Conflict);
 
         StringAssert.Contains(update.GetProperty("detail").GetString(), "nello stesso ordine");

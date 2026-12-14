@@ -107,7 +107,7 @@ public sealed class ItineraryDuplicationTests : ApiTest
         var copyInput = CopyOf(source) with
         {
             Title = "Borghi (copia di primavera)",
-            Theme = "Storia",
+            Theme = ItineraryTheme.Storico,
             StopIds = null,
             Stops = [new(catalog[1], StopInput(6)), new(privateId, null)]
         };

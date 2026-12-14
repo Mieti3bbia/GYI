@@ -48,7 +48,7 @@ public abstract class ApiTest
     protected const string ActivityCaps = Proposals + "/activity-caps";
 
     /// <summary>A valid set of editorial fields shared by the draft builders.</summary>
-    protected static readonly ItineraryFields Editorial = new("Borghi e musei", "Arte",
+    protected static readonly ItineraryFields Editorial = new("Borghi e musei", ItineraryTheme.Artistico,
         "Una passeggiata tra i musei", "Marche");
 
     private readonly List<HttpClient> clients = [];

@@ -1,8 +1,11 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type { Observable } from 'rxjs';
+import { map, type Observable } from 'rxjs';
+import { itineraryTheme } from './itinerary-theme';
 import type {
   DraftInput,
+  PublishedItinerary,
+  CatalogFilters,
   ItinerarySummary,
   CatalogStop,
   StopDetails,
@@ -18,6 +21,10 @@ import type {
   DraftSubmission,
 } from './itinerary';
 
+function withCatalogTheme<T extends ItineraryDetail | PublishedItinerary>(item: T): T {
+  return { ...item, theme: itineraryTheme(item.theme) };
+}
+
 /** Uses the same-origin API so the browser sends its session cookie with reserved requests. */
 @Injectable({ providedIn: 'root' })
 export class ItinerariesApi {
@@ -30,19 +37,24 @@ export class ItinerariesApi {
   }
 
   detail(id: string): Observable<ItineraryDetail> {
-    return this.http.get<ItineraryDetail>(`${this.path}/${id}`);
+    return this.http.get<ItineraryDetail>(`${this.path}/${id}`).pipe(map(withCatalogTheme));
   }
 
   deleteItinerary(id: string): Observable<void> {
     return this.http.delete<void>(`${this.path}/${id}`);
   }
 
-  publicItineraries(): Observable<ItinerarySummary[]> {
-    return this.http.get<ItinerarySummary[]>(`${this.path}/public`);
+  publicItineraries({ q, theme }: CatalogFilters): Observable<PublishedItinerary[]> {
+    const params: Record<string, string> = {};
+    if (q.trim()) params['q'] = q.trim();
+    if (theme) params['theme'] = theme;
+    return this.http
+      .get<PublishedItinerary[]>(`${this.path}/public`, { params })
+      .pipe(map((items) => items.map(withCatalogTheme)));
   }
 
   publicDetail(id: string): Observable<ItineraryDetail> {
-    return this.http.get<ItineraryDetail>(`${this.path}/public/${id}`);
+    return this.http.get<ItineraryDetail>(`${this.path}/public/${id}`).pipe(map(withCatalogTheme));
   }
 
   stops(): Observable<CatalogStop[]> {

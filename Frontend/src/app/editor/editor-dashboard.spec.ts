@@ -174,6 +174,39 @@ describe('Editor workspace', () => {
     http.expectNone('/api/itineraries/trip');
   });
 
+  it('requires a valid selection for a draft with an unrecognized legacy theme', async () => {
+    await loginEditor();
+    const harness = await RouterTestingHarness.create('/editor/legacy');
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/itineraries/legacy').flush({
+      id: 'legacy',
+      title: 'Percorso nelle Marche',
+      theme: 'Testo arbitrario',
+      description: 'Visita ai musei',
+      geographicArea: 'Marche',
+      status: 'pending',
+      stops: [
+        { id: '1', name: 'Rocca' },
+        { id: '2', name: 'Museo' },
+      ],
+      segments: [],
+    });
+    harness.detectChanges();
+    const page = harness.routeNativeElement!;
+    expect(page.textContent).not.toContain('Testo arbitrario');
+    expect(page.textContent).toContain('scegli un tema');
+    const buttons = Array.from(page.querySelectorAll('button'));
+    expect(buttons.find((b) => b.textContent?.trim() === 'Conferma itinerario')?.disabled).toBe(
+      true,
+    );
+    buttons.find((b) => b.textContent?.trim() === 'Modifica itinerario')!.click();
+    harness.detectChanges();
+    http.expectOne('/api/stops').flush([]);
+    harness.detectChanges();
+    expect(page.querySelector<HTMLSelectElement>('#theme')?.value).toBe('');
+    expect(page.textContent).not.toContain('Testo arbitrario');
+  });
+
   it('shows the saved visit order and lets the editor confirm the proposal', async () => {
     await loginEditor();
     const itineraryId = '001dd95b-afde-41ec-b1db-701112bf34fa';
@@ -183,7 +216,7 @@ describe('Editor workspace', () => {
     const itinerary = {
       id: itineraryId,
       title: 'Percorso nelle Marche',
-      theme: 'Arte',
+      theme: 'Artistico',
       description: 'Un itinerario tra musei.',
       geographicArea: 'Marche',
       stops: [
@@ -205,6 +238,7 @@ describe('Editor workspace', () => {
       'Prima nel catalogo',
     ]);
     const page = harness.routeNativeElement!;
+    expect(page.textContent).toContain('Artistico');
     expect(page.textContent).toContain('In attesa di conferma');
     expect(page.querySelector('app-proposal-review')).toBeNull();
     const findButton = (label: string) =>

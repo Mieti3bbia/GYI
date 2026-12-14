@@ -33,7 +33,7 @@ internal static class TestSampleFactory
     {
         Id = new Guid("00000000-0000-0000-0000-000000000001"),
         Title = "Lignano 'n' Pio",
-        Theme = "Cultural",
+        Theme = ItineraryTheme.Artistico,
         Description = "A trip through Lignano.",
         GeographicArea = "Liguria",
         Status = ItineraryStatus.Confirmed,

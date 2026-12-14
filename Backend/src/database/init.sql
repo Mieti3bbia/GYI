@@ -54,7 +54,11 @@ BEGIN
     END IF;
 END $$;
 
--- Distinct catalog sites may share a name or a building. Keep both legacy constraints for manual stops.
+-- DatabaseInitializer populates the allowed labels before constraining pre-existing itineraries.
+CREATE TABLE IF NOT EXISTS fyi.itinerary_theme (
+    name varchar PRIMARY KEY
+);
+
 CREATE TABLE IF NOT EXISTS fyi.itinerary (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     title varchar NOT NULL,
@@ -71,6 +75,7 @@ CREATE TABLE IF NOT EXISTS fyi.itinerary (
 
 ALTER TABLE fyi.itinerary
     ADD COLUMN IF NOT EXISTS theme varchar,
+    ADD COLUMN IF NOT EXISTS legacy_theme varchar,
     ADD COLUMN IF NOT EXISTS geographic_area varchar,
     ADD COLUMN IF NOT EXISTS accepts_economic_stops boolean NOT NULL DEFAULT false,
     DROP CONSTRAINT IF EXISTS itinerary_title_key,
@@ -84,6 +89,7 @@ UPDATE fyi.itinerary SET status = 'pending' WHERE status IN ('Draft', 'draft');
 ALTER TABLE fyi.stop
     ADD COLUMN IF NOT EXISTS draft_itinerary_id uuid REFERENCES fyi.itinerary (id);
 
+-- Distinct catalog sites may share a name or a building. Keep both legacy constraints for manual stops.
 CREATE UNIQUE INDEX IF NOT EXISTS stop_catalog_manual_name_unique
     ON fyi.stop (name) WHERE source_url IS NULL AND draft_itinerary_id IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS stop_catalog_manual_coordinates_unique

@@ -71,7 +71,7 @@ public sealed class ItineraryTests
         Assert.IsTrue(itinerary.IsCustomizable);
         Assert.IsFalse(json.ContainsKey("isCustomizable"));
         Assert.AreEqual("Lignano 'n' Pio", json["title"]?.GetValue<string>());
-        Assert.AreEqual("Cultural", json["theme"]?.GetValue<string>());
+        Assert.AreEqual("Artistico", json["theme"]?.GetValue<string>());
         Assert.AreEqual("Liguria", json["geographicArea"]?.GetValue<string>());
         Assert.AreEqual("confirmed", json["status"]?.GetValue<string>());
     }

@@ -70,21 +70,35 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IItineraryS
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<(Guid Id, string Title, ItineraryStatus Status)>> GetItinerariesAsync(
-        Guid? editor, CancellationToken ct)
+    public async Task<IReadOnlyList<ItineraryListing>> GetItinerariesAsync(
+        Guid? editor, CancellationToken ct, string? query = null, string? theme = null)
     {
+        var words = (query ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        // Search the full text before shortening the preview. strpos treats % and _ literally.
         await using var command = dataSource.CreateCommand($"""
-            SELECT i.id, i.title, i.status FROM fyi.itinerary i
+            SELECT i.id, i.title, i.status, i.theme,
+                   CASE WHEN length(i.description) > 160 THEN left(i.description, 159) || '…'
+                        ELSE i.description END
+            FROM fyi.itinerary i
             WHERE {VisibleItinerary}
+              AND (@theme = '' OR lower(i.theme) = lower(@theme))
+              AND NOT EXISTS (
+                  SELECT 1 FROM unnest(@words) AS terms(word)
+                  WHERE strpos(lower(i.title), lower(word)) = 0
+                    AND strpos(lower(i.description), lower(word)) = 0
+              )
             ORDER BY i.created_at DESC NULLS LAST, i.id
             """);
         AddEditorScope(command, editor);
         command.Parameters.AddWithValue("confirmed", Confirmed);
+        command.Parameters.AddWithValue("theme", theme?.Trim() ?? "");
+        command.Parameters.AddWithValue("words", words);
         await using var reader = await command.ExecuteReaderAsync(ct);
-        var itineraries = new List<(Guid, string, ItineraryStatus)>();
+        var itineraries = new List<ItineraryListing>();
         while (await reader.ReadAsync(ct))
         {
-            itineraries.Add((reader.GetGuid(0), reader.GetString(1), ReadItineraryStatus(reader, 2)));
+            itineraries.Add(new(reader.GetGuid(0), reader.GetString(1), ReadItineraryStatus(reader, 2),
+                ItineraryThemes.Parse(ReadText(reader, 3)), reader.GetString(4)));
         }
         return itineraries;
     }
@@ -116,7 +130,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IItineraryS
         {
             Id = id,
             Title = reader.GetString(0),
-            Theme = ReadText(reader, 1),
+            Theme = ItineraryThemes.Parse(ReadText(reader, 1)),
             Description = reader.GetString(2),
             GeographicArea = ReadText(reader, 3),
             IsCustomizable = reader.GetBoolean(4),
@@ -239,7 +253,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IItineraryS
             if (!await reader.ReadAsync(ct)) return ItineraryWriteResult.NotFound;
             if (reader.GetString(0) != Confirmed) return ItineraryWriteResult.NotPublished;
             fieldsChanged = fields is not null && (fields.Title != reader.GetString(1) ||
-                fields.Theme != ReadText(reader, 2) || fields.Description != reader.GetString(3) ||
+                fields.Theme != ItineraryThemes.Parse(ReadText(reader, 2)) || fields.Description != reader.GetString(3) ||
                 fields.GeographicArea != ReadText(reader, 4));
             wasOpen = reader.GetBoolean(5);
         }
@@ -430,7 +444,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IItineraryS
         await using var connection = await dataSource.OpenConnectionAsync(ct);
         await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         await using var draft = new NpgsqlCommand("""
-            SELECT status, btrim(title) <> '' AND btrim(coalesce(theme, '')) <> '' AND btrim(description) <> ''
+            SELECT status, btrim(title) <> '' AND theme IS NOT NULL AND btrim(description) <> ''
             FROM fyi.itinerary
             WHERE id = @id AND created_by = @editor AND status IN (@pending, @confirmed)
             FOR UPDATE
@@ -618,7 +632,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IItineraryS
     private static void AddItineraryFields(NpgsqlCommand command, ItineraryFields fields)
     {
         command.Parameters.AddWithValue("title", fields.Title);
-        command.Parameters.AddWithValue("theme", fields.Theme);
+        command.Parameters.AddWithValue("theme", fields.Theme.Label());
         command.Parameters.AddWithValue("description", fields.Description);
         command.Parameters.AddWithValue("area", fields.GeographicArea);
     }

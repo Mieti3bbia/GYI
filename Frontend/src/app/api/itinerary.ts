@@ -1,7 +1,9 @@
-/** Editable text fields shared by draft creation, draft updates, and published revisions. */
+import type { ItineraryTheme } from './itinerary-theme';
+
+/** Editable fields shared by draft creation, draft updates, and published revisions. */
 export interface DraftInput {
   title: string;
-  theme: string;
+  theme: ItineraryTheme;
   description: string;
   geographicArea: string;
 }
@@ -12,6 +14,16 @@ export interface ItinerarySummary {
   id: string;
   title: string;
   status: ItineraryStatus;
+}
+
+export interface PublishedItinerary extends ItinerarySummary {
+  theme: ItineraryTheme | null;
+  description: string;
+}
+
+export interface CatalogFilters {
+  q: string;
+  theme: ItineraryTheme | '';
 }
 
 /** Stop data returned by the API, including optional metadata on historical records. */
@@ -144,7 +156,7 @@ export interface OperatorInbox {
 
 /** Route details for visitors and owners, with approved variants and owner-scoped proposals. */
 export interface ItineraryDetail extends ItinerarySummary {
-  theme: string | null;
+  theme: ItineraryTheme | null;
   description: string;
   geographicArea: string | null;
   stops: FixedStop[];

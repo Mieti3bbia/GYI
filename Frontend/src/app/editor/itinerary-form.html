@@ -56,6 +56,19 @@
               [attr.aria-invalid]="error ? 'true' : null"
               [attr.aria-describedby]="error ? field.key + '-error' : null"
             ></textarea>
+          } @else if (field.key === 'theme') {
+            <select
+              id="theme"
+              formControlName="theme"
+              required
+              [attr.aria-invalid]="error ? 'true' : null"
+              [attr.aria-describedby]="error ? 'theme-error' : null"
+            >
+              <option value="" disabled>Seleziona un tema</option>
+              @for (theme of themes; track theme) {
+                <option [value]="theme">{{ theme }}</option>
+              }
+            </select>
           } @else {
             <input
               [id]="field.key"

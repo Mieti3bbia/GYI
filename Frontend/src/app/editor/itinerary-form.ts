@@ -20,6 +20,7 @@ import {
 import { map, type Observable } from 'rxjs';
 import { ItinerariesApi } from '../api/itineraries-api';
 import type { CatalogStop, DraftInput, ItineraryDetail, ItinerarySummary } from '../api/itinerary';
+import { itineraryTheme, itineraryThemes } from '../api/itinerary-theme';
 import { bindRequest } from '../api/request';
 import { RouteMap } from '../map/route-map';
 import { type EditorStop, StopPicker } from './stop-picker';
@@ -48,6 +49,7 @@ export class ItineraryForm implements OnInit {
   private readonly api = inject(ItinerariesApi);
   private readonly destroyRef = inject(DestroyRef);
   private readonly performWrite = bindRequest(this.saving);
+  protected readonly themes = itineraryThemes;
   protected readonly fields = [
     { key: 'title', label: 'Titolo' },
     { key: 'theme', label: 'Tema' },
@@ -56,7 +58,11 @@ export class ItineraryForm implements OnInit {
   ] as const;
   protected readonly form = inject(NonNullableFormBuilder).group({
     title: ['', requiredText],
-    theme: ['', requiredText],
+    theme: [
+      '',
+      (control: AbstractControl<string>) =>
+        itineraryTheme(control.value) ? null : { required: true },
+    ],
     description: ['', requiredText],
     geographicArea: ['', requiredText],
   });
@@ -156,7 +162,7 @@ export class ItineraryForm implements OnInit {
     if (this.loading() || this.saving() || this.stopFormOpen()) return;
     const published = this.publishedEdit();
     const fieldsChanged = this.fieldsChanged();
-    const validateFields = !published || fieldsChanged;
+    const validateFields = !published || fieldsChanged || this.routeChanged();
     if (validateFields) this.form.markAllAsTouched();
     this.saveError.set(null);
     this.stopError.set(null);
@@ -177,13 +183,16 @@ export class ItineraryForm implements OnInit {
     const id = this.original()?.id;
     const source = this.draftSource();
     const participation = { acceptsEconomicStops: !source && this.participationOpen.value };
-    const fields = this.form.getRawValue();
     const stops = this.selectedStops().map((stop) => stop.change ?? { stopId: stop.id });
+    if (id && this.publishedEdit() && !fieldsChanged)
+      return this.api.proposeRevision(id, stops, participation).pipe(map(() => null));
+    const values = this.form.getRawValue();
+    const fields: DraftInput = { ...values, theme: itineraryTheme(values.theme)! };
     const submission = { ...fields, stops, participation };
     if (!id)
       return this.api.create(source ? { ...submission, sourceItineraryId: source.id } : submission);
     const update = this.publishedEdit()
-      ? this.api.proposeRevision(id, stops, participation, fieldsChanged ? fields : undefined)
+      ? this.api.proposeRevision(id, stops, participation, fields)
       : this.api.update(id, submission);
     return update.pipe(map(() => null));
   }
