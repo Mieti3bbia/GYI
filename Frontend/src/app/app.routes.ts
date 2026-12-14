@@ -13,6 +13,16 @@ export const routes: Routes = [
     loadComponent: () => import('./home/home').then(({ Home }) => Home),
   },
   {
+    path: 'riepilogo',
+    children: [
+      {
+        path: '**',
+        title: 'Riepilogo condiviso | GYI',
+        loadComponent: () => import('./home/shared-route').then(({ SharedRoute }) => SharedRoute),
+      },
+    ],
+  },
+  {
     path: 'editor/:id/modifica',
     title: 'Modifica itinerario | GYI',
     loadComponent: loadEditor,

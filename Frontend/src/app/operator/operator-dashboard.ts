@@ -26,6 +26,7 @@ import { LogoutButton } from '../auth/logout-button';
 import { timestampFormatter, formatPrice, experiencePrice } from '../ui/format';
 import { Navbar } from '../ui/navbar';
 import { ProposalColumnHeader, ProposalTable } from '../ui/proposal-table';
+import { DialogClose } from '../ui/dialog-close';
 import { UiIcon } from '../ui/ui-icon';
 import { InboxDialog } from './inbox';
 import { ProposalComposer, type ProposalEdit } from './proposal-composer';
@@ -34,6 +35,7 @@ import { ProposalComposer, type ProposalEdit } from './proposal-composer';
 @Component({
   providers: [InboxState],
   imports: [
+    DialogClose,
     LogoutButton,
     InboxDialog,
     ProposalComposer,

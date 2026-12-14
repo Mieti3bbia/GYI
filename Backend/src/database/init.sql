@@ -84,6 +84,20 @@ ALTER TABLE fyi.itinerary
 
 CREATE INDEX IF NOT EXISTS itinerary_title_lookup ON fyi.itinerary (title);
 
+-- Anonymous links contain only a random reference. Retain the approved names in visit order
+-- so an unavailable experience can be identified without reading its unpublished revision.
+CREATE TABLE IF NOT EXISTS fyi.shared_route (
+    reference uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    itinerary_id uuid NOT NULL REFERENCES fyi.itinerary (id) ON DELETE CASCADE,
+    experience_ids uuid[] NOT NULL,
+    experience_names text[] NOT NULL,
+    expires_at timestamptz NOT NULL DEFAULT (now() + interval '30 days'),
+    CHECK (cardinality(experience_ids) = cardinality(experience_names))
+);
+
+CREATE INDEX IF NOT EXISTS shared_route_expiry ON fyi.shared_route (expires_at);
+CREATE INDEX IF NOT EXISTS shared_route_itinerary ON fyi.shared_route (itinerary_id);
+
 UPDATE fyi.itinerary SET status = 'pending' WHERE status IN ('Draft', 'draft');
 
 ALTER TABLE fyi.stop

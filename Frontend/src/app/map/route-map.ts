@@ -45,6 +45,8 @@ export class RouteMap {
   readonly proposedStop = input<(MapCoordinates & Pick<MapStop, 'name'>) | null>(null);
   readonly catalogPreview = input<MapStop | null>(null);
   readonly allowPlacement = input(false);
+  /** Shared routes include selected detours in their initial and reset bounds. */
+  readonly fitExperiences = input(false);
   readonly stopSelected = output<string>();
   readonly positionSelected = output<MapCoordinates>();
   protected readonly fullscreen = signal(false);
@@ -110,7 +112,8 @@ export class RouteMap {
 
     effect(() => {
       const instance = this.instance();
-      this.fixedStops();
+      if (this.fitExperiences()) this.locatedStops();
+      else this.fixedStops();
       const segmentPoints = this.segmentPoints();
       if (!instance) return;
       instance.setMinZoom(segmentPoints ? 0 : routeMinZoom);
@@ -255,7 +258,7 @@ export class RouteMap {
   }
 
   /** Fits the selected segment and preview, or the full route when no segment is focused. */
-  protected center(includeExperiences = false): void {
+  protected center(includeExperiences = this.fitExperiences()): void {
     const instance = this.instance();
     if (!instance) return;
     const catalogPoint = this.catalogPoint();

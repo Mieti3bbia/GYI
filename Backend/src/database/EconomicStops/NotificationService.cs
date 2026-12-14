@@ -5,56 +5,29 @@ using static FYI.Managers.Database.Postgres;
 
 namespace FYI.Managers.Database;
 
-/// <summary>Opportunity discovery, operator activity preferences and notification delivery state.</summary>
-public sealed partial class EconomicStopsService
+/// <summary>Operator subscriptions, opening notices and delivery of moderation decisions.</summary>
+internal sealed class NotificationService(NpgsqlDataSource dataSource)
 {
-    /// <inheritdoc />
-    public async Task<IReadOnlyList<OpenItinerary>> GetOpenItinerariesAsync(CancellationToken ct)
+    /// <summary>
+    /// Copy the reviewed row while the transaction holds its lock. A later revision must not
+    /// change the segment, name or reason already delivered to the operator.
+    /// </summary>
+    internal static async Task NotifyDecisionAsync(NpgsqlTransaction transaction, Guid proposalId, CancellationToken ct)
     {
-        await using var command = dataSource.CreateCommand("""
-            SELECT DISTINCT itinerary_id, title FROM fyi.open_segments ORDER BY title, itinerary_id
+        await using var notify = transaction.Command("""
+            INSERT INTO fyi.itinerary_notification
+                (operator_id, itinerary_id, proposal_id, proposal_revision, outcome,
+                 proposal_name, departure_name, arrival_name, rejection_reason, matching_caps)
+            SELECT operator_id, itinerary_id, id, revision, status,
+                   name, departure_name, arrival_name, rejection_reason, ARRAY[]::integer[]
+            FROM fyi.economic_stop_proposal WHERE id = @proposal
+            ON CONFLICT (proposal_id, proposal_revision) WHERE proposal_id IS NOT NULL DO NOTHING
             """);
-        await using var reader = await command.ExecuteReaderAsync(ct);
-        var itineraries = new List<OpenItinerary>();
-        while (await reader.ReadAsync(ct)) itineraries.Add(new(reader.GetGuid(0), reader.GetString(1)));
-        return itineraries;
+        notify.Parameters.AddWithValue("proposal", proposalId);
+        await notify.ExecuteNonQueryAsync(ct);
     }
 
-    /// <inheritdoc />
-    public async Task<IReadOnlyList<Opportunity>> FindOpportunitiesAsync(ActivityArea area, CancellationToken ct)
-    {
-        await using var command = dataSource.CreateCommand("""
-            WITH distances AS MATERIALIZED (
-                SELECT s.*, fyi.segment_distance_km(@lat, @lon, departure_lat, departure_lon,
-                                                     arrival_lat, arrival_lon) AS distance_km
-                FROM fyi.open_segments s
-            )
-            SELECT itinerary_id, title, departure_stop_id, departure_name, departure_lat::float8, departure_lon::float8,
-                   arrival_stop_id, arrival_name, arrival_lat::float8, arrival_lon::float8, distance_km
-            FROM distances WHERE distance_km <= @radius
-            ORDER BY title, itinerary_id, segment_order
-            """);
-        BindArea(command, area);
-        await using var reader = await command.ExecuteReaderAsync(ct);
-        // The SQL order keeps each itinerary contiguous and its matching segments in visit order.
-        var matches = new List<Opportunity>();
-        var segments = new List<OpportunitySegment>();
-        while (await reader.ReadAsync(ct))
-        {
-            var id = reader.GetGuid(0);
-            if (matches.Count == 0 || matches[^1].Id != id)
-            {
-                segments = [];
-                matches.Add(new(id, reader.GetString(1), segments));
-            }
-            segments.Add(new(reader.GetGuid(2), reader.GetString(3), reader.GetDouble(4), reader.GetDouble(5),
-                reader.GetGuid(6), reader.GetString(7), reader.GetDouble(8), reader.GetDouble(9), reader.GetDouble(10)));
-        }
-        return matches;
-    }
-
-    /// <inheritdoc />
-    public async Task SetActivityAreaAsync(Guid actor, ActivityArea? area, CancellationToken ct)
+    internal async Task SetActivityAreaAsync(Guid actor, ActivityArea? area, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand(area is null
             ? "DELETE FROM fyi.economic_operator_area WHERE operator_id = @actor"
@@ -65,19 +38,11 @@ public sealed partial class EconomicStopsService
                   longitude = EXCLUDED.longitude, radius_km = EXCLUDED.radius_km
               """);
         command.Parameters.AddWithValue("actor", actor);
-        if (area is not null) BindArea(command, area);
+        if (area is not null) ItineraryService.BindArea(command, area);
         await command.ExecuteNonQueryAsync(ct);
     }
 
-    private static void BindArea(NpgsqlCommand command, ActivityArea area)
-    {
-        command.Parameters.AddWithValue("lat", area.Latitude);
-        command.Parameters.AddWithValue("lon", area.Longitude);
-        command.Parameters.AddWithValue("radius", area.RadiusKm);
-    }
-
-    /// <inheritdoc />
-    public async Task<OperatorInbox> GetInboxAsync(Guid actor, CancellationToken ct)
+    internal async Task<OperatorInbox> GetInboxAsync(Guid actor, CancellationToken ct)
     {
         // Read settings, CAPs and notifications in one round trip. A missing area is independent of CAPs.
         await using var command = dataSource.CreateCommand("""
@@ -86,8 +51,7 @@ public sealed partial class EconomicStopsService
             WHERE u.id = @actor;
             SELECT cap FROM fyi.economic_operator_cap WHERE operator_id = @actor ORDER BY cap;
             SELECT n.id, n.itinerary_id, i.title, n.matching_caps, n.created_at, n.read_at IS NOT NULL,
-                   i.status = 'confirmed' AND i.accepts_economic_stops
-                     AND EXISTS (SELECT 1 FROM fyi.itinerary_segments s WHERE s.itinerary_id = i.id),
+                   EXISTS (SELECT 1 FROM fyi.open_segments s WHERE s.itinerary_id = i.id),
                    n.proposal_name, n.rejection_reason, n.proposal_id, n.outcome, n.departure_name, n.arrival_name,
                    n.matched_area
             FROM fyi.itinerary_notification n
@@ -119,8 +83,7 @@ public sealed partial class EconomicStopsService
             ReadNullable<Guid>(reader, 9), ReadText(reader, 10), ReadText(reader, 11),
             ReadText(reader, 12), reader.GetBoolean(13));
 
-    /// <inheritdoc />
-    public async Task SetActivityCapAsync(Guid actor, int cap, bool active, CancellationToken ct)
+    internal async Task SetActivityCapAsync(Guid actor, int cap, bool active, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand(active
             ? "INSERT INTO fyi.economic_operator_cap (operator_id, cap) VALUES (@actor, @cap) ON CONFLICT DO NOTHING"
@@ -130,8 +93,7 @@ public sealed partial class EconomicStopsService
         await command.ExecuteNonQueryAsync(ct);
     }
 
-    /// <inheritdoc />
-    public async Task<bool> ReadNotificationAsync(Guid actor, Guid id, CancellationToken ct)
+    internal async Task<bool> ReadNotificationAsync(Guid actor, Guid id, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand("""
             UPDATE fyi.itinerary_notification SET read_at = coalesce(read_at, now())
@@ -142,8 +104,7 @@ public sealed partial class EconomicStopsService
         return await command.ExecuteNonQueryAsync(ct) == 1;
     }
 
-    /// <inheritdoc />
-    public async Task<bool> SetNotificationsEnabledAsync(Guid actor, bool enabled, CancellationToken ct)
+    internal async Task<bool> SetNotificationsEnabledAsync(Guid actor, bool enabled, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand("UPDATE fyi.users SET notifications_enabled = @enabled WHERE id = @actor");
         command.Parameters.AddWithValue("actor", actor);

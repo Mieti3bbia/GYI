@@ -17,6 +17,8 @@ import type {
   ActivityArea,
   Opportunity,
   ItineraryDetail,
+  RouteReference,
+  SharedRouteSummary,
   ParticipationInput,
   DraftSubmission,
 } from './itinerary';
@@ -55,6 +57,16 @@ export class ItinerariesApi {
 
   publicDetail(id: string): Observable<ItineraryDetail> {
     return this.http.get<ItineraryDetail>(`${this.path}/public/${id}`).pipe(map(withCatalogTheme));
+  }
+
+  share(id: string, experienceIds: string[]): Observable<RouteReference> {
+    return this.http.post<RouteReference>(`${this.path}/public/${id}/shares`, { experienceIds });
+  }
+
+  sharedSummary(reference: string): Observable<SharedRouteSummary> {
+    return this.http.get<SharedRouteSummary>(
+      `${this.path}/shared/${encodeURIComponent(reference)}`,
+    );
   }
 
   stops(): Observable<CatalogStop[]> {

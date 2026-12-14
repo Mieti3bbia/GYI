@@ -1,0 +1,86 @@
+:host {
+  display: grid;
+  gap: 0.65rem;
+  min-width: 0;
+  padding: 0.85rem;
+  border-radius: 1rem;
+  background: var(--ui-accent-soft);
+}
+.link-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+}
+input {
+  font-size: 0.9rem;
+  background: var(--ui-surface);
+}
+small {
+  color: var(--ui-muted);
+}
+[role='alert'] {
+  color: var(--ui-danger);
+}
+.socials {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.whatsapp {
+  --brand: #138048;
+}
+.telegram {
+  --brand: #0278ac;
+}
+.instagram {
+  --brand: #bd256b;
+}
+.facebook {
+  --brand: #185fd1;
+}
+a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  border-radius: var(--ui-radius);
+  color: var(--ui-ink);
+  font-size: 0.88rem;
+  font-weight: 650;
+  text-decoration: none;
+  background: var(--ui-surface);
+}
+a app-ui-icon {
+  font-size: 1.18rem;
+  color: light-dark(var(--brand), color-mix(in srgb, var(--brand), white 45%));
+}
+a:is(:hover, :focus-visible) {
+  background: var(--brand);
+  color: white;
+}
+a:is(:hover, :focus-visible) app-ui-icon {
+  color: inherit;
+}
+@media (prefers-reduced-motion: no-preference) {
+  a,
+  a app-ui-icon {
+    transition:
+      background-color 160ms,
+      color 160ms;
+  }
+}
+@media (max-width: 680px) {
+  .socials {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 440px) {
+  .link-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  a {
+    font-size: 0.8rem;
+    gap: 0.2rem;
+  }
+}

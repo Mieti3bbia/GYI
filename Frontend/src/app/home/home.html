@@ -195,7 +195,7 @@
         }
       </div>
 
-      @if (stopCount) {
+      @if (detail && stopCount) {
         <div class="timeline-summary">
           @if (detail?.variants?.length) {
             <p class="average-price" role="status">
@@ -216,7 +216,7 @@
             type="button"
             aria-haspopup="dialog"
             aria-controls="route-summary"
-            (click)="summaryDialog.showModal()"
+            (click)="summaryDialog.showModal(); sharePanel.prepare()"
           >
             <app-ui-icon name="route" /> Riepilogo itinerario
           </button>
@@ -230,98 +230,14 @@
         >
           <header class="row">
             <h2 id="route-summary-title">Riepilogo itinerario</h2>
-            <button class="secondary" type="button" (click)="summaryDialog.close()">Chiudi</button>
+            <button appDialogClose (click)="summaryDialog.close()"></button>
           </header>
-          @let extras = plan.experienceCount();
-          <div class="overview">
-            <div class="ring" [style.--fixed]="(100 * stopCount) / (stopCount + extras) + '%'">
-              <div>
-                <strong>{{ stopCount + extras }}</strong>tappe
-              </div>
-            </div>
-            <div class="summary-route-title">
-              <h3>{{ detail?.title }}</h3>
-              @if (detail?.geographicArea; as area) {
-                <p>{{ area }}</p>
-              }
-            </div>
-            <div class="legend">
-              <span>{{ stopCount }} fisse</span
-              ><span>{{ extras }} {{ extras === 1 ? 'esperienza' : 'esperienze' }}</span>
-            </div>
-            <p class="route-total">
-              <span>Totale esperienze a persona</span>
-              <strong>{{ formatPrice(costs.total) }}</strong>
-            </p>
-            @if (costs.average) {
-              <small class="average"
-                >Media delle esperienze a pagamento · {{ euros.format(costs.average) }}</small
-              >
-            }
-          </div>
-          <div class="summary-layout">
-            <section>
-              <h3><app-ui-icon name="route" /> Percorso di visita</h3>
-              <ol class="summary-stops" aria-label="Tappe in ordine di visita">
-                @for (leg of plan.route(); track leg.stop.id; let index = $index) {
-                  <li [attr.data-number]="index + 1">
-                    <strong>{{ leg.stop.name }}</strong>
-                    @if (leg.stop.municipality) {
-                      <small>{{ leg.stop.municipality }}</small>
-                    }
-                    @if (leg.selected.length) {
-                      <p class="summary-segment">Esperienze verso {{ leg.next.name }}</p>
-                      <ol class="summary-experiences">
-                        @for (variant of leg.selected; track variant.id) {
-                          <li>
-                            <span>{{ variant.name }}</span>
-                            <small>{{ experiencePrice(variant.price) }}</small>
-                          </li>
-                        }
-                      </ol>
-                    }
-                  </li>
-                }
-              </ol>
-            </section>
-            <section class="breakdown">
-              <h3><app-ui-icon name="layers" /> Tappe economiche ({{ extras }})</h3>
-              @if (extras) {
-                <p>Quota del totale a persona</p>
-                @for (visit of plan.economicStops(); track visit.id) {
-                  <div class="expense">
-                    <div class="row">
-                      <strong>{{ visit.name }}</strong><span>{{
-                        experiencePrice(visit.price)
-                      }}</span>
-                    </div>
-                    @if (visit.price > 0 && costs.total > 0) {
-                      <div class="bar" aria-hidden="true">
-                        <div [style.width.%]="(100 * visit.price) / costs.total"></div>
-                      </div>
-                    }
-                  </div>
-                }
-              } @else {
-                <p>Nessuna tappa economica selezionata.</p>
-              }
-              @if ((detail?.variants?.length ?? 0) > extras) {
-                <details>
-                  <summary>Non incluse ({{ (detail?.variants?.length ?? 0) - extras }})</summary>
-                  @for (leg of plan.route(); track leg.stop.id) {
-                    @for (option of leg.variants; track option.id) {
-                      @if (!leg.selected.includes(option)) {
-                        <div class="expense">
-                          <strong>{{ option.name }}</strong> · {{ experiencePrice(option.price)
-                          }}<small>{{ leg.stop.name }} → {{ leg.next.name }}</small>
-                        </div>
-                      }
-                    }
-                  }
-                </details>
-              }
-            </section>
-          </div>
+          <app-route-share
+            #sharePanel
+            [itineraryId]="detail.id"
+            [experiences]="plan.economicStops()"
+          />
+          <app-route-summary [visitPlan]="plan" />
         </dialog>
       }
     </section>

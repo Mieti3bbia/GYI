@@ -25,7 +25,7 @@ public sealed class SecurityManager(
     {
         if (!environment.IsDevelopment()) return null;
 
-        var account = DemoAccounts.All.FirstOrDefault(candidate => candidate.Username == username);
+        var account = DemoEditor.Accounts.FirstOrDefault(candidate => candidate.Username == username);
         if (account is null || password != (configuration[account.PasswordSetting] ?? account.Username))
             return null;
 

@@ -1,0 +1,19 @@
+import { Component, input } from '@angular/core';
+import { euros, experiencePrice, formatPrice } from '../ui/format';
+import { UiIcon } from '../ui/ui-icon';
+import type { VisitPlan } from './visit-plan';
+
+/** Both the live preview and the public link render the same visit plan and cost breakdown. */
+@Component({
+  selector: 'app-route-summary',
+  imports: [UiIcon],
+  templateUrl: './route-summary.html',
+  styleUrls: ['./route-total.css', './summary.css'],
+})
+export class RouteSummary {
+  readonly visitPlan = input.required<VisitPlan>();
+  readonly unavailable = input<readonly string[]>([]);
+  protected readonly euros = euros;
+  protected readonly experiencePrice = experiencePrice;
+  protected readonly formatPrice = formatPrice;
+}

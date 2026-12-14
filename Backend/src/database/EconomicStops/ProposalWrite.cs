@@ -6,10 +6,7 @@ using static FYI.Managers.Database.ProposalRows;
 
 namespace FYI.Managers.Database;
 
-/// <summary>
-/// Multi-step operations on one itinerary. Lock the itinerary before the proposal so concurrent
-/// submissions, publication changes and reviews always acquire their locks in the same order.
-/// </summary>
+/// <summary>Persists submissions and revisions after ProposalService has locked the itinerary.</summary>
 internal sealed class ProposalWrite(NpgsqlTransaction transaction, Guid itineraryId)
 {
     // Use the same directed pair to validate the segment and capture both endpoint labels.
@@ -21,18 +18,6 @@ internal sealed class ProposalWrite(NpgsqlTransaction transaction, Guid itinerar
         WHERE s.itinerary_id = @id AND s.departure_stop_id = @departure AND s.arrival_stop_id = @arrival
         LIMIT 1
         """;
-
-    /// <summary>A missing or foreign itinerary yields null. A closed itinerary still allows edits and rejection.</summary>
-    internal async Task<bool?> LockParticipationAsync(Guid? editor, CancellationToken ct)
-    {
-        await using var command = transaction.Command("""
-            SELECT status = 'confirmed' AND accepts_economic_stops FROM fyi.itinerary
-            WHERE id = @id AND (@editor IS NULL OR created_by = @editor) FOR UPDATE
-            """);
-        command.Parameters.AddWithValue("id", itineraryId);
-        command.Parameters.AddWithValue("editor", NpgsqlDbType.Uuid, (object?)editor ?? DBNull.Value);
-        return (bool?)await command.ExecuteScalarAsync(ct);
-    }
 
     internal sealed record ResubmissionSource(bool Rejected, bool HasNonRejectedChild);
 
@@ -117,42 +102,6 @@ internal sealed class ProposalWrite(NpgsqlTransaction transaction, Guid itinerar
         return ReadVariant(reader) == input.AsVariant(proposalId)
             ? ProposalWriteResult.Unchanged
             : null;
-    }
-
-    /// <summary>The revision predicate prevents a decision on a version the operator has since changed.</summary>
-    internal async Task<ProposalWriteResult> ReviewAsync(Guid editor, Guid proposalId, int revision,
-        bool approve, string? rejectionReason, CancellationToken ct)
-    {
-        // Record the decision and its message together, preserving the reviewed segment across revisions.
-        await using var update = transaction.Command($"""
-            WITH reviewed AS (
-                UPDATE fyi.economic_stop_proposal p
-                SET status = @status, reviewed_by = @editor, reviewed_at = now(), rejection_reason = @reason
-                WHERE p.id = @proposal AND p.itinerary_id = @id AND p.status = 'pending' AND p.revision = @revision
-                  AND (NOT @approve OR {SegmentExists})
-                RETURNING p.operator_id, p.itinerary_id, p.id, p.revision, p.status,
-                          p.name, p.departure_name, p.arrival_name, p.rejection_reason
-            ), notified AS (
-                INSERT INTO fyi.itinerary_notification
-                    (operator_id, itinerary_id, proposal_id, proposal_revision, outcome,
-                     proposal_name, departure_name, arrival_name, rejection_reason, matching_caps)
-                SELECT operator_id, itinerary_id, id, revision, status,
-                       name, departure_name, arrival_name, rejection_reason, ARRAY[]::integer[]
-                FROM reviewed
-                ON CONFLICT (proposal_id, proposal_revision) WHERE proposal_id IS NOT NULL DO NOTHING
-            )
-            SELECT EXISTS (SELECT 1 FROM reviewed)
-            """);
-        update.Parameters.AddWithValue("id", itineraryId);
-        update.Parameters.AddWithValue("proposal", proposalId);
-        update.Parameters.AddWithValue("revision", revision);
-        update.Parameters.AddWithValue("editor", editor);
-        update.Parameters.AddWithValue("approve", approve);
-        update.Parameters.AddWithValue("reason", NpgsqlDbType.Text, (object?)rejectionReason ?? DBNull.Value);
-        update.Parameters.AddWithValue("status", approve ? "approved" : "rejected");
-        return await update.ExecuteScalarAsync(ct) is true
-            ? ProposalWriteResult.Saved
-            : ProposalWriteResult.Changed;
     }
 
     private void AddStopInput(NpgsqlCommand command, EconomicStopInput input)

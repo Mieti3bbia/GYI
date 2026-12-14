@@ -17,17 +17,30 @@ import { RouteMap } from '../map/route-map';
 import { StopLinks } from '../stops/stop-links';
 import { euros, experiencePrice, formatPrice } from '../ui/format';
 import { Navbar } from '../ui/navbar';
+import { DialogClose } from '../ui/dialog-close';
 import { UiIcon } from '../ui/ui-icon';
 import { ItineraryCatalog } from './itinerary-catalog';
+import { RouteShare } from './route-share';
+import { RouteSummary } from './route-summary';
 import { VisitPlan } from './visit-plan';
 
 /** Displays confirmed itineraries and keeps experience selection in the visitor's current view. */
 @Component({
-  imports: [ItineraryCatalog, LoginDialog, Navbar, RouteMap, StopLinks, UiIcon],
+  imports: [
+    DialogClose,
+    ItineraryCatalog,
+    LoginDialog,
+    Navbar,
+    RouteMap,
+    RouteShare,
+    RouteSummary,
+    StopLinks,
+    UiIcon,
+  ],
   templateUrl: './home.html',
   styleUrls: [
     './home.css',
-    './summary.css',
+    './route-total.css',
     './itinerary-route.css',
     './experiences.css',
     './button-effects.css',

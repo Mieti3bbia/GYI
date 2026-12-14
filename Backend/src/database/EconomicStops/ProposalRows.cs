@@ -13,7 +13,7 @@ internal static class ProposalRows
     internal const string VariantColumns = """
         p.id, p.departure_stop_id, p.arrival_stop_id, p.name, p.description, p.latitude, p.longitude, p.price
         """;
-    internal const string ProposalColumns = VariantColumns + """
+    private const string ProposalColumns = VariantColumns + """
         , p.itinerary_id, i.title, p.departure_name, p.arrival_name, p.status,
           concat_ws(' ', submitter.firstname, submitter.lastname), p.rejection_reason, p.revision, p.updated_at,
           p.resubmitted_from_id
@@ -23,8 +23,36 @@ internal static class ProposalRows
         reader.GetGuid(0), reader.GetGuid(1), reader.GetGuid(2), reader.GetString(3), reader.GetString(4),
         reader.GetDecimal(5), reader.GetDecimal(6), reader.GetDecimal(7));
 
+    internal static async Task<IReadOnlyList<EconomicStopProposal>> GetByOperatorAsync(NpgsqlDataSource dataSource,
+        Guid actor, CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand($"""
+            SELECT {ProposalColumns} FROM fyi.economic_stop_proposal p
+            JOIN fyi.itinerary i ON i.id = p.itinerary_id
+            JOIN fyi.users submitter ON submitter.id = p.operator_id
+            WHERE p.operator_id = @actor ORDER BY p.updated_at DESC, p.id
+            """);
+        command.Parameters.AddWithValue("actor", actor);
+        return await ReadProposalsAsync(command, ct) ?? [];
+    }
+
+    internal static async Task<IReadOnlyList<EconomicStopProposal>?> GetForEditorAsync(NpgsqlDataSource dataSource,
+        Guid editor, Guid id, CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand($"""
+            SELECT {ProposalColumns} FROM fyi.itinerary i
+            LEFT JOIN fyi.economic_stop_proposal p ON p.itinerary_id = i.id
+            LEFT JOIN fyi.users submitter ON submitter.id = p.operator_id
+            WHERE i.id = @id AND i.created_by = @editor
+            ORDER BY (p.status = 'pending') DESC, p.created_at DESC, p.id
+            """);
+        command.Parameters.AddWithValue("id", id);
+        command.Parameters.AddWithValue("editor", editor);
+        return await ReadProposalsAsync(command, ct);
+    }
+
     /// <summary>Distinguishes an absent itinerary row from the empty proposal list of an owned itinerary.</summary>
-    internal static async Task<IReadOnlyList<EconomicStopProposal>?> ReadProposalsAsync(
+    private static async Task<IReadOnlyList<EconomicStopProposal>?> ReadProposalsAsync(
         NpgsqlCommand command, CancellationToken ct)
     {
         await using var reader = await command.ExecuteReaderAsync(ct);

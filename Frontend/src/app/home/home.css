@@ -196,3 +196,9 @@
 .no-matches .timeline {
   display: none;
 }
+
+.route-summary {
+  --dialog-width: 55rem;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}

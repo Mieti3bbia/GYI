@@ -160,6 +160,9 @@ describe('Operator workspace', () => {
     harness.detectChanges();
     const page = harness.routeNativeElement!;
     const dialog = dialogIn(page, '#operator-settings');
+    expect(page.querySelector('.workspace-nav')?.textContent).not.toContain('Cerca itinerari');
+    expect(page.querySelectorAll('[aria-controls="operator-settings"]')).toHaveLength(1);
+    expect(dialog.querySelector('button[aria-label="Chiudi"] app-ui-icon')).not.toBeNull();
     page.querySelector<HTMLButtonElement>('.settings-trigger')!.click();
     harness.detectChanges();
     const radius = dialog.querySelector<HTMLInputElement>('#area-km')!;

@@ -6,7 +6,7 @@
   font-size: 1.75rem;
   padding-inline-end: 2rem;
 }
-:host .close-dialog {
+:host .dialog-close {
   position: absolute;
   inset: 0.65rem 0.65rem auto auto;
   width: 2.4rem;

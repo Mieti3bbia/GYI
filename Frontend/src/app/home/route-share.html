@@ -1,0 +1,72 @@
+@if (link(); as shared) {
+  <div class="link-row">
+    <input
+      #address
+      aria-label="Link del riepilogo"
+      readonly
+      [value]="shared.url"
+      (click)="address.select()"
+    />
+    <button type="button" class="icon-button" (click)="copy(address)">
+      <app-ui-icon [name]="copyStatus() === 'copied' ? 'check' : 'copy'" />
+      {{ copyStatus() === 'copied' ? 'Copiato' : 'Copia link' }}
+    </button>
+  </div>
+  <div class="socials" role="group" aria-label="Invia il riepilogo">
+    <a
+      class="whatsapp"
+      [href]="'https://wa.me/?text=' + shared.encoded"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      <app-ui-icon name="whatsapp" /> WhatsApp
+    </a>
+    <a
+      class="telegram"
+      [href]="'https://t.me/share/url?url=' + shared.encoded"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      <app-ui-icon name="telegram" /> Telegram
+    </a>
+    <a
+      class="instagram"
+      href="https://www.instagram.com/direct/inbox/"
+      (click)="copy(address, true)"
+      title="Copia il link e apri i messaggi di Instagram"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      <app-ui-icon name="instagram" /> Instagram
+    </a>
+    <a
+      class="facebook"
+      [href]="'https://www.facebook.com/sharer/sharer.php?u=' + shared.encoded"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      <app-ui-icon name="facebook" /> Facebook
+    </a>
+  </div>
+  <small role="status">
+    @switch (copyStatus()) {
+      @case ('manual') {
+        Link selezionato. Copialo manualmente per condividerlo.
+      }
+      @case ('copied') {
+        Link copiato.
+      }
+      @case ('instagram') {
+        Link copiato. Incollalo nella chat di Instagram.
+      }
+    }
+    Link valido fino al {{ shared.expiry }}.
+  </small>
+} @else if (error()) {
+  <div class="row">
+    <p role="alert">{{ error() }}</p>
+    <button class="secondary" type="button" (click)="prepare()">Riprova</button>
+  </div>
+} @else if (creating()) {
+  <p role="status">Preparazione del link…</p>
+}

@@ -48,16 +48,6 @@
       >
         <app-ui-icon name="list" /> Le mie proposte
       </button>
-      <button
-        type="button"
-        class="workspace-nav-item"
-        aria-haspopup="dialog"
-        aria-controls="operator-settings"
-        [disabled]="saving()"
-        (click)="settings.showModal()"
-      >
-        <app-ui-icon name="search" /> Cerca itinerari
-      </button>
     </nav>
 
     <main class="workspace-main operator-main" id="main-content" tabindex="-1">
@@ -304,7 +294,7 @@
   >
     <div class="row">
       <h2 id="history-title">Storico proposta</h2>
-      <button type="button" class="secondary" (click)="historyDialog.close()">Chiudi</button>
+      <button appDialogClose (click)="historyDialog.close()"></button>
     </div>
     @if (history(); as data) {
       <p>

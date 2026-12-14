@@ -2,8 +2,11 @@ import { Component, computed, ElementRef, inject, input, output, signal } from '
 import type { ItineraryNotification } from '../api/itinerary';
 import { InboxState } from './inbox-state';
 import { timestampFormatter } from '../ui/format';
+import { DialogClose } from '../ui/dialog-close';
+
 @Component({
   selector: 'dialog[appOperatorInbox]',
+  imports: [DialogClose],
   templateUrl: './inbox.html',
   styleUrls: ['./inbox.css', './proposal-list.css'],
 })

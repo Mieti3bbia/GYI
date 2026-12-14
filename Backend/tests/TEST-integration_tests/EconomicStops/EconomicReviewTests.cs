@@ -1,7 +1,9 @@
 using System.Net;
 using System.Text.Json;
 using FYI.Controllers;
+using FYI.Managers.Database;
 using GYI.src.dataModels;
+using Npgsql;
 
 namespace FYI.IntegrationTests;
 
@@ -227,6 +229,47 @@ public sealed class EconomicReviewTests : ApiTest
         var proposal = await SubmitAsync(economicOperator, Experience(id, stops[0], stops[1]));
         await ExpectAsync(editor, HttpMethod.Delete, ReviewPath(id, proposal), HttpStatusCode.NotFound);
         Assert.AreEqual("pending", (await GetAsync<EconomicStopProposal[]>(editor, ReviewPath(id))).Single().Status);
+    }
+
+    /// <summary>A failed inbox insert must leave both the pending revision and its history intact.</summary>
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task FailedNotificationRollsBackReviewAndAllowsRetry(bool approve)
+    {
+        var (editor, actor, id, stops) = await CreateOpenRouteAsync();
+        var proposal = await SubmitAsync(actor, Experience(id, stops[0], stops[1]));
+        var owner = await ScalarAsync<Guid>("SELECT created_by FROM fyi.itinerary WHERE id = @id", ("id", id));
+        var reason = approve ? null : "Cambia orario";
+        var store = new EconomicStopsService(IntegrationSuite.Environment.Database);
+
+        // Simulate an unavailable inbox in the disposable test database, after the decision has been written.
+        await ExecuteAsync("""
+            ALTER TABLE fyi.itinerary_notification ADD CONSTRAINT test_block_delivery CHECK (proposal_id IS NULL)
+            """);
+        try
+        {
+            var error = await Assert.ThrowsExactlyAsync<PostgresException>(() =>
+                store.ReviewAsync(owner, id, proposal, 1, approve, reason, CancellationToken.None));
+            Assert.AreEqual("test_block_delivery", error.ConstraintName);
+        }
+        finally
+        {
+            await ExecuteAsync("ALTER TABLE fyi.itinerary_notification DROP CONSTRAINT test_block_delivery");
+        }
+
+        var historyPath = $"{Proposals}/mine/{proposal}/history";
+        var pending = (await GetAsync<EconomicStopProposalHistoryEntry[]>(actor, historyPath)).Single();
+        Assert.AreEqual("pending", pending.Status);
+        Assert.IsNull(pending.RejectionReason);
+        Assert.HasCount(0, (await GetAsync<OperatorInbox>(actor, Inbox)).Notifications);
+        Assert.HasCount(0, (await GetAsync<ItineraryDetail>(NewClient(), $"{Public}/{id}")).Variants);
+
+        await ReviewAsync(editor, id, proposal, approve, reason, revision: 1);
+        var notice = (await GetAsync<OperatorInbox>(actor, Inbox)).Notifications.Single();
+        Assert.AreEqual(approve ? "approved" : "rejected", notice.Outcome);
+        Assert.AreEqual(reason, notice.RejectionReason);
+        Assert.HasCount(2, await GetAsync<EconomicStopProposalHistoryEntry[]>(actor, historyPath));
     }
 
     /// <summary>

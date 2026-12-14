@@ -1,6 +1,4 @@
-<button class="close-dialog" type="button" (click)="dialog.close()" aria-label="Chiudi accesso">
-  <app-ui-icon name="close" />
-</button>
+<button appDialogClose aria-label="Chiudi accesso" (click)="dialog.close()"></button>
 <h2 id="login-title">Accedi a GYI</h2>
 <form [formGroup]="form" (ngSubmit)="login()">
   <div class="field">

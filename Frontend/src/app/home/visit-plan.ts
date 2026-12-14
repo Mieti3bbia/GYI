@@ -12,6 +12,20 @@ export class VisitPlan {
     this.selectedVariants.set(new Set());
   }
 
+  /** Rebuild the original order using only experiences that are still public. */
+  restore(detail: ItineraryDetail, ids: readonly string[]): void {
+    const available = new Map((detail.variants ?? []).map((variant) => [variant.id, variant]));
+    const selected: EconomicStop[] = [];
+    for (const id of ids) {
+      const variant = available.get(id);
+      if (!variant) continue;
+      selected.push(variant);
+      available.delete(id);
+    }
+    this.itinerary.set({ ...detail, variants: [...selected, ...available.values()] });
+    this.selectedVariants.set(new Set(selected.map((variant) => variant.id)));
+  }
+
   select(id: string, checked: boolean): void {
     const selected = new Set(this.selectedVariants());
     if (checked) selected.add(id);

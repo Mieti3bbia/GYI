@@ -26,6 +26,18 @@ export interface CatalogFilters {
   theme: ItineraryTheme | '';
 }
 
+export interface RouteReference {
+  reference: string;
+  expiresAt: string;
+}
+
+export interface SharedRouteSummary {
+  itinerary: ItineraryDetail;
+  selectedExperienceIds: string[];
+  unavailableExperiences: string[];
+  expiresAt: string;
+}
+
 /** Stop data returned by the API, including optional metadata on historical records. */
 export interface FixedStop {
   id: string;

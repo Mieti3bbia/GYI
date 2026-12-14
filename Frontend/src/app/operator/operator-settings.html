@@ -2,7 +2,7 @@
 @let caps = data?.caps ?? [];
 <header class="row">
   <h2 id="operator-settings-title"><app-ui-icon name="settings" /> Area di attività</h2>
-  <button class="secondary" type="button" autofocus (click)="close()">Chiudi</button>
+  <button appDialogClose autofocus (click)="close()"></button>
 </header>
 <div class="preferences">
   <div class="modes" role="group" aria-label="Metodo di selezione">

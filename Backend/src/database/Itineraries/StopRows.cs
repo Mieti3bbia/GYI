@@ -45,6 +45,28 @@ internal static class StopRows
         CoverImageUrl = ReadText(reader, offset + 17)
     };
 
+    /// <summary>Inline draft stops belong to one itinerary and never enter the shared catalog.</summary>
+    internal static async Task<IReadOnlyList<Stop>> ListCatalogAsync(NpgsqlDataSource dataSource, bool fixedOnly,
+        CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand($"""
+            SELECT {StopColumns} FROM fyi.stop s
+            WHERE s.draft_itinerary_id IS NULL
+              AND (NOT @fixedOnly OR ({ValidFixedStop}))
+            ORDER BY s.province, s.municipality, s.name, s.id
+            """);
+        command.Parameters.AddWithValue("accepted", Accepted);
+        command.Parameters.AddWithValue("fixedOnly", fixedOnly);
+
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        var stops = new List<Stop>();
+        while (await reader.ReadAsync(ct))
+        {
+            stops.Add(ReadStop(reader));
+        }
+        return stops;
+    }
+
     /// <summary>A null itinerary ID creates a reusable catalog entry. Otherwise the stop belongs to one route.</summary>
     internal static async Task<Stop> InsertStopAsync(
         NpgsqlConnection connection, NpgsqlTransaction? transaction, Guid? itineraryId, Guid editor,

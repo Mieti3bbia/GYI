@@ -228,6 +228,9 @@ describe('Home', () => {
 
     const summary = dialogIn(page, '#route-summary');
     page.querySelector<HTMLButtonElement>('.summary-trigger')!.click();
+    http
+      .expectOne('/api/itineraries/public/second/shares')
+      .flush({ reference: 'example', expiresAt: '2030-01-01T00:00:00Z' });
     expect(summary.open).toBe(true);
     expect(summary.textContent).toContain(second.title);
     expect(summary.querySelector('.route-total strong')?.textContent).toContain('Gratuita');
@@ -467,6 +470,9 @@ describe('Home', () => {
     const summary = dialogIn(page, '#route-summary');
     page.querySelector<HTMLButtonElement>('.summary-trigger')!.click();
     expect(summary.open).toBe(true);
+    http
+      .expectOne('/api/itineraries/public/trip/shares')
+      .flush({ reference: 'example', expiresAt: '2030-01-01T00:00:00Z' });
     expect(summary.querySelector('.route-total strong')?.textContent).toContain('20,00');
     expect(summary.querySelector('.ring strong')?.textContent).toBe('6');
     expect(summary.querySelector('.legend')?.textContent).toContain('3 esperienze');

@@ -2,12 +2,12 @@ import { Component, ElementRef, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { bindRequest } from '../api/request';
-import { UiIcon } from '../ui/ui-icon';
+import { DialogClose } from '../ui/dialog-close';
 import { DemoSession } from './demo-session';
 
 @Component({
   selector: 'dialog[appLogin]',
-  imports: [ReactiveFormsModule, UiIcon],
+  imports: [ReactiveFormsModule, DialogClose],
   templateUrl: './login-dialog.html',
   styleUrl: './login-dialog.css',
 })

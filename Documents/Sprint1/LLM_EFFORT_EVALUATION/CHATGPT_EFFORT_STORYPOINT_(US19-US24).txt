@@ -1,0 +1,161 @@
+STORY POINT PROPOSTI — USER STORY AGGIUNTIVE US19–US24
+Sistema di gestione degli itinerari turistici
+Stima preliminare per il Planning Poker
+Fonte: specifica(additional).pdf, 25 novembre 2026.
+
+BASE DI STIMA
+
+US01–US18 considerate già implementate, integrate e funzionanti.
+Gli SP proposti stimano il lavoro incrementale delle nuove storie,
+comprendendo integrazione, regressioni, test e Done Done.
+Scala Fibonacci: 1, 2, 3, 5, 8, 13, 21 SP.
+
+EPIC 6 — GESTIONE DEGLI ESITI DELLE PROPOSTE DA PARTE DELL’OPERATORE
+
+US19   5 SP   Correggere e ripresentare una proposta rifiutata
+US20   3 SP   Ricevere notifiche di approvazione o rifiuto
+
+Subtotale Epic 6: 8 SP
+
+EPIC 7 — GESTIONE DEL CICLO DI VITA DELL’ITINERARIO
+
+US21   5 SP   Duplicare un itinerario come nuova bozza indipendente
+US22   8 SP   Ritirare dalla pubblicazione e ripubblicare un itinerario
+
+Subtotale Epic 7: 13 SP
+
+EPIC 8 — RICERCA E CONDIVISIONE PER IL TURISTA
+
+US23   3 SP   Cercare itinerari per parole chiave e filtrarli per tema
+US24   8 SP   Condividere e recuperare un riepilogo personalizzato
+
+Subtotale Epic 8: 11 SP
+
+TOTALE NUOVE STORIE: 32 SP — 6 USER STORY
+
+RIFERIMENTI DI CALIBRAZIONE
+
+US01 — 3 SP nella proposta precedente: persistenza, modulo e validazioni.
+US03 — 5 SP nella proposta precedente: modifica con coerenza di dati derivati.
+Questi riferimenti mantengono la stessa scala relativa del primo backlog.
+
+MOTIVAZIONI E RIUSO
+
+US19 — 5 SP
+Si riusano inserimento e validazioni di US07/US08, motivazione del rifiuto
+registrata in US15 e controlli di titolarità di US16.
+Il lavoro nuovo comprende precompilazione, creazione di una proposta distinta
+collegata all’originale, conservazione dell’originale e controllo delle
+ripresentazioni successive, anche in caso di invii simultanei o ripetuti.
+AC determinanti: US19-AC01, AC03, AC04, AC05, AC06.
+Effort simile a US03 per la coerenza tra più record e stati.
+
+US20 — 3 SP
+Si riusano servizio, persistenza e isolamento per destinatario delle notifiche
+personali di US10, insieme alle decisioni registrate da US15.
+Si aggiungono un nuovo tipo di notifica, il collegamento alla proposta,
+esito, itinerario, segmento ed eventuale motivazione del rifiuto.
+La deduplicazione deve riferirsi alla singola decisione; modifica e ritiro
+eseguiti dall’operatore devono essere esclusi dagli eventi notificati.
+AC determinanti: US20-AC01, AC02, AC03, AC04, AC05, AC06.
+Effort alla scala di US01 grazie al servizio notifiche già disponibile.
+
+US21 — 5 SP
+Si riusano creazione bozza, gestione tappe e costruzione segmenti di US01–US03.
+Si aggiunge la duplicazione coerente di tema, descrizione, tappe e ordine,
+con titolo distinguibile, partecipazione chiusa e assenza di proposte copiate.
+Occorre garantire indipendenza delle modifiche, autorizzazioni e assenza di
+copie parziali quando l’originale non è disponibile o l’operazione fallisce.
+AC determinanti: US21-AC02, AC03, AC04, AC05, AC06.
+Effort simile a US03 per la coerenza della struttura dell’itinerario.
+
+US22 — 8 SP
+Si riusano prerequisiti di pubblicazione di US04, stato di partecipazione
+di US06 e controlli di invio delle proposte di US07.
+Si introduce lo stato Ritirato e si integra la sua gestione in consultazione
+pubblica, accesso diretto, invio proposte e selezione delle esperienze.
+Proposte ed esperienze esistenti sono conservate. La ripubblicazione verifica
+i prerequisiti e mantiene chiusa la partecipazione. La decisione è tracciata.
+AC determinanti: US22-AC02, AC03, AC04, AC05, AC06.
+Effort superiore a US03 per gli effetti trasversali sul prodotto esistente.
+Qui è conteggiata la regola comune di accessibilità degli itinerari ritirati;
+US23 e US24 comprendono la propria integrazione e verifica di tale regola.
+
+US23 — 3 SP
+Si riusano elenco pubblico, dati visualizzati e gestione dei risultati vuoti
+di US05, insieme al filtro di accessibilità aggiornato in US22.
+Si aggiungono ricerca senza distinzione tra maiuscole e minuscole su titolo
+e descrizione, filtro per tema e combinazione dei criteri. La ricerca senza
+parole mantiene l’eventuale filtro per tema.
+AC determinanti: US23-AC01, AC02, AC04, AC05, AC06.
+Effort alla scala di US01 con query e interfaccia circoscritte.
+
+US24 — 8 SP
+Si riusano selezione di US11, calcolo del costo di US12, riepilogo di US13
+e disponibilità delle esperienze di US17.
+Si aggiunge un riferimento condivisibile e recuperabile tra sessioni,
+associato all’itinerario e alle esperienze scelte, senza dati personali.
+Al recupero si verificano stato dell’itinerario e disponibilità attuale delle
+esperienze: quelle indisponibili sono segnalate ed escluse dal costo.
+Si gestiscono riferimenti invalidi o scaduti e isolamento dei diversi percorsi.
+AC determinanti: US24-AC01, AC02, AC03, AC04, AC05, AC06.
+Effort superiore a US03 per nuova persistenza e riconciliazione dei dati
+condivisi con lo stato corrente del sistema.
+
+IPOTESI DA CONFERMARE
+
+1. Riuso tecnico
+Le funzioni già implementate sono accessibili e riutilizzabili. Il codice
+non è stato ispezionato per questa stima. Un rifacimento delle componenti
+condivise aumenterebbe le storie che ne dipendono, soprattutto US20 e US24.
+
+2. Ripresentazioni — US19
+Si assume una catena di proposte: ogni nuovo tentativo è collegato a quello
+immediatamente precedente. Dopo un ulteriore rifiuto si riparte dall’ultimo
+tentativo rifiutato. Il PO deve chiarire se AC05 consente invece di ripartire
+dal primo originale; catene ramificate o più tentativi attivi aumenterebbero
+la complessità e potrebbero far salire la stima.
+
+3. Notifiche degli esiti — US20
+Si assumono notifiche interne obbligatorie per approvazione e rifiuto.
+La preferenza di US10 riguarda gli avvisi di apertura degli itinerari.
+Preferenze separate per gli esiti aggiungerebbero lavoro a US20.
+
+4. Indipendenza della copia — US21
+Si assume che dati modificabili delle tappe e associazioni ordinate siano
+copiati o isolati in modo da rispettare AC04. Se le tappe sono condivise tra
+itinerari e modificabili globalmente, può servire un adeguamento del modello,
+con aumento della stima. Copiare soltanto le associazioni potrebbe essere
+insufficiente a garantire l’indipendenza richiesta.
+
+5. Ritiro e sessioni aperte — US22
+L’inaccessibilità è verificata a ogni nuova richiesta o azione sul server.
+L’aggiornamento automatico immediato di tutte le schermate già aperte
+richiederebbe ulteriore lavoro. L’editing delle tappe resta limitato alle bozze.
+
+6. Ricerca — US23
+Si assume che tutte le parole fornite debbano comparire nel titolo o nella
+descrizione, anche distribuite tra i due campi, con confronto senza distinzione
+tra maiuscole e minuscole. Il PO deve confermare la semantica delle più parole.
+Ricerca con sinonimi, tolleranza agli errori o ordinamento per rilevanza
+richiederebbe una nuova valutazione dell’effort.
+
+7. Condivisione — US24
+Si assume un riferimento opaco persistito sul server, con scadenza verificabile
+e durata da concordare con il PO. Chi possiede il riferimento può consultarlo.
+Si salva la selezione al momento della condivisione; al recupero si usano
+stati e prezzi correnti. Una copia storica completa e immutabile di testi,
+prezzi e geometrie richiederebbe una stima maggiore.
+
+DIPENDENZE E DONE DONE
+
+- US19, US20, US21 e US22 possono partire dalla base US01–US18 già pronta.
+- US23 e US24 dipendono anche da US22 per il comportamento sugli itinerari ritirati.
+- US20 riusa tecnicamente US10, oltre alla dipendenza funzionale da US15.
+- Ogni stima comprende verifica di tutti gli AC nell’ambiente concordato,
+  test automatici, revisione, integrazione e prove di regressione pertinenti.
+- Si registrano esiti ed evidenze. Tutti gli AC devono passare e non devono
+  esserci difetti bloccanti aperti per raggiungere Done Done.
+
+Le stime sono proposte da discutere e concordare con i Developers.
+Gli SP rappresentano effort relativo, senza conversione in ore o giorni.

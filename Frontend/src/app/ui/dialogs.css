@@ -24,6 +24,16 @@
   background: #101e3599;
   backdrop-filter: blur(3px);
 }
+.modal-dialog .dialog-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 1.1rem;
+}
 body:has(dialog[open]) app-elastic-cursor:not([popover]) {
   visibility: hidden;
 }

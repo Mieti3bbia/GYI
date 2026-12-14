@@ -1,7 +1,7 @@
 using GYI.src.dataModels;
 using Npgsql;
 using NpgsqlTypes;
-using static FYI.Managers.Database.ItinerarySql;
+using static FYI.Managers.Database.CatalogService;
 using static FYI.Managers.Database.StopRows;
 
 namespace FYI.Managers.Database;
@@ -10,8 +10,20 @@ namespace FYI.Managers.Database;
 /// Maintains the ordered links and private stops of one route. The caller owns the transaction so a
 /// failed validation also rolls back copied stops, proposal snapshots and changes to itinerary metadata.
 /// </summary>
-internal sealed class ItineraryRoute(NpgsqlTransaction transaction, Guid editor, Guid id)
+internal sealed class RouteService(NpgsqlTransaction transaction, Guid editor, Guid id)
 {
+    // Both proposal eligibility and route changes use directed adjacency, not just endpoint membership.
+    internal const string SegmentExists = """
+        EXISTS (SELECT 1 FROM fyi.itinerary_segments s WHERE s.itinerary_id = p.itinerary_id
+                AND s.departure_stop_id = p.departure_stop_id AND s.arrival_stop_id = p.arrival_stop_id)
+        """;
+
+    internal static bool HasDuplicateStopIds(IEnumerable<DraftStopChange> stops)
+    {
+        var ids = new HashSet<Guid>();
+        return stops.Any(stop => stop.StopId is Guid id && !ids.Add(id));
+    }
+
     // Private copies have different primary keys. Equivalence is defined by name and location.
     private const string StopIdentity = "lower(btrim(s.name)), s.coordinatex, s.coordinatey";
 
@@ -85,7 +97,7 @@ internal sealed class ItineraryRoute(NpgsqlTransaction transaction, Guid editor,
             FROM unnest(@stops) WITH ORDINALITY AS links(stop_id, position);
             UPDATE fyi.economic_stop_proposal p SET status = 'obsolete'
             WHERE p.itinerary_id = @id AND p.status IN ('pending', 'approved')
-              AND NOT {Postgres.SegmentExists};
+              AND NOT {SegmentExists};
             DELETE FROM fyi.stop s
             WHERE s.draft_itinerary_id = @id
               AND NOT EXISTS (SELECT 1 FROM fyi.itinerary_stops links WHERE links.stop_id = s.id)

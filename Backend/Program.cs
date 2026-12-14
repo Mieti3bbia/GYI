@@ -33,6 +33,7 @@ builder.Services.AddSingleton<NpgsqlDataSource>(
 builder.Services.AddSingleton<DatabaseInitializer>();
 builder.Services.AddSingleton<IItineraryStore, PostgresDBService>();
 builder.Services.AddSingleton<IEconomicStopStore, EconomicStopsService>();
+builder.Services.AddSingleton<ISharedRouteStore, SharedRouteStore>();
 
 await using var app = builder.Build();
 
