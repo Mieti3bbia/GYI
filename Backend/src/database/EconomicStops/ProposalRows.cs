@@ -1,0 +1,45 @@
+using GYI.src.dataModels;
+using Npgsql;
+using static FYI.Managers.Database.Postgres;
+
+namespace FYI.Managers.Database;
+
+/// <summary>
+/// Every query that returns proposal content starts with the same eight variant columns.
+/// These fields form the public record. Moderation data follows only in owner and editor queries.
+/// </summary>
+internal static class ProposalRows
+{
+    internal const string VariantColumns = """
+        p.id, p.departure_stop_id, p.arrival_stop_id, p.name, p.description, p.latitude, p.longitude, p.price
+        """;
+    internal const string ProposalColumns = VariantColumns + """
+        , p.itinerary_id, i.title, p.departure_name, p.arrival_name, p.status,
+          concat_ws(' ', submitter.firstname, submitter.lastname), p.rejection_reason, p.revision, p.updated_at,
+          p.resubmitted_from_id
+        """;
+
+    internal static EconomicStopVariant ReadVariant(NpgsqlDataReader reader) => new(
+        reader.GetGuid(0), reader.GetGuid(1), reader.GetGuid(2), reader.GetString(3), reader.GetString(4),
+        reader.GetDecimal(5), reader.GetDecimal(6), reader.GetDecimal(7));
+
+    /// <summary>Distinguishes an absent itinerary row from the empty proposal list of an owned itinerary.</summary>
+    internal static async Task<IReadOnlyList<EconomicStopProposal>?> ReadProposalsAsync(
+        NpgsqlCommand command, CancellationToken ct)
+    {
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct)) return null;
+
+        var proposals = new List<EconomicStopProposal>();
+        do
+        {
+            if (!reader.IsDBNull(0)) proposals.Add(ReadProposal(reader));
+        } while (await reader.ReadAsync(ct));
+        return proposals;
+    }
+
+    private static EconomicStopProposal ReadProposal(NpgsqlDataReader reader) => new(
+        ReadVariant(reader), reader.GetGuid(8), reader.GetString(9), reader.GetString(10), reader.GetString(11),
+        reader.GetString(12), reader.GetString(13), ReadText(reader, 14), reader.GetInt32(15), reader.GetDateTime(16),
+        ReadNullable<Guid>(reader, 17));
+}

@@ -1,6 +1,5 @@
 using FYI.Application;
 using FYI.Managers.Database;
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Npgsql;
 
 // Fill local configuration from .env while giving the process environment precedence.
@@ -13,25 +12,7 @@ if (File.Exists(envPath))
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
-builder.Services.AddHttpContextAccessor();
-// Expose login and authorization failures as HTTP statuses for the API client.
-builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options =>
-{
-    options.Cookie.Name = "gyi.editor";
-    options.Cookie.SameSite = SameSiteMode.Strict;
-    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
-    options.Events.OnRedirectToLogin = context =>
-    {
-        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-        return Task.CompletedTask;
-    };
-    options.Events.OnRedirectToAccessDenied = context =>
-    {
-        context.Response.StatusCode = StatusCodes.Status403Forbidden;
-        return Task.CompletedTask;
-    };
-});
-builder.Services.AddAuthorization();
+builder.Services.AddApiSessions();
 
 // Validate the database setting before building services that depend on it.
 string connectionString;
@@ -52,7 +33,6 @@ builder.Services.AddSingleton<NpgsqlDataSource>(
 builder.Services.AddSingleton<DatabaseInitializer>();
 builder.Services.AddSingleton<IItineraryStore, PostgresDBService>();
 builder.Services.AddSingleton<IEconomicStopStore, EconomicStopsService>();
-builder.Services.AddSingleton<SecurityManager>();
 
 await using var app = builder.Build();
 

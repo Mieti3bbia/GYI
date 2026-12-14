@@ -27,6 +27,20 @@ public sealed class EconomicStopsControllerTests
         return Attach(new EconomicStopsController(CreateSecurityManager(ctx), store), ctx);
     }
 
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task CreationAndResubmissionRejectRevisionsAlongsideOtherInvalidFields(bool resubmit)
+    {
+        using var store = SingleCall<IEconomicStopStore>.NoCalls();
+        var controller = Controller(store.Object);
+        var invalid = Input with { Revision = 2, Price = -1, Latitude = null, ArrivalStopId = Departure };
+        var response = resubmit
+            ? await controller.Resubmit(Proposal, invalid, default)
+            : await controller.Submit(invalid, default);
+        Validation(response, "revision", "price", "latitude", "segment");
+    }
+
     /// <summary>
     /// Isolates one invalid field per request and checks that segment endpoint errors share the segment
     /// validation key.

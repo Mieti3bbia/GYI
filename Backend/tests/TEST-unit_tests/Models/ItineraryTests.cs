@@ -103,6 +103,54 @@ public sealed class ItineraryTests
         Assert.AreSame(optional, itinerary.Stops[^1]);
     }
 
+    /// <summary>At either end of the list an insertion has at most one neighbour to check.</summary>
+    [TestMethod]
+    [DataRow(0, 0)]
+    [DataRow(0, 3)]
+    [DataRow(-1, 0)]
+    [DataRow(10, 3)]
+    public void OptionalStopsCanBeInsertedAtTheBoundaries(int index, int count)
+    {
+        var route = TestSampleFactory.CreateSampleItinerary();
+        route.Stops = route.Stops.Take(count).ToList();
+        var stop = TestSampleFactory.CreateSampleStop();
+        stop.IsFixed = false;
+
+        Assert.IsTrue(route.AddFacultativeStop(stop, index));
+        Assert.HasCount(count + 1, route.Stops);
+        Assert.AreSame(stop, route.Stops[index == 0 ? 0 : count]);
+        Assert.HasCount(count, route.GetSegments());
+    }
+
+    [TestMethod]
+    [DataRow(0, 0)]
+    [DataRow(1, 0)]
+    [DataRow(4, 4)]
+    [DataRow(5, 4)]
+    public void AdjacentOptionalDuplicatesLeaveTheOrderUntouched(int insertAt, int existing)
+    {
+        var route = TestSampleFactory.CreateSampleItinerary();
+        var stop = route.Stops[existing];
+        stop.IsFixed = false;
+        var initial = route.Stops.ToArray();
+
+        Assert.IsFalse(route.AddFacultativeStop(stop, insertAt));
+        CollectionAssert.AreEqual(initial, route.Stops);
+    }
+
+    [TestMethod]
+    public void ClosedParticipationKeepsTheOriginalVisitOrder()
+    {
+        var route = TestSampleFactory.CreateSampleItinerary();
+        route.AcceptsEconomicStops = false;
+        var initial = route.Stops.ToArray();
+        var optional = TestSampleFactory.CreateSampleStop();
+        optional.IsFixed = false;
+
+        Assert.IsFalse(route.AddFacultativeStop(optional, 2));
+        CollectionAssert.AreEqual(initial, route.Stops);
+    }
+
     /// <summary>
     /// Checks that segment order starts at one and each segment makes the next adjacent connection in the
     /// stored route.

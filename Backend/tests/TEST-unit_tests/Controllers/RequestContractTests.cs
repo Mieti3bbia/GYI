@@ -22,6 +22,9 @@ public sealed class RequestContractTests
     [DataRow(typeof(RevisePublishedItinerary), "{}", "Stops")]
     [DataRow(typeof(ParticipationInput), "{}", "AcceptsEconomicStops")]
     [DataRow(typeof(NotificationSettingsInput), "{}", "NotificationsEnabled")]
+    [DataRow(typeof(ActivityAreaInput), "{\"longitude\":0,\"radiusKm\":1}", "Latitude")]
+    [DataRow(typeof(ActivityAreaInput), "{\"latitude\":0,\"longitude\":181,\"radiusKm\":1}", "Longitude")]
+    [DataRow(typeof(ActivityAreaInput), "{\"latitude\":0,\"longitude\":0,\"radiusKm\":0}", "RadiusKm")]
     [DataRow(typeof(ReviewEconomicStop), "{}", "Approve")]
     [DataRow(typeof(ReviewEconomicStop), "{\"approve\":true,\"revision\":0}", "Revision")]
     [DataRow(typeof(ReviewEconomicStop), "{\"approve\":false,\"revision\":-1}", "Revision")]
@@ -44,6 +47,7 @@ public sealed class RequestContractTests
     [DataRow(typeof(ParticipationInput), "{\"acceptsEconomicStops\":false}")]
     [DataRow(typeof(ParticipationInput), "{\"acceptsEconomicStops\":true}")]
     [DataRow(typeof(NotificationSettingsInput), "{\"notificationsEnabled\":false}")]
+    [DataRow(typeof(ActivityAreaInput), "{\"latitude\":-90,\"longitude\":180,\"radiusKm\":0.001}")]
     [DataRow(typeof(ReviewEconomicStop), "{\"approve\":false,\"revision\":2147483647}")]
     [DataRow(typeof(ReviewEconomicStop), "{\"approve\":true,\"revision\":null}")]
     public void FalseValuesAndValidVersionsPassModelBindingValidation(Type requestType, string json)

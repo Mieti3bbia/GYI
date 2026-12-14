@@ -48,6 +48,18 @@ public sealed class ItinerariesControllerTests
         Validation((await Controller(store.Object, proposals.Object).Create(input, default)).Result, field);
     }
 
+    /// <summary>Keep every form error, including the path of a nested field, in one response.</summary>
+    [TestMethod]
+    public async Task InvalidMetadataAndInlineStopsReportAllFieldsWithoutWriting()
+    {
+        using var store = SingleCall<IItineraryStore>.NoCalls();
+        using var proposals = SingleCall<IEconomicStopStore>.NoCalls();
+        var stop = StopsControllerTests.Valid with { Name = " ", Latitude = -91, CoverImageUrl = "ftp://host/file" };
+        var input = new UpdateDraft("", (ItineraryTheme)99, "Test", "Marche", [null, new(null, stop)]);
+        var result = await Controller(store.Object, proposals.Object).Update(Route, input, default);
+        Validation(result, "title", "theme", "stops[0]", "stops[1].name", "stops[1].latitude", "stops[1].coverImageUrl");
+    }
+
     /// <summary>
     /// Exercises both creation and stop replacement with empty and one-stop selections.
     /// </summary>

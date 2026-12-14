@@ -38,6 +38,8 @@ public sealed class EndpointAuthorizationTests
         foreach (var action in new[]
         {
             nameof(EconomicStopsController.Open), nameof(EconomicStopsController.Mine),
+            nameof(EconomicStopsController.Opportunities), nameof(EconomicStopsController.SaveArea),
+            nameof(EconomicStopsController.ClearArea),
             nameof(EconomicStopsController.History), nameof(EconomicStopsController.Revise),
             nameof(EconomicStopsController.Resubmit),
             nameof(EconomicStopsController.Withdraw), nameof(EconomicStopsController.Inbox),

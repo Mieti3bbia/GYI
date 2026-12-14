@@ -14,12 +14,8 @@
 
   <!-- DatabaseInitializer reads these scripts from Database/ beside the executable. -->
   <ItemGroup>
-    <None Update="src\database\init.sql"
-          TargetPath="Database\init.sql"
-          CopyToOutputDirectory="PreserveNewest"
-          CopyToPublishDirectory="PreserveNewest" />
-    <None Update="src\database\seed-marche.sql"
-          TargetPath="Database\seed-marche.sql"
+    <None Update="src\database\*.sql"
+          TargetPath="Database\%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest"
           CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

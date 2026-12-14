@@ -35,11 +35,14 @@ public static class ItineraryThemes
     private static readonly Dictionary<string, ItineraryTheme> ByLabel =
         Enum.GetValues<ItineraryTheme>().ToDictionary(theme => theme.Label(), StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Canonical names used when initializing the database lookup table.</summary>
     public static IEnumerable<string> Labels => ByLabel.Keys;
 
+    /// <summary>Returns the public spelling shared by the API, stored value and search filter.</summary>
     public static string Label(this ItineraryTheme theme) =>
         theme == ItineraryTheme.TermaleEBenessere ? "Termale e benessere" : theme.ToString();
 
+    /// <summary>Matches a single public label, allowing casing and surrounding whitespace in older data.</summary>
     public static ItineraryTheme? Parse(string? value) =>
         value is not null && ByLabel.TryGetValue(value.Trim(), out var theme) ? theme : null;
 }

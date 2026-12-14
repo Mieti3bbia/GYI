@@ -155,6 +155,54 @@ public sealed class ItineraryPublicationTests : ApiTest
     }
 
     /// <summary>
+    /// Without an explicit participation setting, a changed route closes participation while
+    /// a metadata-only change preserves the current choice. Both require confirmation.
+    /// </summary>
+    [TestMethod]
+    [DataRow(true, true, false)]
+    [DataRow(true, false, true)]
+    [DataRow(false, true, false)]
+    [DataRow(false, false, false)]
+    public async Task RevisionWithOmittedParticipationUsesTheRouteChange(bool open, bool reorder, bool expectedOpen)
+    {
+        var editor = await LoginAsync();
+        var stops = await CreateStopsAsync(editor);
+        var id = await CreateItineraryAsync(editor, stops, open, publish: true);
+        var order = reorder ? stops.Reverse().ToArray() : stops;
+        var fields = reorder ? Editorial : Editorial with { Theme = ItineraryTheme.Scientifico };
+        var path = $"{Itineraries}/{id}";
+
+        await ExpectAsync(editor, HttpMethod.Put, path + "/revision", HttpStatusCode.NoContent,
+            new RevisePublishedItinerary(Selection(order), Fields: fields));
+
+        var pending = await GetAsync<ItineraryDetail>(editor, path);
+        Assert.AreEqual(ItineraryStatus.Pending, pending.Status);
+        Assert.AreEqual(expectedOpen, pending.AcceptsEconomicStops);
+        await PublishAsync(editor, id);
+        var published = await GetAsync<ItineraryDetail>(NewClient(), $"{Public}/{id}");
+        Assert.AreEqual(expectedOpen, published.AcceptsEconomicStops);
+        Assert.AreEqual(fields.Theme, published.Theme);
+        CollectionAssert.AreEqual(order, published.Stops.Select(stop => stop.Id).ToArray());
+    }
+
+    [TestMethod]
+    public async Task ResendingIdenticalFieldsWithParticipationKeepsThePublicRouteAndItsLinks()
+    {
+        var editor = await LoginAsync();
+        var stops = await CreateStopsAsync(editor);
+        var id = await CreateItineraryAsync(editor, stops, publish: true);
+        const string links = "SELECT array_agg(id ORDER BY \"order\") FROM fyi.itinerary_stops WHERE itinerary_id = @id";
+        var original = await ScalarAsync<Guid[]>(links, ("id", id));
+
+        await ExpectAsync(editor, HttpMethod.Put, $"{Itineraries}/{id}/revision", HttpStatusCode.NoContent,
+            new RevisePublishedItinerary(Selection(stops), new ParticipationInput(true), Editorial));
+
+        var current = await GetAsync<ItineraryDetail>(NewClient(), $"{Public}/{id}");
+        Assert.IsTrue(current.AcceptsEconomicStops);
+        CollectionAssert.AreEqual(original, await ScalarAsync<Guid[]>(links, ("id", id)));
+    }
+
+    /// <summary>
     /// Applies each supported revision shape, checks the pending state under the same ID, and publishes the
     /// new sequence.
     /// </summary>

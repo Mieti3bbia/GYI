@@ -1,5 +1,4 @@
 using GYI.src.dataModels;
-using GYI.src.enumerations;
 
 namespace FYI.Managers.Database;
 

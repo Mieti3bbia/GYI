@@ -57,41 +57,30 @@ public class Itinerary : IDataModel
     /// Returns the consecutive segments between the itinerary's stops.
     /// </summary>
     /// <returns>One segment per adjacent pair of stops, ordered by visit order.</returns>
-    public IReadOnlyList<Segment> GetSegments() =>
-        Stops.Zip(Stops.Skip(1))
-             .Select((pair, index) => new Segment(Id, pair.First.Id, pair.Second.Id, index + 1))
-             .ToArray();
+    public IReadOnlyList<Segment> GetSegments()
+    {
+        if (Stops.Count < 2) return [];
 
-    /// <summary>
-    /// Adds a stop to the orderedStopsList of this itinerary at the specified index.
-    ///     The index is 0-based, and if it is negative, the stop will be added at the end of the list.
-    ///     When inserting a stop at a specific index, the item previously at that index will become the next item of the inserted stop, 
-    ///         so to insert a stop as the last item, the index must exceed the last index of the list by one or be negative (or not provided).
-    /// The method ensures that the same stop is not added in two consecutive positions, which would be an invalid itinerary.
-    /// </summary>
-    /// <returns>The operation outcome.</returns>
+        var segments = new Segment[Stops.Count - 1];
+        for (var index = 0; index < segments.Length; index++)
+            segments[index] = new Segment(Id, Stops[index].Id, Stops[index + 1].Id, index + 1);
+        return segments;
+    }
+
+    /// <summary>Inserts an optional stop without repeating it on either side of the insertion point.</summary>
+    /// <param name="stop">The experience to add to the visitor's route.</param>
+    /// <param name="index">Zero-based insertion position. Positions outside the list append the stop.</param>
     public bool AddFacultativeStop(Stop stop, int index = -1)
     {
-        if (!AcceptsEconomicStops || stop.IsFixed)
-        {
-            return false;
-        }
+        if (!AcceptsEconomicStops || stop.IsFixed) return false;
 
-        if(index < 0 || index > Stops.Count-1)
-        {
-            index = Stops.Count; // To insert item as last the index must exceed the last index
-        }
-        bool hasNext = index < Stops.Count - 1; // check to avoid out of bound exception
-
-        // Ensuring to not have the same stop in two consecutive positions, which would be an invalid itinerary.
-        if(Stops[index-1].Equals(stop) || // check the previous element
-            hasNext && Stops[index].Equals(stop)) // check the next element (if there is one)
-        {
-            return false; // insertion refused
-        }
+        if (index < 0 || index > Stops.Count) index = Stops.Count;
+        // The item currently at index becomes the next stop, even at the last occupied position.
+        if (index > 0 && Stops[index - 1].Equals(stop)) return false;
+        if (index < Stops.Count && Stops[index].Equals(stop)) return false;
 
         Stops.Insert(index, stop);
-        return Stops[index].Equals(stop);
+        return true;
     }
 
     /// <summary>Returns accepted stops in visit order.</summary>

@@ -25,23 +25,14 @@ public sealed class SecurityManager(
     {
         if (!environment.IsDevelopment()) return null;
 
-        var (id, passwordKey, role) = username switch
-        {
-            "editor" => (DemoEditor.Id, "Demo:EditorPassword", EditorRole),
-            "editor2" => (DemoEditor.SecondId, "Demo:Editor2Password", EditorRole),
-            "economicoperator" => (DemoEditor.OperatorId, "Demo:OperatorPassword", OperatorRole),
-            "economicoperator2" => (DemoEditor.SecondOperatorId, "Demo:Operator2Password", OperatorRole),
-            _ => (Guid.Empty, string.Empty, string.Empty)
-        };
-        if (id == Guid.Empty || password != (configuration[passwordKey] ?? username))
-        {
+        var account = DemoAccounts.All.FirstOrDefault(candidate => candidate.Username == username);
+        if (account is null || password != (configuration[account.PasswordSetting] ?? account.Username))
             return null;
-        }
 
         return new ClaimsPrincipal(new ClaimsIdentity(
         [
-            new Claim(ClaimTypes.NameIdentifier, id.ToString()),
-            new Claim(ClaimTypes.Role, role)
+            new Claim(ClaimTypes.NameIdentifier, account.Id.ToString()),
+            new Claim(ClaimTypes.Role, account.Role)
         ], CookieAuthenticationDefaults.AuthenticationScheme));
     }
 

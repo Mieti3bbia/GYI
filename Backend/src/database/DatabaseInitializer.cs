@@ -1,6 +1,6 @@
-using Npgsql;
 using FYI.Demo;
 using GYI.src.enumerations;
+using Npgsql;
 
 namespace FYI.Managers.Database;
 
@@ -20,39 +20,19 @@ public sealed class DatabaseInitializer(
     public async Task<bool> InitializeAsync(CancellationToken cancellationToken = default)
     {
         try
-        {
-            var scriptPath = Path.Combine(AppContext.BaseDirectory, "Database", "init.sql");
-            var sql = await File.ReadAllTextAsync(scriptPath, cancellationToken);
-
             await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
             await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-            
-            // Serialize schema initialization and demo provisioning across application instances.
-            await using var migrationLock = new NpgsqlCommand(
-                "SELECT pg_advisory_xact_lock(1330661705, 1)", connection, transaction);
+
+            // Keep schema changes, theme migration and demo data atomic across concurrent startups.
+            await using var migrationLock = transaction.Command("SELECT pg_advisory_xact_lock(1330661705, 1)");
             await migrationLock.ExecuteNonQueryAsync(cancellationToken);
 
-            await using var initialization = new NpgsqlCommand(sql, connection, transaction);
-            await initialization.ExecuteNonQueryAsync(cancellationToken);
-            await InitializeItineraryThemesAsync(connection, transaction, cancellationToken);
+            await ExecuteScriptAsync(transaction, "init.sql", cancellationToken);
+            await ExecuteScriptAsync(transaction, "itinerary-themes.sql", cancellationToken,
+                new NpgsqlParameter("themes", ItineraryThemes.Labels.ToArray()));
 
-            if (environment.IsDevelopment())
-            {
-                if (!await DemoEditor.EnsureExistsAsync(connection, transaction, cancellationToken))
-                {
-                    logger.LogError("A demo account UUID is already assigned to a different user.");
-                    return false;
-                }
-
-                if (configuration.GetValue<bool>("Demo:SeedStops"))
-                {
-                    var seed = await File.ReadAllTextAsync(
-                        Path.Combine(AppContext.BaseDirectory, "Database", "seed-marche.sql"), cancellationToken);
-                    await using var catalog = new NpgsqlCommand(seed, connection, transaction);
-                    catalog.Parameters.AddWithValue("editor", DemoEditor.Id);
-                    await catalog.ExecuteNonQueryAsync(cancellationToken);
-                }
-            }
+            if (environment.IsDevelopment() && !await ProvisionDemoAsync(transaction, cancellationToken))
+                return false;
 
             await transaction.CommitAsync(cancellationToken);
 
@@ -71,31 +51,34 @@ public sealed class DatabaseInitializer(
         }
     }
 
-    // Keep the original text when migrating old routes. Unknown labels need a choice by the editor.
-    private static async Task InitializeItineraryThemesAsync(NpgsqlConnection connection,
-        NpgsqlTransaction transaction, CancellationToken ct)
+    private async Task<bool> ProvisionDemoAsync(NpgsqlTransaction transaction, CancellationToken ct)
     {
-        await using var command = new NpgsqlCommand("""
-            INSERT INTO fyi.itinerary_theme(name)
-            SELECT unnest(@themes::text[]) ON CONFLICT DO NOTHING;
+        var accounts = DemoAccounts.All;
+        var count = await ExecuteScriptAsync(transaction, "seed-accounts.sql", ct,
+            new NpgsqlParameter("ids", accounts.Select(user => user.Id).ToArray()),
+            new NpgsqlParameter("first_names", accounts.Select(user => user.FirstName).ToArray()),
+            new NpgsqlParameter("last_names", accounts.Select(user => user.LastName).ToArray()),
+            new NpgsqlParameter("emails", accounts.Select(user => user.Email).ToArray()),
+            new NpgsqlParameter("roles", accounts.Select(user => user.Role).ToArray()));
+        if (count != accounts.Count)
+        {
+            logger.LogError("A demo account UUID is already assigned to a different user.");
+            return false;
+        }
 
-            UPDATE fyi.itinerary i
-            SET legacy_theme = coalesce(i.legacy_theme, i.theme),
-                theme = (SELECT name FROM fyi.itinerary_theme WHERE lower(name) = lower(btrim(i.theme)))
-            WHERE i.theme IS NOT NULL AND i.theme <> ALL(@themes);
+        if (configuration.GetValue<bool>("Demo:SeedStops"))
+            await ExecuteScriptAsync(transaction, "seed-marche.sql", ct,
+                new NpgsqlParameter("editor", DemoAccounts.Editor.Id));
+        return true;
+    }
 
-            DO $$
-            BEGIN
-                IF NOT EXISTS (
-                    SELECT 1 FROM pg_constraint
-                    WHERE conrelid = 'fyi.itinerary'::regclass AND conname = 'itinerary_theme_valid'
-                ) THEN
-                    ALTER TABLE fyi.itinerary ADD CONSTRAINT itinerary_theme_valid
-                        FOREIGN KEY (theme) REFERENCES fyi.itinerary_theme(name);
-                END IF;
-            END $$;
-            """, connection, transaction);
-        command.Parameters.AddWithValue("themes", ItineraryThemes.Labels.ToArray());
-        await command.ExecuteNonQueryAsync(ct);
+    private static async Task<int> ExecuteScriptAsync(NpgsqlTransaction transaction, string file,
+        CancellationToken ct, params NpgsqlParameter[] parameters)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Database", file);
+        var sql = await File.ReadAllTextAsync(path, ct);
+        await using var command = transaction.Command(sql);
+        command.Parameters.AddRange(parameters);
+        return await command.ExecuteNonQueryAsync(ct);
     }
 }
