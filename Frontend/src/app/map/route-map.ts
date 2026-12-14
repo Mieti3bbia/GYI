@@ -170,6 +170,7 @@ export class RouteMap {
     if (!element) return;
 
     const instance = map(element, {
+      worldCopyJump: true,
       zoomControl: false,
       scrollWheelZoom: true,
       zoomSnap: 0.25,

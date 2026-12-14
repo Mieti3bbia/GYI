@@ -7,6 +7,38 @@ import { routeStops } from '../testing/itinerary-fixtures';
 describe('Route map', () => {
   configureAppTests();
 
+  it('keeps the stops in view after dragging around the globe in either direction', () => {
+    const fit = vi.spyOn(LeafletMap.prototype, 'fitBounds');
+    try {
+      const fixture = TestBed.createComponent(RouteMap);
+      fixture.componentRef.setInput('stops', routeStops);
+      fixture.detectChanges();
+      TestBed.tick();
+      const map = fit.mock.contexts[0] as LeafletMap;
+      map.options.inertia = false;
+      map.setZoom(3, { animate: false });
+      const width = map.getPixelWorldBounds().getSize().x;
+      const mouse = (type: string, clientX: number) => {
+        const event = new MouseEvent(type, { bubbles: true, clientX, buttons: 1 });
+        Object.defineProperty(event, 'which', { value: 1 });
+        map.getContainer().dispatchEvent(event);
+      };
+      const dragged = vi.fn();
+      map.on('dragend', dragged);
+      for (const offset of [width, -2 * width]) {
+        mouse('mousedown', 0);
+        mouse('mousemove', offset);
+        mouse('mouseup', offset);
+        for (const stop of routeStops) {
+          expect(map.getBounds().contains([stop.latitude, stop.longitude])).toBe(true);
+        }
+      }
+      expect(dragged).toHaveBeenCalledTimes(2);
+    } finally {
+      fit.mockRestore();
+    }
+  });
+
   it('keeps nearby pins separate until their coordinates are almost coincident', () => {
     const fixture = TestBed.createComponent(RouteMap);
     const page = fixture.nativeElement as HTMLElement;

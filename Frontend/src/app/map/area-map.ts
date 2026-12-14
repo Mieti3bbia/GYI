@@ -159,10 +159,12 @@ export class AreaMap {
 
   private initialize() {
     const element = this.surface().nativeElement;
-    const instance = map(element, { zoomControl: false, zoomSnap: 0.25, minZoom: 0 }).setView(
-      [43, 13],
-      7,
-    );
+    const instance = map(element, {
+      worldCopyJump: true,
+      zoomControl: false,
+      zoomSnap: 0.25,
+      minZoom: 0,
+    }).setView([43, 13], 7);
     addBaseMap(instance, this.tilesUnavailable);
     this.disk.addTo(instance);
     this.routes.addTo(instance);
