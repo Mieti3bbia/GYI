@@ -12,12 +12,13 @@ internal static class CatalogService
 {
     internal const string Pending = "pending";
     internal const string Confirmed = "confirmed";
+    internal const string Withdrawn = "withdrawn";
     internal const string Published = $"i.status = '{Confirmed}'";
 
-    // A null editor is the public scope. An authenticated editor sees only their own drafts and publications.
+    // A null editor is the public scope. Withdrawn routes remain visible to the owner only.
     internal const string VisibleItinerary = $"""
         (({Published} AND @editor IS NULL)
-         OR (i.created_by = @editor AND i.status IN ('{Pending}', '{Confirmed}')))
+         OR (i.created_by = @editor AND i.status IN ('{Pending}', '{Confirmed}', '{Withdrawn}')))
         """;
 
     internal static void AddEditorScope(NpgsqlCommand command, Guid? editor) =>
@@ -60,25 +61,43 @@ internal static class CatalogService
     }
 
     /// <summary>
-    /// The catalog reads publication status directly. This one update also fires the opening
-    /// notification trigger when participation was requested on the draft.
+    /// Record the actor and instant returned by the guarded update. History, visibility,
+    /// participation and any opening notifications commit together.
     /// </summary>
-    internal static async Task<ItineraryWriteResult> PublishAsync(NpgsqlTransaction transaction,
-        Guid editor, Guid id, CancellationToken ct)
+    internal static async Task<ItineraryWriteResult> ChangePublicationAsync(NpgsqlTransaction transaction,
+        Guid editor, Guid id, string previous, string status, bool accepts, CancellationToken ct)
     {
-        await using var confirm = transaction.Command("""
-            UPDATE fyi.itinerary
-            SET status = @confirmed, updated_by = @editor, updated_at = CURRENT_TIMESTAMP AT TIME ZONE 'UTC'
-            WHERE id = @id AND created_by = @editor AND status = @pending
+        await using var command = transaction.Command("""
+            WITH changed AS (
+                UPDATE fyi.itinerary
+                SET status = @status, accepts_economic_stops = @accepts,
+                    updated_by = @editor, updated_at = clock_timestamp() AT TIME ZONE 'UTC'
+                WHERE id = @id AND created_by = @editor AND status = @previous
+                RETURNING id, status, updated_by, updated_at
+            )
+            INSERT INTO fyi.itinerary_publication_history
+                (itinerary_id, previous_status, status, editor_id, decided_at)
+            SELECT id, @previous, status, updated_by, updated_at AT TIME ZONE 'UTC' FROM changed
             """);
-        confirm.Parameters.AddWithValue("id", id);
-        confirm.Parameters.AddWithValue("editor", editor);
-        confirm.Parameters.AddWithValue("confirmed", Confirmed);
-        confirm.Parameters.AddWithValue("pending", Pending);
-        return await confirm.ExecuteNonQueryAsync(ct) == 1
+        command.Parameters.AddWithValue("id", id);
+        command.Parameters.AddWithValue("editor", editor);
+        command.Parameters.AddWithValue("previous", previous);
+        command.Parameters.AddWithValue("status", status);
+        command.Parameters.AddWithValue("accepts", accepts);
+        return await command.ExecuteNonQueryAsync(ct) == 1
             ? ItineraryWriteResult.Saved
             : ItineraryWriteResult.NotFound;
     }
+
+    // A second result set avoids multiplying every stop by every previous decision.
+    private const string EditorHistory = """
+        SELECT h.previous_status, h.status, concat_ws(' ', u.firstname, u.lastname), h.decided_at
+        FROM fyi.itinerary_publication_history h
+        JOIN fyi.itinerary i ON i.id = h.itinerary_id
+        JOIN fyi.users u ON u.id = h.editor_id
+        WHERE i.id = @id AND i.created_by = @editor
+        ORDER BY h.id DESC
+        """;
 
     /// <summary>Reads the same ordered route for the catalog and a consistent shared summary snapshot.</summary>
     internal static async Task<Itinerary?> ReadDetailAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction,
@@ -93,7 +112,8 @@ internal static class CatalogService
             LEFT JOIN fyi.itinerary_stops links ON links.itinerary_id = i.id
             LEFT JOIN fyi.stop s ON s.id = links.stop_id
             WHERE i.id = @id AND {VisibleItinerary}
-            ORDER BY links."order", links.id
+            ORDER BY links."order", links.id;
+            {(editor.HasValue ? EditorHistory : "")}
             """, connection, transaction);
         AddEditorScope(command, editor);
         command.Parameters.AddWithValue("id", id);
@@ -125,6 +145,13 @@ internal static class CatalogService
                 itinerary.Stops.Add(ReadStop(reader, stopColumn));
             }
         } while (await reader.ReadAsync(ct));
+
+        if (editor.HasValue && await reader.NextResultAsync(ct))
+        {
+            while (await reader.ReadAsync(ct))
+                itinerary.PublicationHistory.Add(new(ReadItineraryStatus(reader, 0), ReadItineraryStatus(reader, 1),
+                    reader.GetString(2), reader.GetDateTime(3)));
+        }
 
         return itinerary;
     }

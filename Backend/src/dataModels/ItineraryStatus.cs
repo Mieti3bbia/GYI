@@ -14,5 +14,9 @@ public enum ItineraryStatus
 
     /// <summary>A published itinerary visible to tourists.</summary>
     [JsonStringEnumMemberName("confirmed")]
-    Confirmed
+    Confirmed,
+
+    /// <summary>A previously published itinerary retained by its editor outside the catalog.</summary>
+    [JsonStringEnumMemberName("withdrawn")]
+    Withdrawn
 }

@@ -87,6 +87,11 @@
         <legend>Partecipazione degli operatori economici</legend>
         @if (source) {
           <p>La nuova bozza parte con la partecipazione <strong>chiusa</strong>.</p>
+        } @else if (withdrawnEdit()) {
+          <p>
+            L’itinerario resterà <strong>ritirato</strong> dopo il salvataggio. Potrai riaprire la
+            partecipazione dopo averlo ripubblicato.
+          </p>
         } @else {
           <label class="check">
             <input type="checkbox" [formControl]="participationOpen" />

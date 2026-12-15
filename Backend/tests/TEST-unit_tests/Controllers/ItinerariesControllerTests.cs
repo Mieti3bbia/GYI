@@ -208,8 +208,8 @@ public sealed class ItinerariesControllerTests
     public async Task UpdateForwardsFieldsAndNewStopDetails(ItineraryWriteResult outcome, int expected)
     {
         DraftStopChange[] stops = [new(Arrival, null), new(null, StopsControllerTests.Valid)];
-        using var store = SingleCall<IItineraryStore>.Expect(nameof(IItineraryStore.UpdateDraftAsync),
-            Task.FromResult(outcome), Actor, Route, stops, Fields, true, CancellationToken.None);
+        using var store = SingleCall<IItineraryStore>.Expect(nameof(IItineraryStore.UpdatePrivateAsync),
+            Task.FromResult(outcome), Actor, Route, ItineraryStatus.Pending, stops, Fields, true, CancellationToken.None);
         using var proposals = SingleCall<IEconomicStopStore>.NoCalls();
         var input = new UpdateDraft(Fields.Title, Fields.Theme, Fields.Description, Fields.GeographicArea, stops, new(true));
         Status(await Controller(store.Object, proposals.Object).Update(Route, input, default), expected);
@@ -226,8 +226,8 @@ public sealed class ItinerariesControllerTests
     public async Task StopReplacementDoesNotSendItineraryFields(ItineraryWriteResult outcome, int expected)
     {
         DraftStopChange[] reversed = [new(Arrival, null), new(Departure, null)];
-        using var store = SingleCall<IItineraryStore>.Expect(nameof(IItineraryStore.UpdateDraftAsync),
-            Task.FromResult(outcome), Actor, Route, reversed, null, null, CancellationToken.None);
+        using var store = SingleCall<IItineraryStore>.Expect(nameof(IItineraryStore.UpdatePrivateAsync),
+            Task.FromResult(outcome), Actor, Route, ItineraryStatus.Pending, reversed, null, null, CancellationToken.None);
         using var proposals = SingleCall<IEconomicStopStore>.NoCalls();
         Status(await Controller(store.Object, proposals.Object).UpdateStops(Route, new([Arrival, Departure]), default), expected);
     }
@@ -279,6 +279,33 @@ public sealed class ItinerariesControllerTests
             Task.FromResult(outcome), Actor, Route, CancellationToken.None);
         using var proposals = SingleCall<IEconomicStopStore>.NoCalls();
         Status(await Controller(store.Object, proposals.Object).Confirm(Route, default), expected);
+    }
+
+    [TestMethod]
+    [DataRow(ItineraryWriteResult.Saved, 204)]
+    [DataRow(ItineraryWriteResult.NotFound, 404)]
+    [DataRow(ItineraryWriteResult.NotPublished, 409)]
+    public async Task WithdrawUsesTheAuthenticatedOwner(ItineraryWriteResult outcome, int expected)
+    {
+        using var store = SingleCall<IItineraryStore>.Expect(nameof(IItineraryStore.WithdrawItineraryAsync),
+            Task.FromResult(outcome), Actor, Route, CancellationToken.None);
+        using var proposals = SingleCall<IEconomicStopStore>.NoCalls();
+        Status(await Controller(store.Object, proposals.Object).Withdraw(Route, default), expected);
+    }
+
+    [TestMethod]
+    [DataRow(ItineraryWriteResult.Saved, 204)]
+    [DataRow(ItineraryWriteResult.NotFound, 404)]
+    [DataRow(ItineraryWriteResult.NotWithdrawn, 409)]
+    [DataRow(ItineraryWriteResult.IncompleteItinerary, 409)]
+    [DataRow(ItineraryWriteResult.UnavailableStops, 409)]
+    [DataRow(ItineraryWriteResult.DuplicateItinerary, 409)]
+    public async Task RepublishMapsStateAndPublicationConflicts(ItineraryWriteResult outcome, int expected)
+    {
+        using var store = SingleCall<IItineraryStore>.Expect(nameof(IItineraryStore.RepublishItineraryAsync),
+            Task.FromResult(outcome), Actor, Route, CancellationToken.None);
+        using var proposals = SingleCall<IEconomicStopStore>.NoCalls();
+        Status(await Controller(store.Object, proposals.Object).Republish(Route, default), expected);
     }
 
     /// <summary>

@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace FYI.Controllers;
 
 /// <summary>
-/// Manages draft and confirmed itineraries for the acting editor, and exposes confirmed ones publicly.
+/// Manages the acting editor's itineraries and exposes confirmed ones publicly.
 /// </summary>
 [ApiController]
 [Authorize(Roles = SecurityManager.EditorRole)]
@@ -20,6 +20,7 @@ public sealed class ItinerariesController(IItineraryStore database, IEconomicSto
     /// Searches confirmed itineraries anonymously, combining words with an optional theme.
     /// </summary>
     [AllowAnonymous]
+    [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
     [HttpGet("public")]
     public async Task<ActionResult<IReadOnlyList<ItineraryListing>>> Public(CancellationToken ct,
         [FromQuery] string? q = null, [FromQuery] string? theme = null) =>
@@ -31,6 +32,7 @@ public sealed class ItinerariesController(IItineraryStore database, IEconomicSto
     /// <param name="id">The itinerary identifier.</param>
     /// <returns>The itinerary detail, or 404 when it is missing or not confirmed.</returns>
     [AllowAnonymous]
+    [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
     [HttpGet("public/{id:guid}")]
     public async Task<ActionResult<ItineraryDetail>> PublicDetail(Guid id, CancellationToken ct)
     {
@@ -41,7 +43,7 @@ public sealed class ItinerariesController(IItineraryStore database, IEconomicSto
 
 
     /// <summary>
-    /// Returns the acting editor's pending and confirmed itineraries.
+    /// Returns the acting editor's drafts, publications and withdrawn routes.
     /// </summary>
     [HttpGet("mine")]
     public async Task<ActionResult<IReadOnlyList<ItinerarySummary>>> Mine(CancellationToken ct)
@@ -92,18 +94,23 @@ public sealed class ItinerariesController(IItineraryStore database, IEconomicSto
     }
 
     /// <summary>
-    /// Updates the details and stop selection of a draft itinerary owned by the acting editor.
+    /// Corrects a draft or withdrawn route without changing its publication status.
     /// </summary>
     /// <returns>204 on success, 409 for a duplicate itinerary, or 404 when it is missing or not owned.</returns>
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, UpdateDraft input, CancellationToken ct)
     {
+        if (input.ExpectedStatus is not (ItineraryStatus.Pending or ItineraryStatus.Withdrawn))
+            ModelState.AddModelError("expectedStatus", "Puoi modificare solo una bozza o un itinerario ritirato.");
+        if (input.ExpectedStatus == ItineraryStatus.Withdrawn && input.Participation?.AcceptsEconomicStops == true)
+            ModelState.AddModelError("participation.acceptsEconomicStops",
+                "Puoi riaprire la partecipazione solo dopo aver ripubblicato l’itinerario.");
         var fields = ItineraryInputValidation.ReadFields(ModelState, input.Title, input.Theme,
             input.Description, input.GeographicArea);
         var stops = ItineraryInputValidation.ReadSelection(ModelState, input.Stops);
         if (fields is null || !ModelState.IsValid) return ValidationProblem(ModelState);
 
-        var result = await database.UpdateDraftAsync(security.AuthorizeEditor(), id,
+        var result = await database.UpdatePrivateAsync(security.AuthorizeEditor(), id, input.ExpectedStatus,
             stops, fields, input.Participation?.AcceptsEconomicStops, ct);
         return WriteResponse(result);
     }
@@ -120,7 +127,7 @@ public sealed class ItinerariesController(IItineraryStore database, IEconomicSto
         var stops = ItineraryInputValidation.ReadSelection(ModelState, null, input.StopIds);
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
-        var result = await database.UpdateDraftAsync(security.AuthorizeEditor(), id,
+        var result = await database.UpdatePrivateAsync(security.AuthorizeEditor(), id, ItineraryStatus.Pending,
             stops, fields: null, acceptsEconomicStops: null, ct);
         return WriteResponse(result);
     }
@@ -151,17 +158,17 @@ public sealed class ItinerariesController(IItineraryStore database, IEconomicSto
     /// or 404 when it is missing or not owned.</returns>
     [HttpPut("{id:guid}/confirm")]
     public async Task<IActionResult> Confirm(Guid id, CancellationToken ct) =>
-        await database.ConfirmItineraryAsync(security.AuthorizeEditor(), id, ct) switch
-        {
-            ItineraryWriteResult.Saved => NoContent(),
-            ItineraryWriteResult.IncompleteItinerary or ItineraryWriteResult.UnavailableStops =>
-                Problem(statusCode: StatusCodes.Status409Conflict,
-                    detail: "Per pubblicare servono titolo, tema, descrizione e almeno due tappe fisse valide e distinte."),
-            ItineraryWriteResult.DuplicateItinerary => Problem(statusCode: StatusCodes.Status409Conflict,
-                detail: "Esiste già un itinerario pubblicato con questo titolo di origine e le stesse tappe nello stesso ordine. " +
-                    "Cambia il titolo o il percorso prima di confermare."),
-            _ => NotFound()
-        };
+        PublicationResponse(await database.ConfirmItineraryAsync(security.AuthorizeEditor(), id, ct));
+
+    /// <summary>Withdraws an owned publication and closes participation, retaining its route and proposals.</summary>
+    [HttpPut("{id:guid}/withdraw")]
+    public async Task<IActionResult> Withdraw(Guid id, CancellationToken ct) =>
+        WriteResponse(await database.WithdrawItineraryAsync(security.AuthorizeEditor(), id, ct));
+
+    /// <summary>Restores a withdrawn route to the public catalog after the same checks as a draft.</summary>
+    [HttpPut("{id:guid}/republish")]
+    public async Task<IActionResult> Republish(Guid id, CancellationToken ct) =>
+        PublicationResponse(await database.RepublishItineraryAsync(security.AuthorizeEditor(), id, ct));
 
     /// <summary>
     /// Sets whether a confirmed itinerary accepts economic stops.
@@ -175,7 +182,7 @@ public sealed class ItinerariesController(IItineraryStore database, IEconomicSto
             ? NoContent() : NotFound();
 
     /// <summary>
-    /// Permanently deletes a draft or published itinerary owned by the acting editor.
+    /// Permanently deletes an itinerary owned by the acting editor.
     /// </summary>
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct) =>
@@ -186,6 +193,19 @@ public sealed class ItinerariesController(IItineraryStore database, IEconomicSto
                 detail: "L’itinerario è collegato a dati ancora in uso e non può essere eliminato."),
             _ => NotFound()
         };
+
+    private IActionResult PublicationResponse(ItineraryWriteResult result) => result switch
+    {
+        ItineraryWriteResult.NotWithdrawn => Problem(statusCode: StatusCodes.Status409Conflict,
+            detail: "Puoi ripubblicare solo un itinerario ritirato. Aggiorna l’elenco degli itinerari."),
+        ItineraryWriteResult.IncompleteItinerary or ItineraryWriteResult.UnavailableStops =>
+            Problem(statusCode: StatusCodes.Status409Conflict,
+                detail: "Per pubblicare servono titolo, tema, descrizione e almeno due tappe fisse valide e distinte."),
+        ItineraryWriteResult.DuplicateItinerary => Problem(statusCode: StatusCodes.Status409Conflict,
+            detail: "Esiste già un itinerario pubblicato con questo titolo di origine e le stesse tappe nello stesso ordine. " +
+                "Cambia il titolo o il percorso prima di confermare."),
+        _ => WriteResponse(result)
+    };
 
     private ActionResult WriteResponse(ItineraryWriteResult result) => result switch
     {

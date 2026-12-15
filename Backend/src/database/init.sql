@@ -100,6 +100,25 @@ CREATE INDEX IF NOT EXISTS shared_route_itinerary ON fyi.shared_route (itinerary
 
 UPDATE fyi.itinerary SET status = 'pending' WHERE status IN ('Draft', 'draft');
 
+-- Older installations could hide an itinerary without resetting its participation flag.
+UPDATE fyi.itinerary SET accepts_economic_stops = false
+WHERE status = 'withdrawn' AND accepts_economic_stops;
+
+-- The last-update fields alone cannot retain a decision across later edits or repeated withdrawals.
+CREATE TABLE IF NOT EXISTS fyi.itinerary_publication_history (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    itinerary_id uuid NOT NULL REFERENCES fyi.itinerary (id) ON DELETE CASCADE,
+    previous_status text NOT NULL,
+    status text NOT NULL,
+    editor_id uuid NOT NULL REFERENCES fyi.users (id),
+    decided_at timestamptz NOT NULL,
+    CHECK ((previous_status IN ('pending', 'withdrawn') AND status = 'confirmed')
+        OR (previous_status = 'confirmed' AND status = 'withdrawn'))
+);
+
+CREATE INDEX IF NOT EXISTS itinerary_publication_history_itinerary
+    ON fyi.itinerary_publication_history (itinerary_id, id);
+
 ALTER TABLE fyi.stop
     ADD COLUMN IF NOT EXISTS draft_itinerary_id uuid REFERENCES fyi.itinerary (id);
 

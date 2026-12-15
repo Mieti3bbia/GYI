@@ -75,6 +75,7 @@ export class ItineraryForm implements OnInit {
   );
   protected readonly editing = computed(() => !!this.original());
   protected readonly publishedEdit = computed(() => this.original()?.status === 'confirmed');
+  protected readonly withdrawnEdit = computed(() => this.original()?.status === 'withdrawn');
   private readonly routeChanged = computed(() => {
     const original = this.original()?.stops;
     if (!original) return false;
@@ -182,7 +183,9 @@ export class ItineraryForm implements OnInit {
   private submitDraft(fieldsChanged: boolean): Observable<ItinerarySummary | null> {
     const id = this.original()?.id;
     const source = this.draftSource();
-    const participation = { acceptsEconomicStops: !source && this.participationOpen.value };
+    const participation = {
+      acceptsEconomicStops: !source && !this.withdrawnEdit() && this.participationOpen.value,
+    };
     const stops = this.selectedStops().map((stop) => stop.change ?? { stopId: stop.id });
     if (id && this.publishedEdit() && !fieldsChanged)
       return this.api.proposeRevision(id, stops, participation).pipe(map(() => null));
@@ -191,6 +194,10 @@ export class ItineraryForm implements OnInit {
     const submission = { ...fields, stops, participation };
     if (!id)
       return this.api.create(source ? { ...submission, sourceItineraryId: source.id } : submission);
+    if (this.withdrawnEdit())
+      return this.api
+        .update(id, { ...submission, expectedStatus: 'withdrawn' })
+        .pipe(map(() => null));
     const update = this.publishedEdit()
       ? this.api.proposeRevision(id, stops, participation, fields)
       : this.api.update(id, submission);

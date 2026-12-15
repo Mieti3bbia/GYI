@@ -157,7 +157,7 @@ public sealed class SharedRouteTests : ApiTest
         var reference = await ShareAsync(id);
         var other = await CreateItineraryAsync(editor, stops, publish: true, title: "Altra rotta");
         await ShareAsync(other);
-        await ExecuteAsync("UPDATE fyi.itinerary SET status = 'withdrawn' WHERE id = @id", ("id", id));
+        await WithdrawItineraryAsync(editor, id);
         var withdrawn = await SendAsync<JsonElement>(NewClient(), HttpMethod.Get, Link(reference),
             expected: HttpStatusCode.Gone);
         Assert.Contains("ritirato", withdrawn.GetProperty("detail").GetString()!);

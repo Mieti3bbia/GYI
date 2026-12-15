@@ -82,7 +82,7 @@ export class ItinerariesApi {
     return this.http.post<ItinerarySummary>(this.path, input);
   }
 
-  update(id: string, input: DraftSubmission): Observable<void> {
+  update(id: string, input: DraftSubmission & { expectedStatus?: 'withdrawn' }): Observable<void> {
     return this.http.put<void>(`${this.path}/${id}`, input);
   }
 
@@ -102,6 +102,14 @@ export class ItinerariesApi {
 
   confirm(id: string): Observable<void> {
     return this.http.put<void>(`${this.path}/${id}/confirm`, null);
+  }
+
+  withdrawItinerary(id: string): Observable<void> {
+    return this.http.put<void>(`${this.path}/${id}/withdraw`, null);
+  }
+
+  republishItinerary(id: string): Observable<void> {
+    return this.http.put<void>(`${this.path}/${id}/republish`, null);
   }
 
   openItineraries() {

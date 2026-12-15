@@ -62,7 +62,7 @@
           }
           @switch (tab) {
             @case ('itineraries') {
-              <p>Gestisci le bozze e gli itinerari pubblicati.</p>
+              <p>Gestisci le bozze e gli itinerari pubblicati o ritirati.</p>
             }
             @case ('create') {
               <p>Parti da una bozza vuota o da un itinerario esistente.</p>
@@ -80,6 +80,9 @@
       }
       @if (saved()) {
         <p class="workspace-notice success" role="status">Modifiche salvate.</p>
+      }
+      @if (tab === 'itineraries' && publicationNotice(); as message) {
+        <p class="workspace-notice success" role="status">{{ message }}</p>
       }
       @if (tab === 'itineraries' && !detailId() && deletedTitle(); as title) {
         <p class="workspace-notice deletion-notice success" role="status">
@@ -166,12 +169,9 @@
           @for (group of matchingGroups(); track group.id) {
             <section class="itinerary-group" [attr.aria-labelledby]="group.id">
               <h2 [id]="group.id">
-                <app-ui-icon [name]="group.id === 'published' ? 'check' : 'edit'" />
+                <app-ui-icon [name]="group.icon" />
                 {{ group.title }}
-                <span
-                  class="status-tag"
-                  [attr.data-status]="group.id === 'published' ? 'confirmed' : 'pending'"
-                >
+                <span class="status-tag" [attr.data-status]="group.status">
                   {{ group.items.length }}
                 </span>
               </h2>
@@ -199,6 +199,23 @@
                       >
                         <app-ui-icon name="edit" /> Modifica
                       </button>
+                      @if (itinerary.status !== 'pending') {
+                        @let withdraw = itinerary.status === 'confirmed';
+                        <button
+                          type="button"
+                          class="icon-button"
+                          [class.secondary]="withdraw"
+                          [class.action-positive]="!withdraw"
+                          [disabled]="saving()"
+                          [attr.aria-label]="
+                            (withdraw ? 'Ritira' : 'Ripubblica') + ' itinerario: ' + itinerary.title
+                          "
+                          (click)="publicationDialog.show(itinerary)"
+                        >
+                          <app-ui-icon [name]="withdraw ? 'archive' : 'publish'" />
+                          {{ withdraw ? 'Ritira' : 'Ripubblica' }}
+                        </button>
+                      }
                       @if (tab === 'itineraries') {
                         <button
                           type="button"
@@ -232,7 +249,17 @@
             <div class="row">
               <h2 id="detail-title">Dati dell’itinerario</h2>
               <span class="status-tag" [attr.data-status]="itinerary.status">
-                {{ itinerary.status === 'confirmed' ? 'Confermato' : 'In attesa di conferma' }}
+                @switch (itinerary.status) {
+                  @case ('confirmed') {
+                    Confermato
+                  }
+                  @case ('withdrawn') {
+                    Ritirato
+                  }
+                  @case ('pending') {
+                    In attesa di conferma
+                  }
+                }
               </span>
             </div>
             <dl class="itinerary-info">
@@ -296,6 +323,57 @@
                 Partecipazione degli operatori economici
                 <strong>{{ itinerary.acceptsEconomicStops ? 'Aperta' : 'Chiusa' }}</strong>
               </p>
+              @let withdrawn = itinerary.status === 'withdrawn';
+              @if (withdrawn) {
+                <p>
+                  Il percorso e le esperienze sono nascosti ai turisti fino alla ripubblicazione.
+                </p>
+              }
+              <div class="actions">
+                <button
+                  type="button"
+                  class="icon-button"
+                  [class.secondary]="!withdrawn"
+                  [class.action-positive]="withdrawn"
+                  [disabled]="saving()"
+                  (click)="publicationDialog.show(itinerary)"
+                >
+                  <app-ui-icon [name]="withdrawn ? 'publish' : 'archive'" />
+                  {{ withdrawn ? 'Ripubblica itinerario' : 'Ritira dalla pubblicazione' }}
+                </button>
+                <button
+                  type="button"
+                  class="secondary icon-button"
+                  [disabled]="saving()"
+                  (click)="openEdit(itinerary.id)"
+                >
+                  <app-ui-icon name="edit" /> Modifica
+                </button>
+              </div>
+            }
+            @if (itinerary.publicationHistory?.length) {
+              <details class="publication-history">
+                <summary>Cronologia pubblicazione</summary>
+                <ol>
+                  @for (event of itinerary.publicationHistory; track $index) {
+                    <li>
+                      <strong>
+                        {{
+                          event.status === 'withdrawn'
+                            ? 'Ritirato'
+                            : event.previousStatus === 'withdrawn'
+                              ? 'Ripubblicato'
+                              : 'Pubblicato'
+                        }}
+                      </strong>
+                      <span>{{ event.editorName }}</span>
+                      <time [attr.datetime]="event.decidedAt">{{
+                        formatTimestamp(event.decidedAt)
+                      }}</time>
+                    </li>
+                  }
+                </ol>
+              </details>
             }
             <div class="detail-footer">
               <button
@@ -318,11 +396,12 @@
             />
           </section>
         </div>
-        @if (itinerary.status === 'confirmed' && itinerary.proposals?.length) {
+        @if (itinerary.status !== 'pending' && itinerary.proposals?.length) {
           <section class="panel" aria-labelledby="editor-proposals-heading">
             <app-proposal-review
               [itineraryId]="itinerary.id"
-              [open]="itinerary.acceptsEconomicStops"
+              [open]="itinerary.status === 'confirmed' && itinerary.acceptsEconomicStops"
+              [readOnly]="itinerary.status === 'withdrawn'"
               [busy]="saving()"
               [initialProposals]="itinerary.proposals ?? []"
               [(preview)]="proposalPreview"
@@ -335,6 +414,12 @@
   </div>
 
   <dialog
+    appPublicationDialog
+    #publicationDialog="publicationDialog"
+    [(saving)]="saving"
+    (changed)="publicationChanged($event, editorTitle)"
+  ></dialog>
+  <dialog
     #deleteDialog
     class="modal-dialog delete-dialog"
     aria-labelledby="delete-title"
@@ -346,7 +431,7 @@
     <p id="delete-description">
       «{{ deleteTarget()?.title }}» verrà eliminato definitivamente.
       @if (deleteTarget()?.status === 'confirmed') {
-        Sarà rimosso anche dal catalogo pubblico.
+        Sarà rimosso anche dal catalogo pubblico. Per conservare i dati, usa invece “Ritira”.
       }
     </p>
     @if (deleteError(); as error) {

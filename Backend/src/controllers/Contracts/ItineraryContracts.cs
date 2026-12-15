@@ -20,7 +20,7 @@ public sealed record CreateDraft(string? Title, ItineraryTheme? Theme, string? D
     Guid[]? StopIds, DraftStopChange?[]? Stops, ParticipationInput? Participation = null, Guid? SourceItineraryId = null);
 
 /// <summary>
-/// The input for updating a draft itinerary's details and stop selection.
+/// The input for updating a private itinerary's details and stop selection.
 /// </summary>
 /// <param name="Title">The itinerary title.</param>
 /// <param name="Theme">The itinerary theme.</param>
@@ -28,8 +28,10 @@ public sealed record CreateDraft(string? Title, ItineraryTheme? Theme, string? D
 /// <param name="GeographicArea">The geographic area the itinerary covers.</param>
 /// <param name="Stops">The stop selections in visit order.</param>
 /// <param name="Participation">Optional participation settings for publication.</param>
+/// <param name="ExpectedStatus">Only a form opened on a withdrawn route can change it. Older forms target drafts.</param>
 public sealed record UpdateDraft(string? Title, ItineraryTheme? Theme, string? Description, string? GeographicArea,
-    [Required] DraftStopChange?[] Stops, ParticipationInput? Participation = null);
+    [Required] DraftStopChange?[] Stops, ParticipationInput? Participation = null,
+    ItineraryStatus ExpectedStatus = ItineraryStatus.Pending);
 
 /// <summary>
 /// The input for replacing a draft itinerary's stop selection.
@@ -71,21 +73,23 @@ public sealed record ItinerarySummary(Guid Id, string Title, ItineraryStatus Sta
 /// <param name="AcceptsEconomicStops">Whether the itinerary accepts stops that charge a fee.</param>
 /// <param name="Variants">Approved optional stops for the public route.</param>
 /// <param name="Proposals">Proposal history, included only in the owning editor's view.</param>
+/// <param name="PublicationHistory">Publication decisions visible only to the editor.</param>
 public sealed record ItineraryDetail(
     Guid Id, string Title, ItineraryTheme? Theme, string Description, string? GeographicArea,
     ItineraryStatus Status, IReadOnlyList<Stop> Stops, IReadOnlyList<Segment> Segments,
     bool AcceptsEconomicStops, IReadOnlyList<EconomicStopVariant> Variants,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<EconomicStopProposal>? Proposals = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<EconomicStopProposal>? Proposals = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PublicationDecision>? PublicationHistory = null)
 {
     // Keep moderation data out of anonymous responses, including an empty proposals array.
     internal static ItineraryDetail ForVisitor(Itinerary route, IReadOnlyList<EconomicStopVariant> variants) =>
         From(route, variants, null);
 
     internal static ItineraryDetail ForEditor(Itinerary route, IReadOnlyList<EconomicStopProposal> proposals) =>
-        From(route, [], proposals);
+        From(route, [], proposals, route.PublicationHistory);
 
     private static ItineraryDetail From(Itinerary route, IReadOnlyList<EconomicStopVariant> variants,
-        IReadOnlyList<EconomicStopProposal>? proposals) =>
+        IReadOnlyList<EconomicStopProposal>? proposals, IReadOnlyList<PublicationDecision>? history = null) =>
         new(route.Id, route.Title, route.Theme, route.Description, route.GeographicArea,
-            route.Status, route.Stops, route.GetSegments(), route.AcceptsEconomicStops, variants, proposals);
+            route.Status, route.Stops, route.GetSegments(), route.AcceptsEconomicStops, variants, proposals, history);
 }

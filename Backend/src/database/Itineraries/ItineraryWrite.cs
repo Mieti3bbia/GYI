@@ -84,9 +84,9 @@ internal sealed class ItineraryWrite(NpgsqlTransaction transaction, Guid editor,
         return ItineraryWriteResult.Saved;
     }
 
-    // Only a published revision can change the status here. A draft update retains its state.
+    // Only a published revision can change the status here. All private edits retain their state.
     internal async Task<bool> UpdateAsync(ItineraryFields? fields, bool? acceptsEconomicStops,
-        string? revisedStatus, CancellationToken ct)
+        string currentStatus, string? revisedStatus, CancellationToken ct)
     {
         var statusAssignment = revisedStatus is null ? "" : "status = @revisedStatus,";
         await using var update = transaction.Command($"""
@@ -98,7 +98,7 @@ internal sealed class ItineraryWrite(NpgsqlTransaction transaction, Guid editor,
             """);
         update.Parameters.AddWithValue("id", id);
         update.Parameters.AddWithValue("editor", editor);
-        update.Parameters.AddWithValue("currentStatus", revisedStatus is null ? Pending : Confirmed);
+        update.Parameters.AddWithValue("currentStatus", currentStatus);
         update.Parameters.AddWithValue("accepts", NpgsqlDbType.Boolean, (object?)acceptsEconomicStops ?? DBNull.Value);
         if (revisedStatus is not null) update.Parameters.AddWithValue("revisedStatus", revisedStatus);
         if (fields is not null) AddItineraryFields(update, fields);

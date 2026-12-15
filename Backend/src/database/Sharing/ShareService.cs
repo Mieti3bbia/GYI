@@ -12,7 +12,7 @@ internal static class ShareService
     internal static async Task<(SharedRouteStatus Status, SharedRoute? Route)> ResolveAsync(
         NpgsqlTransaction transaction, SavedSelection selection, CancellationToken ct)
     {
-        if (selection.Status.Equals("withdrawn", StringComparison.OrdinalIgnoreCase))
+        if (selection.Status.Equals(CatalogService.Withdrawn, StringComparison.OrdinalIgnoreCase))
             return (SharedRouteStatus.Withdrawn, null);
         if (selection.Status != CatalogService.Confirmed) return (SharedRouteStatus.Unpublished, null);
 

@@ -10,6 +10,167 @@ import { experience, collaboration, pendingExperience } from '../testing/itinera
 describe('Editor workspace', () => {
   configureAppTests();
 
+  it('moves a route between published and withdrawn groups only after confirmation', async () => {
+    const editor = await loginEditor();
+    const harness = await RouterTestingHarness.create('/editor/' + editor);
+    const http = TestBed.inject(HttpTestingController);
+    http
+      .expectOne('/api/itineraries/mine')
+      .flush([collaboration, { id: 'draft', title: 'Da completare', status: 'pending' }]);
+    harness.detectChanges();
+    const page = harness.routeNativeElement!;
+    const dialog = dialogIn(page, '.publication-dialog');
+    const [cancel, submit] = dialog.querySelectorAll('button');
+    const action = (verb: string) =>
+      page.querySelector<HTMLButtonElement>(`[aria-label="${verb} itinerario: Tra i borghi"]`)!;
+    const withdraw = { method: 'PUT', url: '/api/itineraries/trip/withdraw' };
+    const republish = { method: 'PUT', url: '/api/itineraries/trip/republish' };
+    expect(page.querySelector('[aria-labelledby="drafts"]')!.textContent).not.toContain('Ritira');
+
+    action('Ritira').click();
+    harness.detectChanges();
+    expect(dialog.open).toBe(true);
+    expect(dialog.textContent).toContain('Tra i borghi');
+    expect(dialog.textContent).toContain('resteranno salvate');
+    cancel.click();
+    http.expectNone(withdraw);
+    action('Ritira').click();
+    submit.click();
+    harness.detectChanges();
+    expect(submit.disabled).toBe(true);
+    expect(page.querySelector('[aria-labelledby="withdrawn"]')).toBeNull();
+    http.expectOne(withdraw).flush(null, { status: 204, statusText: 'No Content' });
+    harness.detectChanges();
+    expect(dialog.open).toBe(false);
+    expect(page.querySelector('[aria-labelledby="published"]')).toBeNull();
+    expect(page.querySelector('[aria-labelledby="withdrawn"]')?.textContent).toContain(
+      'Tra i borghi',
+    );
+
+    action('Ripubblica').click();
+    harness.detectChanges();
+    expect(dialog.textContent).toContain('resterà chiusa');
+    submit.click();
+    const message = 'Per pubblicare servono almeno due tappe valide.';
+    http.expectOne(republish).flush({ detail: message }, { status: 409, statusText: 'Conflict' });
+    harness.detectChanges();
+    expect(dialog.open).toBe(true);
+    expect(dialog.querySelector('[role=alert]')?.textContent).toContain(message);
+    expect(page.querySelector('[aria-labelledby="published"]')).toBeNull();
+    submit.click();
+    http.expectOne(republish).flush(null, { status: 204, statusText: 'No Content' });
+    harness.detectChanges();
+    expect(dialog.open).toBe(false);
+    expect(page.querySelector('[aria-labelledby="withdrawn"]')).toBeNull();
+    expect(page.querySelector('[aria-labelledby="published"]')?.textContent).toContain(
+      'Tra i borghi',
+    );
+    expect(page.querySelector('.workspace-notice')?.textContent).toContain('resta chiusa');
+    http.expectNone({ method: 'DELETE', url: '/api/itineraries/trip' });
+  });
+
+  it('preserves the editor preview, proposals and dated publication history across a withdrawal', async () => {
+    await loginEditor();
+    const harness = await RouterTestingHarness.create('/editor/trip');
+    const http = TestBed.inject(HttpTestingController);
+    const endpoint = '/api/itineraries/trip';
+    const proposal = { ...pendingExperience, status: 'approved' };
+    const route = { ...collaboration, theme: 'Storico', proposals: [proposal] };
+    http.expectOne(endpoint).flush(route);
+    harness.detectChanges();
+    const page = harness.routeNativeElement!;
+    const dialog = dialogIn(page, '.publication-dialog');
+    const decide = (action: string, label: string) => {
+      Array.from(page.querySelectorAll('main button'))
+        .find((b) => b.textContent?.trim() === label)!
+        .dispatchEvent(new MouseEvent('click'));
+      harness.detectChanges();
+      dialog.querySelector<HTMLButtonElement>('.icon-button')!.click();
+      http.expectOne({ method: 'PUT', url: endpoint + '/' + action }).flush(null, {
+        status: 204,
+        statusText: 'No Content',
+      });
+    };
+    decide('withdraw', 'Ritira dalla pubblicazione');
+    const decision = {
+      previousStatus: 'confirmed',
+      status: 'withdrawn',
+      editorName: 'Paola Bianchi',
+      decidedAt: '2026-02-14T10:35:12Z',
+    };
+    const closed = { ...route, acceptsEconomicStops: false };
+    http.expectOne(endpoint).flush({
+      ...closed,
+      status: 'withdrawn',
+      publicationHistory: [decision],
+    });
+    harness.detectChanges();
+    expect(page.querySelector('.status-tag')?.textContent).toContain('Ritirato');
+    expect(page.querySelector('.participation-status strong')?.textContent).toBe('Chiusa');
+    expect(page.querySelector('.publication-history')?.textContent).toContain('Paola Bianchi');
+    expect(page.querySelector('.publication-history time')?.getAttribute('datetime')).toBe(
+      decision.decidedAt,
+    );
+    expect(page.querySelector('app-route-map')).toBeTruthy();
+    expect(page.querySelector('app-proposal-review')?.textContent).toContain(experience.name);
+    expect(page.querySelector('[aria-label^="Rimuovi tappa economica"]')).toBeNull();
+
+    decide('republish', 'Ripubblica itinerario');
+    http.expectOne(endpoint).flush({
+      ...closed,
+      publicationHistory: [
+        { ...decision, previousStatus: 'withdrawn', status: 'confirmed' },
+        decision,
+      ],
+    });
+    harness.detectChanges();
+    expect(page.querySelector('.publication-history')?.textContent).toContain('Ripubblicato');
+    expect(page.querySelector('.publication-history li:nth-child(2)')?.textContent).toContain(
+      'Ritirato',
+    );
+    expect(page.querySelector('.participation-status strong')?.textContent).toBe('Chiusa');
+    expect(page.querySelector('[aria-label^="Rimuovi tappa economica"]')).toBeTruthy();
+  });
+
+  it('edits a withdrawn route without offering publication or participation', async () => {
+    await loginEditor();
+    const harness = await RouterTestingHarness.create('/editor/trip/modifica');
+    const http = TestBed.inject(HttpTestingController);
+    const endpoint = '/api/itineraries/trip';
+    const route = {
+      ...collaboration,
+      description: 'Un viaggio',
+      geographicArea: 'Marche',
+      theme: 'Storico',
+      status: 'withdrawn',
+      acceptsEconomicStops: false,
+    };
+    http.expectOne(endpoint).flush(route);
+    harness.detectChanges();
+    http.expectOne('/api/stops').flush([]);
+    harness.detectChanges();
+    const page = harness.routeNativeElement!;
+    expect(page.querySelector('.participation input')).toBeNull();
+    const title = page.querySelector<HTMLInputElement>('#title')!;
+    title.value = 'Titolo corretto';
+    title.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+    page.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    const update = http.expectOne({ method: 'PUT', url: endpoint });
+    expect(update.request.body).toMatchObject({
+      title: 'Titolo corretto',
+      expectedStatus: 'withdrawn',
+      participation: { acceptsEconomicStops: false },
+    });
+    update.flush(null, { status: 204, statusText: 'No Content' });
+    await harness.fixture.whenStable();
+    http.expectOne(endpoint).flush({ ...route, title: 'Titolo corretto' });
+    harness.detectChanges();
+    expect(harness.routeNativeElement!.querySelector('.status-tag')?.textContent).toContain(
+      'Ritirato',
+    );
+  });
+
   it('keeps notification settings out of the editor workspace', async () => {
     const editor = await loginEditor();
     const harness = await RouterTestingHarness.create('/editor/' + editor);

@@ -8,7 +8,7 @@
   <p class="error" role="alert">{{ message }}</p>
 }
 <p class="removal-notice" role="status">{{ removalNotice() }}</p>
-@if (!open() && hasPending()) {
+@if (!readOnly() && !open() && hasPending()) {
   <p class="participation-note">
     Per approvare una proposta, l’itinerario deve essere pubblicato e aperto alla partecipazione.
   </p>
@@ -77,7 +77,7 @@
             }}</time>
           </td>
           <td>
-            @if (proposal.status === 'pending') {
+            @if (!readOnly() && proposal.status === 'pending') {
               <div class="actions">
                 <button
                   type="button"
@@ -98,7 +98,7 @@
                   Rifiuta
                 </button>
               </div>
-            } @else if (proposal.status === 'approved') {
+            } @else if (!readOnly() && proposal.status === 'approved') {
               <button
                 type="button"
                 class="secondary action-danger"

@@ -1,4 +1,5 @@
 using GYI.src.dataModels;
+using GYI.src.enumerations;
 using Npgsql;
 
 namespace FYI.Managers.Database;
@@ -57,11 +58,12 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IItineraryS
     }
 
     /// <inheritdoc />
-    public async Task<ItineraryWriteResult> UpdateDraftAsync(Guid editor, Guid id, DraftStopChange[] stops,
-        ItineraryFields? fields, bool? acceptsEconomicStops, CancellationToken ct)
+    public async Task<ItineraryWriteResult> UpdatePrivateAsync(Guid editor, Guid id, ItineraryStatus expectedStatus,
+        DraftStopChange[] stops, ItineraryFields? fields, bool? acceptsEconomicStops, CancellationToken ct)
     {
         if (RouteService.HasDuplicateStopIds(stops)) return ItineraryWriteResult.DuplicateStops;
-        return await WriteAsync(editor, id, service => service.UpdateDraftAsync(stops, fields, acceptsEconomicStops, ct), ct);
+        return await WriteAsync(editor, id,
+            service => service.UpdatePrivateAsync(expectedStatus, stops, fields, acceptsEconomicStops, ct), ct);
     }
 
     /// <inheritdoc />
@@ -74,7 +76,15 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IItineraryS
 
     /// <inheritdoc />
     public Task<ItineraryWriteResult> ConfirmItineraryAsync(Guid editor, Guid id, CancellationToken ct) =>
-        WriteAsync(editor, id, service => service.ConfirmAsync(ct), ct);
+        WriteAsync(editor, id, service => service.PublishAsync(republish: false, ct), ct);
+
+    /// <inheritdoc />
+    public Task<ItineraryWriteResult> WithdrawItineraryAsync(Guid editor, Guid id, CancellationToken ct) =>
+        WriteAsync(editor, id, service => service.WithdrawAsync(ct), ct);
+
+    /// <inheritdoc />
+    public Task<ItineraryWriteResult> RepublishItineraryAsync(Guid editor, Guid id, CancellationToken ct) =>
+        WriteAsync(editor, id, service => service.PublishAsync(republish: true, ct), ct);
 
     /// <inheritdoc />
     public Task<bool> UpdateParticipationAsync(Guid editor, Guid id, bool accepts, CancellationToken ct) =>

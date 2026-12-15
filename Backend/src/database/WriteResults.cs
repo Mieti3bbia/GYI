@@ -15,8 +15,10 @@ public enum ItineraryWriteResult
     DuplicateStops,
     /// <summary>The itinerary lacks enough distinct stops or the editorial fields required to publish.</summary>
     IncompleteItinerary,
-    /// <summary>The revision targets an itinerary outside the confirmed state.</summary>
+    /// <summary>A revision or withdrawal requires a published itinerary.</summary>
     NotPublished,
+    /// <summary>Republication requires an explicitly withdrawn itinerary.</summary>
+    NotWithdrawn,
     /// <summary>The revision is empty or tries to replace the details of an existing stop inline.</summary>
     InvalidRevision,
     /// <summary>Another database record prevents the itinerary or its private stops from being deleted.</summary>

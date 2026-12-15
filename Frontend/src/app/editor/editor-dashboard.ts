@@ -26,10 +26,12 @@ import { LogoutButton } from '../auth/logout-button';
 import { filterByTitle, findSegment } from '../itineraries';
 import type { MapStop } from '../map/map-stop';
 import { RouteMap } from '../map/route-map';
+import { timestampFormatter } from '../ui/format';
 import { Navbar } from '../ui/navbar';
 import { UiIcon } from '../ui/ui-icon';
 import { ItineraryForm } from './itinerary-form';
 import { ProposalReview } from './proposal-review';
+import { PublicationDialog } from './publication-dialog';
 import { StopForm, type StopPreview } from './stop-form';
 
 /** Coordinates the editor's saved routes, published revisions, and catalog stop creation. */
@@ -41,6 +43,7 @@ import { StopForm, type StopPreview } from './stop-form';
     StopForm,
     RouteMap,
     ProposalReview,
+    PublicationDialog,
     Navbar,
     UiIcon,
   ],
@@ -57,17 +60,20 @@ export class EditorDashboard {
   private readonly editingRoute = this.route.snapshot.data['edit'] === true;
 
   protected readonly itineraries = signal<ItinerarySummary[]>([]);
+  protected readonly formatTimestamp = timestampFormatter('medium');
   protected readonly activeTab = signal<'itineraries' | 'create' | 'stop'>('itineraries');
   protected readonly itineraryGroups = computed(() => {
-    const items = this.itineraries();
-    return [
-      { id: 'drafts', title: 'Bozze', items: items.filter(({ status }) => status === 'pending') },
-      {
-        id: 'published',
-        title: 'Pubblicati',
-        items: items.filter(({ status }) => status === 'confirmed'),
-      },
-    ].filter((group) => group.items.length);
+    const groups = [
+      { id: 'drafts', title: 'Bozze', status: 'pending', icon: 'edit' },
+      { id: 'published', title: 'Pubblicati', status: 'confirmed', icon: 'check' },
+      { id: 'withdrawn', title: 'Ritirati', status: 'withdrawn', icon: 'archive' },
+    ] as const;
+    return groups
+      .map((group) => ({
+        ...group,
+        items: this.itineraries().filter((item) => item.status === group.status),
+      }))
+      .filter((group) => group.items.length);
   });
   protected readonly listQuery = signal('');
   protected readonly matchingGroups = computed(() => {
@@ -99,6 +105,7 @@ export class EditorDashboard {
   protected readonly deleteTarget = signal<ItinerarySummary | null>(null);
   protected readonly deleteError = signal<string | null>(null);
   protected readonly deletedTitle = signal<string | null>(null);
+  protected readonly publicationNotice = signal<string | null>(null);
 
   constructor() {
     // The editor's own route parameter opens the workspace list. An itinerary ID loads its detail.
@@ -109,6 +116,7 @@ export class EditorDashboard {
         switchMap((id) => {
           this.resetEdit();
           this.saved.set(false);
+          this.publicationNotice.set(null);
           this.confirmError.set(null);
           if (id === null || id === this.session.id) {
             this.clearDetail();
@@ -167,6 +175,22 @@ export class EditorDashboard {
       });
   }
 
+  protected publicationChanged(updated: ItinerarySummary, heading: HTMLElement): void {
+    this.itineraries.update((items) =>
+      items.map((item) => (item.id === updated.id ? updated : item)),
+    );
+    if (this.detailId() && this.detailId() !== updated.id) return;
+    this.saved.set(false);
+    this.deletedTitle.set(null);
+    this.publicationNotice.set(
+      updated.status === 'withdrawn'
+        ? `«${updated.title}» ritirato. Le tappe e le proposte sono conservate.`
+        : `«${updated.title}» ripubblicato. La partecipazione degli operatori resta chiusa.`,
+    );
+    if (this.detailId() === updated.id) this.reloadDetail.next();
+    heading.focus();
+  }
+
   protected requestDeletion(itinerary: ItinerarySummary, dialog: HTMLDialogElement): void {
     if (this.saving()) return;
     this.deleteError.set(null);
@@ -184,6 +208,7 @@ export class EditorDashboard {
         dialog.close();
         this.itineraries.update((items) => items.filter(({ id }) => id !== itinerary.id));
         this.deletedTitle.set(itinerary.title);
+        this.publicationNotice.set(null);
         if (this.detailId() === itinerary.id) {
           void this.router.navigate(this.dashboardLink).then(() => heading.focus());
         } else {
@@ -222,6 +247,7 @@ export class EditorDashboard {
   }
 
   protected editItinerary(): void {
+    this.publicationNotice.set(null);
     this.saved.set(false);
     this.editing.set(true);
   }

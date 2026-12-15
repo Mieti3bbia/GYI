@@ -1,4 +1,5 @@
 using GYI.src.dataModels;
+using GYI.src.enumerations;
 
 namespace FYI.Managers.Database;
 
@@ -61,7 +62,7 @@ public interface IItineraryStore
 
     /// <summary>Creates a closed draft from a prefilled form, without copying economic proposals.</summary>
     /// <param name="editor">The editor who must own the source and will own the new draft.</param>
-    /// <param name="sourceId">The source itinerary, in draft or published status.</param>
+    /// <param name="sourceId">The source itinerary owned by the editor.</param>
     /// <param name="fields">The editorial fields after any changes to the prefilled form.</param>
     /// <param name="stops">The chosen visit order. Private stops taken from the source get new IDs.</param>
     /// <param name="ct">Cancels the database operation.</param>
@@ -87,16 +88,17 @@ public interface IItineraryStore
     Task<ItineraryWriteResult> ProposeRevisionAsync(Guid editor, Guid id, DraftStopChange[] stops,
         ItineraryFields? fields, bool? acceptsEconomicStops, CancellationToken ct);
 
-    /// <summary>Updates an owned pending itinerary and replaces its stop sequence atomically.</summary>
+    /// <summary>Updates an owned draft or withdrawn itinerary and replaces its stop sequence atomically.</summary>
     /// <param name="editor">The owning editor's user ID.</param>
-    /// <param name="id">The draft itinerary ID.</param>
+    /// <param name="id">The itinerary ID.</param>
+    /// <param name="expectedStatus">The private state in which the editor opened the form.</param>
     /// <param name="stops">At least two distinct stops in visit order.</param>
     /// <param name="fields">Replacement metadata, or <see langword="null"/> to keep the current fields.</param>
     /// <param name="acceptsEconomicStops">The new participation setting, or <see langword="null"/> to keep it.</param>
     /// <param name="ct">Cancels the database operation.</param>
-    /// <returns>The write outcome. Missing, foreign-owned, and non-pending itineraries are outside this operation's scope.</returns>
-    Task<ItineraryWriteResult> UpdateDraftAsync(Guid editor, Guid id, DraftStopChange[] stops,
-        ItineraryFields? fields, bool? acceptsEconomicStops, CancellationToken ct);
+    /// <returns>The write outcome. Published itineraries and stale forms are outside this operation's scope.</returns>
+    Task<ItineraryWriteResult> UpdatePrivateAsync(Guid editor, Guid id, ItineraryStatus expectedStatus,
+        DraftStopChange[] stops, ItineraryFields? fields, bool? acceptsEconomicStops, CancellationToken ct);
 
     /// <summary>Publishes an owned draft after checking its fields, fixed stops, and equivalent published itineraries.</summary>
     /// <param name="editor">The owning editor's user ID.</param>
@@ -104,6 +106,12 @@ public interface IItineraryStore
     /// <param name="ct">Cancels the database operation.</param>
     /// <returns>The write outcome. Reconfirming an already confirmed itinerary succeeds.</returns>
     Task<ItineraryWriteResult> ConfirmItineraryAsync(Guid editor, Guid id, CancellationToken ct);
+
+    /// <summary>Removes an owned publication from the catalog and closes participation without deleting data.</summary>
+    Task<ItineraryWriteResult> WithdrawItineraryAsync(Guid editor, Guid id, CancellationToken ct);
+
+    /// <summary>Revalidates and publishes an owned withdrawn itinerary with participation closed.</summary>
+    Task<ItineraryWriteResult> RepublishItineraryAsync(Guid editor, Guid id, CancellationToken ct);
 
     /// <summary>Changes economic participation on an owned confirmed itinerary.</summary>
     /// <param name="editor">The owning editor's user ID.</param>

@@ -59,7 +59,7 @@ public sealed class ItinerarySearchTests : ApiTest
         var published = await PublishRoute(editor, stops, "Centro", ItineraryTheme.Artistico, "Mostra 100% gratuita");
         await CreateItineraryAsync(editor, stops, title: "Centro in bozza");
         var withdrawn = await PublishRoute(editor, stops, "Centro storico", ItineraryTheme.Artistico, "Mostra");
-        await ExecuteAsync("UPDATE fyi.itinerary SET status='withdrawn' WHERE id=@id", ("id", withdrawn));
+        await WithdrawItineraryAsync(editor, withdrawn);
         foreach (var filter in new[] { "", "?q=centro", "?theme=Artistico", "?q=centro&theme=Artistico", "?q=%25" })
         {
             var match = (await GetAsync<ItineraryListing[]>(tourist, Public + filter)).Single();

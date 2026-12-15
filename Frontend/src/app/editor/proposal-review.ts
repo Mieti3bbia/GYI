@@ -25,6 +25,7 @@ import { ProposalColumnHeader, ProposalTable } from '../ui/proposal-table';
 export class ProposalReview {
   readonly itineraryId = input.required<string>();
   readonly open = input.required<boolean>();
+  readonly readOnly = input(false);
   readonly busy = input(false);
   readonly initialProposals = input.required<readonly EconomicStopProposal[]>();
   readonly preview = model<EconomicStop | null>(null);

@@ -1,4 +1,5 @@
 using GYI.src.dataModels;
+using GYI.src.enumerations;
 using Npgsql;
 using static FYI.Managers.Database.CatalogService;
 
@@ -20,20 +21,24 @@ internal sealed partial class ItineraryService(NpgsqlTransaction transaction, Gu
             return ItineraryWriteResult.NotFound;
 
         await itinerary.InsertAsync(fields, acceptsEconomicStops, ct);
-        return await SaveDraftRouteAsync(stops, sourceId, ct);
+        return await SavePrivateRouteAsync(stops, sourceId, ct);
     }
 
-    internal async Task<ItineraryWriteResult> UpdateDraftAsync(DraftStopChange[] stops, ItineraryFields? fields,
-        bool? acceptsEconomicStops, CancellationToken ct)
+    internal async Task<ItineraryWriteResult> UpdatePrivateAsync(ItineraryStatus expectedStatus,
+        DraftStopChange[] stops, ItineraryFields? fields, bool? acceptsEconomicStops, CancellationToken ct)
     {
+        if (expectedStatus is not (ItineraryStatus.Pending or ItineraryStatus.Withdrawn))
+            return ItineraryWriteResult.NotFound;
+        var withdrawn = expectedStatus == ItineraryStatus.Withdrawn;
         // The conditional update obtains the itinerary lock before any stop links can change.
-        if (!await itinerary.UpdateAsync(fields, acceptsEconomicStops, revisedStatus: null, ct))
+        if (!await itinerary.UpdateAsync(fields, withdrawn ? false : acceptsEconomicStops,
+                withdrawn ? Withdrawn : Pending, revisedStatus: null, ct))
             return ItineraryWriteResult.NotFound;
 
-        return await SaveDraftRouteAsync(stops, sourceId: null, ct);
+        return await SavePrivateRouteAsync(stops, sourceId: null, ct);
     }
 
-    private async Task<ItineraryWriteResult> SaveDraftRouteAsync(DraftStopChange[] stops, Guid? sourceId,
+    private async Task<ItineraryWriteResult> SavePrivateRouteAsync(DraftStopChange[] stops, Guid? sourceId,
         CancellationToken ct)
     {
         var result = await route.ReplaceAsync(stops, ct, sourceId);
@@ -68,24 +73,38 @@ internal sealed partial class ItineraryService(NpgsqlTransaction transaction, Gu
         // editor explicitly selects a preference for its next publication.
         var accepts = acceptsEconomicStops ?? (!routeChanged && current.AcceptsEconomicStops);
         var status = requiresConfirmation ? Pending : Confirmed;
-        if (!await itinerary.UpdateAsync(fieldsChanged ? fields : null, accepts, status, ct))
+        if (!await itinerary.UpdateAsync(fieldsChanged ? fields : null, accepts, Confirmed, status, ct))
             return ItineraryWriteResult.NotFound;
 
         return requiresConfirmation ? await route.CheckDuplicateAsync(ct) : ItineraryWriteResult.Saved;
     }
 
-    internal async Task<ItineraryWriteResult> ConfirmAsync(CancellationToken ct)
+    internal async Task<ItineraryWriteResult> WithdrawAsync(CancellationToken ct)
     {
         var current = await itinerary.LockAsync(ct);
-        if (current is null || current.Status is not (Pending or Confirmed)) return ItineraryWriteResult.NotFound;
-        if (current.Status == Confirmed) return ItineraryWriteResult.Saved;
+        if (current is null) return ItineraryWriteResult.NotFound;
+        if (current.Status != Confirmed) return ItineraryWriteResult.NotPublished;
+
+        return await ChangePublicationAsync(transaction, editor, id, Confirmed, Withdrawn, accepts: false, ct);
+    }
+
+    internal async Task<ItineraryWriteResult> PublishAsync(bool republish, CancellationToken ct)
+    {
+        var current = await itinerary.LockAsync(ct);
+        if (current is null) return ItineraryWriteResult.NotFound;
+        // A stale draft confirmation must never undo a later withdrawal.
+        if (republish && current.Status != Withdrawn) return ItineraryWriteResult.NotWithdrawn;
+        if (!republish && current.Status == Confirmed) return ItineraryWriteResult.Saved;
+        if (!republish && current.Status != Pending) return ItineraryWriteResult.NotFound;
         if (!current.HasPublicationFields)
             return ItineraryWriteResult.IncompleteItinerary;
 
         var result = await route.ValidateForPublicationAsync(ct);
         if (result != ItineraryWriteResult.Saved) return result;
 
-        return await CatalogService.PublishAsync(transaction, editor, id, ct);
+        // Only a draft can carry an explicit preference for opening on publication.
+        return await ChangePublicationAsync(transaction, editor, id, current.Status, Confirmed,
+            accepts: !republish && current.AcceptsEconomicStops, ct);
     }
 
     internal Task<ItineraryWriteResult> DeleteAsync(CancellationToken ct) => itinerary.DeleteAsync(ct);

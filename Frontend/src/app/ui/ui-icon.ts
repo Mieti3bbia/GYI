@@ -36,6 +36,8 @@ const icons = {
     'M8 11l8-5M8 13l8 5 M8 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0 M22 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0 M22 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
   copy: 'M9 9h12v12H9z M15 6V3H3v12h3',
   check: 'm5 12 4 4L19 6',
+  archive: 'M3 4h18v4H3z M5 8v12h14V8 M10 12h4',
+  publish: 'M12 16V3m-5 5 5-5 5 5 M4 14v6h16v-6',
   trash: 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 11v5 M14 11v5',
 } as const;
 

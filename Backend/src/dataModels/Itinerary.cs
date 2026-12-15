@@ -8,6 +8,10 @@ namespace GYI.src.dataModels;
 /// <summary>Catalog entry with a short preview, independent of the full route and stops.</summary>
 public sealed record ItineraryListing(Guid Id, string Title, ItineraryStatus Status, ItineraryTheme? Theme, string Description);
 
+/// <summary>One publication decision, shown only in the owning editor's history.</summary>
+public sealed record PublicationDecision(ItineraryStatus PreviousStatus, ItineraryStatus Status,
+    string EditorName, DateTime DecidedAt);
+
 /// <summary>
 /// An itinerary exposed to clients, including its stops in visit order.
 /// </summary>
@@ -30,6 +34,10 @@ public class Itinerary : IDataModel
 
     /// <summary>The itinerary's publication status.</summary>
     public required ItineraryStatus Status { get; set; }
+
+    /// <summary>Newest decision first. Only the editor detail contract exposes these records.</summary>
+    [JsonIgnore]
+    public List<PublicationDecision> PublicationHistory { get; } = [];
 
     /// <summary>Whether economic operators can propose optional experiences.</summary>
     public bool AcceptsEconomicStops { get; set; }

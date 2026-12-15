@@ -102,6 +102,7 @@ public sealed class PublicItineraryTests
         Assert.AreEqual(itinerary.Stops[0].Latitude, detail.Stops[0].Latitude);
         using var json = JsonDocument.Parse(JsonSerializer.Serialize(detail, JsonSerializerOptions.Web));
         Assert.IsFalse(json.RootElement.TryGetProperty("proposals", out _));
+        Assert.IsFalse(json.RootElement.TryGetProperty("publicationHistory", out _));
     }
 
     /// <summary>
@@ -129,6 +130,7 @@ public sealed class PublicItineraryTests
         {
             Assert.IsNotNull(response.Value);
             Assert.AreSame(owned, response.Value.Proposals);
+            Assert.AreSame(itinerary.PublicationHistory, response.Value.PublicationHistory);
             Assert.HasCount(0, response.Value.Variants);
         }
     }

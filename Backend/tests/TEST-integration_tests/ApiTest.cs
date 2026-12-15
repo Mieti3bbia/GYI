@@ -196,6 +196,12 @@ public abstract class ApiTest
     protected static Task PublishAsync(HttpClient editor, Guid id) =>
         ExpectAsync(editor, HttpMethod.Put, $"{Itineraries}/{id}/confirm", HttpStatusCode.NoContent);
 
+    protected static Task WithdrawItineraryAsync(HttpClient editor, Guid id) =>
+        ExpectAsync(editor, HttpMethod.Put, $"{Itineraries}/{id}/withdraw", HttpStatusCode.NoContent);
+
+    protected static Task RepublishAsync(HttpClient editor, Guid id) =>
+        ExpectAsync(editor, HttpMethod.Put, $"{Itineraries}/{id}/republish", HttpStatusCode.NoContent);
+
     /// <summary>Changes economic participation for a confirmed fixture route through its owner.</summary>
     protected static Task SetParticipationAsync(HttpClient editor, Guid id, bool open) =>
         ExpectAsync(editor, HttpMethod.Put, $"{Itineraries}/{id}/participation",

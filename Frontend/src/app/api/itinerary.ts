@@ -8,7 +8,14 @@ export interface DraftInput {
   geographicArea: string;
 }
 
-export type ItineraryStatus = 'pending' | 'confirmed';
+export type ItineraryStatus = 'pending' | 'confirmed' | 'withdrawn';
+
+export interface PublicationDecision {
+  previousStatus: ItineraryStatus;
+  status: 'confirmed' | 'withdrawn';
+  editorName: string;
+  decidedAt: string;
+}
 
 export interface ItinerarySummary {
   id: string;
@@ -176,6 +183,7 @@ export interface ItineraryDetail extends ItinerarySummary {
   acceptsEconomicStops: boolean;
   variants?: EconomicStop[];
   proposals?: EconomicStopProposal[];
+  publicationHistory?: PublicationDecision[];
 }
 
 export type ParticipationInput = Pick<ItineraryDetail, 'acceptsEconomicStops'>;

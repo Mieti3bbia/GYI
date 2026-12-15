@@ -144,6 +144,34 @@
   border-top: 1px solid var(--ui-line);
 }
 
+.publication-history summary {
+  color: var(--ui-accent);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.publication-history ol {
+  margin: 0.6rem 0 0;
+  padding: 0;
+  max-height: 14rem;
+  overflow: auto;
+}
+
+.publication-history li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.8rem;
+  padding-block: 0.5rem;
+  border-top: 1px solid var(--ui-line);
+  font-size: 0.86rem;
+}
+
+.publication-history time {
+  margin-left: auto;
+  color: var(--ui-muted);
+}
+
+.publication-dialog,
 .delete-dialog {
   --dialog-width: 30rem;
   overflow-wrap: anywhere;

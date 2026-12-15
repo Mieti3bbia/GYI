@@ -72,20 +72,26 @@ public sealed class ItineraryPublicationTests : ApiTest
     }
 
     /// <summary>
-    /// Seeds legacy drafts with broken requirements to verify that publication validates persisted route data
+    /// Seeds private itineraries with broken requirements to verify that publication validates persisted route data
     /// as well as incoming requests.
     /// </summary>
     [TestMethod]
-    [DataRow("short-route")]
-    [DataRow("duplicate-links")]
-    [DataRow("unaccepted-stop")]
-    [DataRow("missing-theme")]
-    [DataRow("blank-description")]
-    public async Task AnInvalidLegacyDraftCannotBePublished(string defect)
+    [DataRow("short-route", false)]
+    [DataRow("duplicate-links", false)]
+    [DataRow("unaccepted-stop", false)]
+    [DataRow("missing-theme", false)]
+    [DataRow("blank-description", false)]
+    [DataRow("short-route", true)]
+    [DataRow("duplicate-links", true)]
+    [DataRow("unaccepted-stop", true)]
+    [DataRow("missing-theme", true)]
+    [DataRow("blank-description", true)]
+    public async Task InvalidStoredItinerariesCannotBePublished(string defect, bool republish)
     {
         var editor = await LoginAsync();
         var stops = (await CreateStopsAsync(editor))[..2];
-        var id = await CreateItineraryAsync(editor, stops, open: true);
+        var id = await CreateItineraryAsync(editor, stops, open: true, publish: republish);
+        if (republish) await WithdrawItineraryAsync(editor, id);
         switch (defect)
         {
             case "short-route":
@@ -108,8 +114,12 @@ public sealed class ItineraryPublicationTests : ApiTest
                 break;
         }
 
-        await ExpectAsync(editor, HttpMethod.Put, $"{Itineraries}/{id}/confirm", HttpStatusCode.Conflict);
-        Assert.AreEqual(ItineraryStatus.Pending, (await GetAsync<ItineraryDetail>(editor, $"{Itineraries}/{id}")).Status);
+        var action = republish ? "republish" : "confirm";
+        await ExpectAsync(editor, HttpMethod.Put, $"{Itineraries}/{id}/{action}", HttpStatusCode.Conflict);
+        var detail = await GetAsync<ItineraryDetail>(editor, $"{Itineraries}/{id}");
+        Assert.AreEqual(republish ? ItineraryStatus.Withdrawn : ItineraryStatus.Pending, detail.Status);
+        Assert.HasCount(republish ? 2 : 0, detail.PublicationHistory!);
+        Assert.AreEqual(!republish, detail.AcceptsEconomicStops);
         Assert.HasCount(0, await GetAsync<ItinerarySummary[]>(NewClient(), Public));
     }
 
