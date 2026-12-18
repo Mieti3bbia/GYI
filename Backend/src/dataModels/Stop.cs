@@ -11,6 +11,9 @@ namespace GYI.src.dataModels;
 public class Stop : IDataModel
 {
     private decimal numericCap;
+    private decimal price;
+
+    private Dictionary<DayOfWeek, (TimeOnly Open, TimeOnly Close)> weekSchedule = GenerateDefaultSchedule();
 
     internal decimal NumericCap { init => numericCap = value; }
 
@@ -24,13 +27,31 @@ public class Stop : IDataModel
     public required string Description { get; set; }
 
     /// <summary>The stop's latitude.</summary>
-    public decimal Latitude { get; set; }
+    public required decimal Latitude { get; set; }
 
     /// <summary>The stop's longitude.</summary>
-    public decimal Longitude { get; set; }
+    public required decimal Longitude { get; set; }
 
     /// <summary>Whether the stop is fixed.</summary>
     public bool IsFixed { get; set; }
+
+    /// <summary>Whether the stop is free.</summary>
+    public bool IsFree => Price >= 0;
+
+    /// <summary>Indicates whether the stop is currently open.</summary>
+    /// <param name="currentTime">The current date and time.</param>
+    /// <returns><see langword="true"/> if the stop is open; otherwise, <see langword="false"/>.</returns>
+    public bool IsOpen(DateTime currentTime)
+    {
+        var dayOfWeek = currentTime.DayOfWeek;
+        if (!WeekSchedule.TryGetValue(dayOfWeek, out var times))
+        {
+            return false;
+        }
+
+        var currentTimeOnly = TimeOnly.FromDateTime(currentTime);
+        return times.Open <= currentTimeOnly && currentTimeOnly <= times.Close;
+    }
 
     /// <summary>The stop's publication status.</summary>
     public required string Status { get; set; }
@@ -47,7 +68,43 @@ public class Stop : IDataModel
     }
 
     /// <summary>The stop's price.</summary>
-    public decimal Price { get; set; }
+    public required decimal Price
+    {
+        get => price;
+        set => price = value < 0 ? 0 : value;
+    }
+
+    /// <summary>The stop's weekly opening and closing times.</summary>
+    public Dictionary<DayOfWeek, (TimeOnly Open, TimeOnly Close)> WeekSchedule
+    {
+        get => weekSchedule;
+        set
+        {
+            if (value is null)
+            {
+                weekSchedule = GenerateDefaultSchedule();
+                return;
+            }
+
+            var normalizedSchedule = new Dictionary<DayOfWeek, (TimeOnly Open, TimeOnly Close)>(value.Count);
+            foreach (DayOfWeek day in Enum.GetValues<DayOfWeek>())
+            {
+                (TimeOnly Open, TimeOnly Close) times = value.TryGetValue(day, out var dayTimes) 
+                                                            ? dayTimes : (TimeOnly.MinValue, TimeOnly.MaxValue);
+                if (times.Open == times.Close)
+                {
+                    normalizedSchedule[day] = (TimeOnly.MinValue, TimeOnly.MaxValue);
+                }
+                else
+                {
+                    normalizedSchedule[day] = times.Open > times.Close
+                        ? (times.Close, times.Open)
+                        : times;
+                }
+            }
+            weekSchedule = normalizedSchedule;
+        }
+    }
 
     /// <summary>The stop's municipality, or <see langword="null"/> when unknown.</summary>
     public string? Municipality { get; set; }
@@ -84,4 +141,20 @@ public class Stop : IDataModel
 
     /// <inheritdoc/>
     public JsonObject GetJSONData() => IDataModel.Serialize(this);
+
+
+    // Private methods
+
+
+    /// <summary>Generates a default schedule with all days open 24 hours.</summary>
+    private static Dictionary<DayOfWeek, (TimeOnly Open, TimeOnly Close)> GenerateDefaultSchedule()
+    {
+        var defaultSchedule = new Dictionary<DayOfWeek, (TimeOnly Open, TimeOnly Close)>(7);
+        foreach (DayOfWeek day in Enum.GetValues<DayOfWeek>())
+        {
+            defaultSchedule[day] = (TimeOnly.MinValue, TimeOnly.MaxValue);
+        }
+
+        return defaultSchedule;
+    }
 }

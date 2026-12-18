@@ -6,3 +6,4 @@ bin/
 obj/
 TestResults/
 *.DotSettings.user
+Frontend/package-lock.json
