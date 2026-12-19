@@ -100,4 +100,91 @@ public sealed class StopTests
 
         Assert.AreEqual(expected, stop.Cap);
     }
+
+    /// <summary>
+    /// Verifies that the editable catalog fields accept and expose updated values.
+    /// </summary>
+    [TestMethod]
+    public void StopSettersUpdateCatalogFields()
+    {
+        var stop = TestSampleFactory.CreateSampleStop();
+
+        stop.Name = "Updated museum";
+        stop.Description = "Updated description";
+        stop.Latitude = 45;
+        stop.Longitude = 12;
+        stop.IsFixed = false;
+        stop.Status = "Proposed";
+        stop.Cap = "144";
+        stop.Price = 42.50M;
+        stop.Municipality = "Trieste";
+        stop.Province = "TS";
+        stop.SourceUrl = "https://example.com/updated";
+        stop.CoverImageUrl = "https://example.com/cover.jpg";
+
+        DateTime mondayAt1530 = new(2026, 12, 1, 15, 30, 0);
+
+        Assert.AreEqual("Updated museum", stop.Name);
+        Assert.AreEqual("Updated description", stop.Description);
+        Assert.AreEqual(45, stop.Latitude);
+        Assert.AreEqual(12, stop.Longitude);
+        Assert.IsFalse(stop.IsFixed);
+        Assert.IsFalse(stop.IsFree);
+        Assert.IsTrue(stop.IsOpen(mondayAt1530));
+        Assert.AreEqual("Proposed", stop.Status);
+        Assert.AreEqual("00144", stop.Cap);
+        Assert.AreEqual(42.50M, stop.Price);
+        Assert.AreEqual("Trieste", stop.Municipality);
+        Assert.AreEqual("TS", stop.Province);
+        Assert.AreEqual("https://example.com/updated", stop.SourceUrl);
+        Assert.AreEqual("https://example.com/cover.jpg", stop.CoverImageUrl);
+
+        // Price values are rounded to two decimal places and cannot be negative.
+        stop.Price = 42.506M;
+        Assert.AreEqual(42.51M, stop.Price);
+
+        stop.Price = -1M;
+        Assert.AreEqual(0M, stop.Price);
+
+
+        Dictionary<DayOfWeek, GYI.src.dataModels.Stop.TimeLapse> newSchedule = null;
+
+        // A missing schedule is normalized to a usable, non-null schedule.
+        stop.WeekSchedule = newSchedule;
+        Assert.IsNotNull(stop.WeekSchedule);
+        Assert.IsTrue(stop.WeekSchedule.TryGetValue(DayOfWeek.Sunday, out _));
+        Assert.IsTrue(stop.WeekSchedule.TryGetValue(DayOfWeek.Friday, out _));
+
+        // A single day schedule will create a dictionary with only that day and with the time truncated to the minutes
+        newSchedule = new Dictionary<DayOfWeek, GYI.src.dataModels.Stop.TimeLapse>
+        {
+            [DayOfWeek.Monday] = new GYI.src.dataModels.Stop.TimeLapse(
+                new TimeOnly(12, 10, 45), new TimeOnly(13, 15, 12))
+        };
+        stop.WeekSchedule = newSchedule;
+        Assert.AreEqual(new TimeOnly(12, 10), stop.WeekSchedule[DayOfWeek.Monday].Open);
+        Assert.AreEqual(new TimeOnly(13, 15), stop.WeekSchedule[DayOfWeek.Monday].Close);
+        Assert.IsTrue(stop.WeekSchedule.TryGetValue(DayOfWeek.Monday, out _));
+        Assert.IsFalse(stop.WeekSchedule.TryGetValue(DayOfWeek.Friday, out _));
+
+        // A scheduling with equal times will have the ending postponed by one hour
+        newSchedule = new Dictionary<DayOfWeek, GYI.src.dataModels.Stop.TimeLapse>
+        {
+            [DayOfWeek.Monday] = new GYI.src.dataModels.Stop.TimeLapse(
+                new TimeOnly(12, 10, 45), new TimeOnly(12, 10, 12))
+        };
+        stop.WeekSchedule = newSchedule;
+        Assert.AreEqual(new TimeOnly(12, 10), stop.WeekSchedule[DayOfWeek.Monday].Open);
+        Assert.AreEqual(new TimeOnly(13, 10), stop.WeekSchedule[DayOfWeek.Monday].Close);
+
+        // If the closing time is before the opening time, they are switched during assignment
+        newSchedule = new Dictionary<DayOfWeek, GYI.src.dataModels.Stop.TimeLapse>
+        {
+            [DayOfWeek.Monday] = new GYI.src.dataModels.Stop.TimeLapse(
+                new TimeOnly(13, 0), new TimeOnly(12, 0))
+        };
+        stop.WeekSchedule = newSchedule;
+        Assert.AreEqual(new TimeOnly(12, 0), stop.WeekSchedule[DayOfWeek.Monday].Open);
+        Assert.AreEqual(new TimeOnly(13, 0), stop.WeekSchedule[DayOfWeek.Monday].Close);
+    }
 }
