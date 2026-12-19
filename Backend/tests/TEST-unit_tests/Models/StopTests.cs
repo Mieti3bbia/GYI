@@ -52,9 +52,19 @@ public sealed class StopTests
                 "latitude": 12.861341,
                 "longitude": 48.067690,
                 "isFixed": true,
+                "isFree": false,
                 "status": "Accepted",
                 "cap": "00144",
                 "price": 99.99,
+                "weekSchedule": {
+                    "Sunday": {"open":"00:00:00","close":"23:59:00"},
+                    "Monday": {"open":"00:00:00","close":"23:59:00"},
+                    "Tuesday": {"open":"00:00:00","close":"23:59:00"},
+                    "Wednesday": {"open":"00:00:00","close":"23:59:00"},
+                    "Thursday": {"open":"00:00:00","close":"23:59:00"},
+                    "Friday": {"open":"00:00:00","close":"23:59:00"},
+                    "Saturday": {"open":"00:00:00","close":"23:59:00"}
+                },
                 "municipality": "Lignano",
                 "province": "Udine",
                 "sourceUrl": "https://example.com/father-pio-statue",
@@ -68,6 +78,8 @@ public sealed class StopTests
             }
             """);
 
+        // String expectedString = expected.ToJsonString();
+        // String actualString = stop.GetJSONData().ToJsonString();
         Assert.IsTrue(JsonNode.DeepEquals(expected, stop.GetJSONData()));
         Assert.IsTrue(JsonNode.DeepEquals(expected, JsonNode.Parse(((IDataModel)stop).GetJSONDataString())));
     }
