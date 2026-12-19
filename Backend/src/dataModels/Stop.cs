@@ -71,7 +71,7 @@ public class Stop : IDataModel
     public required decimal Price
     {
         get => price;
-        set => price = value < 0 ? 0 : value;
+        set => price = value < 0 ? 0 : decimal.Round(value, 2, MidpointRounding.AwayFromZero);
     }
 
     /// <summary>The stop's weekly opening and closing times.</summary>
@@ -100,7 +100,7 @@ public class Stop : IDataModel
 
                 if (timeLapse.Open.Equals(timeLapse.Close))  // when they are equal, the stop is considered open for one hour
                 {
-                    timeLapse.Close.AddHours(1);
+                    timeLapse.PostponeClosingTime(1, 0);
                     normalizedSchedule[day] = timeLapse;
                 }
                 else  // assuring that the opening time is less than or equal to the closing time
@@ -190,6 +190,18 @@ public class Stop : IDataModel
             set
             {
                 close = new TimeOnly(value.Hour, value.Minute);
+            }
+        }
+
+        internal void PostponeClosingTime(int hours, int minutes)
+        {
+            if (hours > 0)
+            {
+                this.close = this.close.AddHours(hours);
+            }
+            if (minutes > 0)
+            {
+                this.close = this.close.AddMinutes(minutes);
             }
         }
     }
