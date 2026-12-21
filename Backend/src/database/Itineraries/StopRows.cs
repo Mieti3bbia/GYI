@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using GYI.src.dataModels;
 using GYI.src.enumerations;
 using Npgsql;
@@ -37,12 +38,13 @@ internal static class StopRows
         IsFixed = reader.GetBoolean(offset + 9),
         NumericCap = reader.GetDecimal(offset + 10),
         Price = reader.GetDecimal(offset + 11),
-        ProposedBy = ReadNullable<Guid>(reader, offset + 12),
-        CreatedAt = ReadNullable<DateTime>(reader, offset + 13),
-        UpdatedAt = ReadNullable<DateTime>(reader, offset + 14),
-        ApprovedBy = ReadNullable<Guid>(reader, offset + 15),
-        ApprovedAt = ReadNullable<DateTime>(reader, offset + 16),
-        CoverImageUrl = ReadText(reader, offset + 17)
+        WeekSchedule = ReadWeekSchedule(reader, offset + 12),
+        ProposedBy = ReadNullable<Guid>(reader, offset + 13),
+        CreatedAt = ReadNullable<DateTime>(reader, offset + 14),
+        UpdatedAt = ReadNullable<DateTime>(reader, offset + 15),
+        ApprovedBy = ReadNullable<Guid>(reader, offset + 16),
+        ApprovedAt = ReadNullable<DateTime>(reader, offset + 17),
+        CoverImageUrl = ReadText(reader, offset + 18)
     };
 
     /// <summary>Inline draft stops belong to one itinerary and never enter the shared catalog.</summary>
@@ -91,6 +93,7 @@ internal static class StopRows
         command.Parameters.AddWithValue("latitude", details.Latitude!.Value);
         command.Parameters.AddWithValue("cap", decimal.Parse(details.Cap!, CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("price", details.Price!.Value);
+        command.Parameters.AddWithValue("WeekSchedule", details.WeekSchedule);
         command.Parameters.AddWithValue("municipality", details.Municipality!.Trim());
         command.Parameters.AddWithValue("province", details.Province!.Trim());
         command.Parameters.AddWithValue("sourceUrl", NpgsqlDbType.Varchar,
@@ -104,6 +107,26 @@ internal static class StopRows
         return ReadStop(reader);
     }
 
+    // Private Methods
+
+
     private static object OptionalUrl(string? value) =>
         string.IsNullOrWhiteSpace(value) ? DBNull.Value : value.Trim();
+
+    
+    /// <summary>Private method containing the implementation to read a the 'WeekSchedule' read and deserialization</summary>
+    private static Dictionary<DayOfWeek, Stop.TimeLapse>? ReadWeekSchedule(
+        NpgsqlDataReader reader,
+        int ordinal)
+    {
+        if (reader.IsDBNull(ordinal))
+        {
+            return null;  // Stop constructor initialize a default populated Dictionary if 'null' value is provided
+        }
+
+        var json = reader.GetString(ordinal);
+
+        return JsonSerializer.Deserialize<Dictionary<DayOfWeek, Stop.TimeLapse>>(json)
+            ?? null;
+    }
 }
