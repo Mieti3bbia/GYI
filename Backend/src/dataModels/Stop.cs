@@ -74,8 +74,12 @@ public class Stop : IDataModel
         set => price = value < 0 ? 0 : decimal.Round(value, 2, MidpointRounding.AwayFromZero);
     }
 
-    /// <summary>The stop's weekly opening and closing times.</summary>
-    public Dictionary<DayOfWeek, TimeLapse> WeekSchedule
+    /// <summary>
+    /// The stop's weekly opening and closing times.
+    /// If the class instance is initialized having this parameter provided as 'null', 
+    ///     then a default populated Dictionary<> is constructed through a private static method.
+    /// </summary>
+    public Dictionary<DayOfWeek, TimeLapse>? WeekSchedule
     {
         get;
         set
