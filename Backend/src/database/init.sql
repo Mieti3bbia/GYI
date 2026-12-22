@@ -119,6 +119,35 @@ CREATE TABLE IF NOT EXISTS fyi.itinerary_publication_history (
 CREATE INDEX IF NOT EXISTS itinerary_publication_history_itinerary
     ON fyi.itinerary_publication_history (itinerary_id, id);
 
+CREATE TABLE IF NOT EXISTS fyi.itinerary_participation_history (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    itinerary_id uuid NOT NULL REFERENCES fyi.itinerary (id) ON DELETE CASCADE,
+    previous_accepts_economic_stops boolean NOT NULL,
+    accepts_economic_stops boolean NOT NULL,
+    editor_id uuid NOT NULL REFERENCES fyi.users (id),
+    changed_at timestamptz NOT NULL,
+    CHECK (previous_accepts_economic_stops <> accepts_economic_stops)
+);
+
+CREATE INDEX IF NOT EXISTS itinerary_participation_history_itinerary
+    ON fyi.itinerary_participation_history (itinerary_id, id);
+
+CREATE OR REPLACE FUNCTION fyi.archive_itinerary_participation_change()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO fyi.itinerary_participation_history
+        (itinerary_id, previous_accepts_economic_stops, accepts_economic_stops, editor_id, changed_at)
+    VALUES (NEW.id, OLD.accepts_economic_stops, NEW.accepts_economic_stops, NEW.updated_by, clock_timestamp());
+    RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS archive_itinerary_participation_change ON fyi.itinerary;
+CREATE TRIGGER archive_itinerary_participation_change
+    AFTER UPDATE OF accepts_economic_stops ON fyi.itinerary
+    FOR EACH ROW
+    WHEN (OLD.accepts_economic_stops IS DISTINCT FROM NEW.accepts_economic_stops)
+    EXECUTE FUNCTION fyi.archive_itinerary_participation_change();
+
 ALTER TABLE fyi.stop
     ADD COLUMN IF NOT EXISTS draft_itinerary_id uuid REFERENCES fyi.itinerary (id);
 
