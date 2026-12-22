@@ -147,6 +147,60 @@ describe('Operator workspace', () => {
     expect(list.querySelector('button[aria-label^="Ritira "]')).toBeNull();
   });
 
+  it('edits weekly availability and duration, rejecting overlapping ranges', async () => {
+    const http = TestBed.inject(HttpTestingController);
+    const harness = await openOperator(http);
+    const availability = [{ day: 1, start: '09:00', end: '10:00' }];
+    const proposal = {
+      ...pendingExperience,
+      stop: { ...experience, availability, durationMinutes: 60 },
+    };
+    http.expectOne('/api/economic-stops/open').flush([collaboration]);
+    http.expectOne('/api/economic-stops/mine').flush([proposal]);
+    http
+      .expectOne('/api/economic-stops/notifications')
+      .flush({ caps: [], notifications: [], notificationsEnabled: true });
+    harness.detectChanges();
+    const page = harness.routeNativeElement!;
+    expect(page.querySelector('.proposal-table')?.textContent).toContain('Lunedì: 09:00–10:00');
+    page.querySelector<HTMLButtonElement>('button[aria-label="Modifica Degustazione"]')!.click();
+    http.expectOne('/api/itineraries/public/trip').flush(collaboration);
+    harness.detectChanges();
+    const submit = page.querySelector<HTMLButtonElement>('#operator-compose button[type=submit]')!;
+    expect(submit.disabled).toBe(true);
+    expect(page.querySelector<HTMLInputElement>('#economic-duration')!.value).toBe('60');
+    const add = Array.from(
+      page.querySelectorAll<HTMLButtonElement>('#operator-compose button'),
+    ).find((button) => button.textContent?.includes('Aggiungi fascia'))!;
+    add.click();
+    harness.detectChanges();
+    const times = page.querySelectorAll<HTMLInputElement>('.availability-range input[type=time]');
+    const setTime = (input: HTMLInputElement, value: string) => {
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      harness.detectChanges();
+    };
+    setTime(times[2], '09:30');
+    setTime(times[3], '11:00');
+    expect(submit.disabled).toBe(true);
+    expect(page.textContent).toContain('non possono sovrapporsi');
+    setTime(times[2], '10:00');
+    expect(submit.disabled).toBe(false);
+    submit.click();
+    const request = http.expectOne({
+      method: 'PUT',
+      url: '/api/economic-stops/mine/' + experience.id,
+    });
+    expect(request.request.body).toMatchObject({
+      availability: [...availability, { day: 1, start: '10:00', end: '11:00' }],
+      durationMinutes: 60,
+      revision: 1,
+    });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    http.expectOne('/api/economic-stops/open').flush([collaboration]);
+    http.expectOne('/api/economic-stops/mine').flush([proposal]);
+  });
+
   it('previews the radius separately from saving it and selects the matching directed segment', async () => {
     const http = TestBed.inject(HttpTestingController);
     const harness = await openOperator(http);

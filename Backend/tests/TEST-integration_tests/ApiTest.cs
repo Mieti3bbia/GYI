@@ -154,7 +154,7 @@ public abstract class ApiTest
     /// <summary>Builds a valid fixed stop with a predictable name and coordinates derived from its index.</summary>
     protected static DraftStopDetails StopInput(int index = 1, string cap = "60121") =>
         new($"Tappa {index}", $"Visita {index}", 43.5m + index / 100m, 13.4m + index / 100m,
-            cap, 0, "Ancona", "AN", null);
+            cap, 0, null, "Ancona", "AN", null);
 
     /// <summary>Creates a shared catalog stop through the editor API and returns the persisted response.</summary>
     protected static Task<Stop> CreateStopAsync(HttpClient editor, DraftStopDetails input) =>

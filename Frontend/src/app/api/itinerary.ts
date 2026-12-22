@@ -90,12 +90,24 @@ export interface Segment {
 
 export type EconomicStopSegment = Pick<Segment, 'departureStopId' | 'arrivalStopId'>;
 
-export interface EconomicStopInput extends StopPosition, EconomicStopSegment {
+/** Weekly availability, with Monday = 1, Sunday = 7 and times in HH:mm format. */
+export interface EconomicStopTimeRange {
+  day: number;
+  start: string;
+  end: string;
+}
+
+export interface EconomicStopTiming {
+  availability?: EconomicStopTimeRange[] | null;
+  durationMinutes?: number | null;
+}
+
+export interface EconomicStopInput extends StopPosition, EconomicStopSegment, EconomicStopTiming {
   itineraryId: string;
   price: number;
 }
 
-export interface EconomicStop extends StopPosition, EconomicStopSegment {
+export interface EconomicStop extends StopPosition, EconomicStopSegment, EconomicStopTiming {
   id: string;
   price: number;
 }

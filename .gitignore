@@ -1,7 +1,9 @@
+.agents
 .env
 .env.*
 !.env.example
 appsettings.Development.json
+/Backend/.pgpass
 bin/
 obj/
 TestResults/

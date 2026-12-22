@@ -5,6 +5,7 @@ using GYI.src.dataModels;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using System.Text.Json;
+using System.Reflection;
 using static tests.WebFixture;
 
 namespace tests.Controllers;
@@ -85,6 +86,61 @@ public sealed class EconomicStopsControllerTests
         using var store = SingleCall<IEconomicStopStore>.NoCalls();
         decimal? amount = price is null ? null : decimal.Parse(price, System.Globalization.CultureInfo.InvariantCulture);
         Validation(await Controller(store.Object).Submit(Input with { Price = amount }, default), "price");
+    }
+
+    [TestMethod]
+    [DataRow("day")]
+    [DataRow("time")]
+    [DataRow("overnight")]
+    [DataRow("overlap")]
+    [DataRow("null")]
+    [DataRow("duration")]
+    public async Task RejectsInvalidExperienceTiming(string defect)
+    {
+        using var store = SingleCall<IEconomicStopStore>.NoCalls();
+        var input = defect switch
+        {
+            "day" => Input with { Availability = [new(0, "09:00", "10:00")] },
+            "time" => Input with { Availability = [new(1, "9:00", "10:00")] },
+            "overnight" => Input with { Availability = [new(1, "23:00", "01:00")] },
+            "overlap" => Input with { Availability = [new(1, "09:00", "11:00"), new(1, "10:00", "12:00")] },
+            "null" => Input with { Availability = [null] },
+            _ => Input with { DurationMinutes = 0 }
+        };
+        Validation(await Controller(store.Object).Submit(input, default),
+            defect == "duration" ? "durationMinutes" : "availability");
+    }
+
+    [TestMethod]
+    public async Task SubmissionNormalizesValidTimingBeforeSaving()
+    {
+        var store = DispatchProxy.Create<IEconomicStopStore, TimingStore>();
+        var capture = (TimingStore)store;
+        var input = Input with
+        {
+            Availability = [new(2, "14:00", "15:00"), new(1, "10:00", "11:00"), new(1, "09:00", "10:00")],
+            DurationMinutes = 90
+        };
+        Status(await Controller(store).Submit(input, default), 201);
+        Assert.IsNotNull(capture.Input);
+        Assert.AreEqual(90, capture.Input.DurationMinutes);
+        CollectionAssert.AreEqual(new[]
+        {
+            new EconomicStopTimeRange(1, "09:00", "10:00"), new(1, "10:00", "11:00"),
+            new(2, "14:00", "15:00")
+        }, capture.Input.Availability);
+    }
+
+    public class TimingStore : DispatchProxy
+    {
+        public EconomicStopInput? Input { get; private set; }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            Assert.AreEqual(nameof(IEconomicStopStore.SubmitAsync), targetMethod?.Name);
+            Input = (EconomicStopInput)args![1]!;
+            return Task.FromResult((ProposalWriteResult.Saved, (Guid?)Proposal));
+        }
     }
 
     /// <summary>

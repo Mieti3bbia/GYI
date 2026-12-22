@@ -30,12 +30,14 @@ import { DialogClose } from '../ui/dialog-close';
 import { UiIcon } from '../ui/ui-icon';
 import { InboxDialog } from './inbox';
 import { ProposalComposer, type ProposalEdit } from './proposal-composer';
+import { ExperienceTiming } from '../stops/experience-timing';
 
 /** Manages the operator's opportunities, experience proposals, geographic preview, and inbox. */
 @Component({
   providers: [InboxState],
   imports: [
     DialogClose,
+    ExperienceTiming,
     LogoutButton,
     InboxDialog,
     ProposalComposer,

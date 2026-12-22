@@ -53,6 +53,13 @@ describe workflows behind these interfaces.
   delivers the decision. The [database triggers](Backend/src/database/init.sql)
   archive the previous state and notify matching operators when participation opens.
   Failed writes roll back the entire transaction, including these effects.
+  Economic proposals may include a duration in whole minutes and weekly availability
+  with multiple non-overlapping same-day time ranges. If availability is specified,
+  days without ranges are closed; otherwise availability is unspecified. These details
+  are preserved in proposal history and shown to editors and visitors.
+  The API represents availability as `[{ "day": 1, "start": "09:00", "end": "12:00" }]`,
+  with Monday = 1 and Sunday = 7; `null` means unspecified and `[]` means closed all week.
+  The optional `durationMinutes` is a positive integer.
 
 ## Backend tests
 
@@ -166,7 +173,8 @@ PostgreSQL, and configures the API to use that container for this run. If the
 container is unavailable, the launcher stops with an error so the API cannot
 start with a different database. The container holds the demo itineraries.
 
-In a second terminal at the repository root, start Angular.
+In a second terminal at the repository root, start Angular with Node.js 22 LTS
+(22.12.0 or newer in the 22.x line).
 
 ```powershell
 Set-Location Frontend
@@ -174,9 +182,33 @@ npm ci
 npm start
 ```
 
+If you run `npm start` from Rider, select a compatible **Node runtime** in the
+npm run configuration too. Rider can use a different Node version from the
+terminal; older versions can fail to load Vite with `ERR_REQUIRE_ESM`.
+
 Open `http://localhost:4200/` to see the published itineraries. The editor area
 also shows drafts. You can check the public list at
 `http://localhost:5000/api/itineraries/public`.
+
+### Run or debug the backend in Rider
+
+Open [FYI.csproj](Backend/FYI.csproj) in Rider and select
+**FYI - PostgreSQL locale** from the run configurations. This profile connects
+only to PostgreSQL at `127.0.0.1:5432` with database and user `postgres`; it
+does not fall back to Supabase. Start the `gyi-us01-demo` container first
+(`podman start gyi-us01-demo` or `docker start gyi-us01-demo`, depending on
+your setup).
+
+Create `Backend/.pgpass` with the following line, replacing the placeholder
+with the container's PostgreSQL password. Escape any `:` or `\` in the
+password with a backslash. This file is ignored by Git.
+
+```text
+127.0.0.1:5432:postgres:postgres:<local PostgreSQL password>
+```
+
+Then use **Run** or **Debug** in Rider. The API listens at
+`http://localhost:5000`. Start Angular separately as above.
 
 ### Run against Supabase
 
@@ -186,7 +218,7 @@ connection URI from Supabase. Never commit real credentials.
 ```powershell
 Set-Location Backend
 $env:ASPNETCORE_ENVIRONMENT = 'Development'
-dotnet run --urls http://localhost:5000
+dotnet run --no-launch-profile --urls http://localhost:5000
 ```
 
 `GET http://localhost:5000/api/itineraries/public` lists the published itineraries.

@@ -58,6 +58,7 @@
                 <li>
                   <span>{{ variant.name }}</span>
                   <small>{{ experiencePrice(variant.price) }}</small>
+                  <app-experience-timing [timing]="variant" />
                 </li>
               }
             </ol>
@@ -100,6 +101,7 @@
               <div class="expense">
                 <strong>{{ option.name }}</strong> · {{ experiencePrice(option.price)
                 }}<small>{{ leg.stop.name }} → {{ leg.next.name }}</small>
+                <app-experience-timing [timing]="option" />
               </div>
             }
           }

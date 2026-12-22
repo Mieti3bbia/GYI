@@ -15,6 +15,7 @@ import type { CatalogFilters, PublishedItinerary } from '../api/itinerary';
 import { LoginDialog } from '../auth/login-dialog';
 import { RouteMap } from '../map/route-map';
 import { StopLinks } from '../stops/stop-links';
+import { ExperienceTiming } from '../stops/experience-timing';
 import { euros, experiencePrice, formatPrice } from '../ui/format';
 import { Navbar } from '../ui/navbar';
 import { DialogClose } from '../ui/dialog-close';
@@ -28,6 +29,7 @@ import { VisitPlan } from './visit-plan';
 @Component({
   imports: [
     DialogClose,
+    ExperienceTiming,
     ItineraryCatalog,
     LoginDialog,
     Navbar,

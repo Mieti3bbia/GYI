@@ -2,6 +2,9 @@ using System.Text.Json.Serialization;
 
 namespace GYI.src.dataModels;
 
+/// <summary>A weekly time range; Monday is 1 and Sunday is 7, with times in HH:mm format.</summary>
+public sealed record EconomicStopTimeRange(int Day, string? Start, string? End);
+
 /// <summary>Validated experience details passed to the store for a submission or revision.</summary>
 /// <param name="ItineraryId">The itinerary receiving the proposal.</param>
 /// <param name="DepartureStopId">The first fixed stop on the selected segment.</param>
@@ -11,12 +14,16 @@ namespace GYI.src.dataModels;
 /// <param name="Latitude">The validated north-south coordinate.</param>
 /// <param name="Longitude">The validated east-west coordinate.</param>
 /// <param name="Price">The nonnegative price per person in euros.</param>
+/// <param name="Availability">Weekly ranges, or null when unspecified; an empty array means closed all week.</param>
+/// <param name="DurationMinutes">The optional positive duration in minutes.</param>
 public sealed record EconomicStopInput(Guid ItineraryId, Guid DepartureStopId, Guid ArrivalStopId,
-    string Name, string Description, decimal Latitude, decimal Longitude, decimal Price)
+    string Name, string Description, decimal Latitude, decimal Longitude, decimal Price,
+    EconomicStopTimeRange[]? Availability = null, int? DurationMinutes = null)
 {
     /// <summary>Compares only editable data when deciding whether a revision changes the proposal.</summary>
     internal EconomicStopVariant AsVariant(Guid proposalId) =>
-        new(proposalId, DepartureStopId, ArrivalStopId, Name, Description, Latitude, Longitude, Price);
+        new(proposalId, DepartureStopId, ArrivalStopId, Name, Description, Latitude, Longitude, Price,
+            Availability, DurationMinutes);
 }
 
 /// <summary>Experience details shared between proposal views and the public optional route choices.</summary>
@@ -28,8 +35,11 @@ public sealed record EconomicStopInput(Guid ItineraryId, Guid DepartureStopId, G
 /// <param name="Latitude">The map latitude.</param>
 /// <param name="Longitude">The map longitude.</param>
 /// <param name="Price">The price per person in euros. Zero represents a free experience.</param>
+/// <param name="Availability">Weekly ranges, or null when unspecified; an empty array means closed all week.</param>
+/// <param name="DurationMinutes">The optional positive duration in minutes.</param>
 public sealed record EconomicStopVariant(Guid Id, Guid DepartureStopId, Guid ArrivalStopId,
-    string Name, string Description, decimal Latitude, decimal Longitude, decimal Price);
+    string Name, string Description, decimal Latitude, decimal Longitude, decimal Price,
+    EconomicStopTimeRange[]? Availability = null, int? DurationMinutes = null);
 
 /// <summary>A proposal in an operator or editor view, including its current moderation state.</summary>
 /// <param name="Stop">The proposed experience and segment IDs.</param>

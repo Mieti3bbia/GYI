@@ -321,7 +321,14 @@ describe('Home', () => {
     const http = TestBed.inject(HttpTestingController);
     http.expectOne('/api/itineraries/public').flush([collaboration]);
     const free = { ...experience, id: 'free', name: 'Ingresso libero', price: 0 };
-    const museum = { ...experience, id: 'museum', name: 'Visita al museo', price: 7.5 };
+    const museum = {
+      ...experience,
+      id: 'museum',
+      name: 'Visita al museo',
+      price: 7.5,
+      availability: [{ day: 2, start: '09:00', end: '12:00' }],
+      durationMinutes: 45,
+    };
     http.expectOne('/api/itineraries/public/trip').flush({
       ...collaboration,
       acceptsEconomicStops: false,
@@ -331,6 +338,8 @@ describe('Home', () => {
     const map = harness.routeDebugElement!.query(By.directive(RouteMap))
       .componentInstance as RouteMap;
     const page = harness.routeNativeElement!;
+    expect(page.querySelector('.route-variants')?.textContent).toContain('Martedì: 09:00–12:00');
+    expect(page.querySelector('.route-variants')?.textContent).toContain('Durata: 45 min');
     const [museumChoice, freeChoice, paidChoice] =
       page.querySelectorAll<HTMLInputElement>('.route-variants input');
     const directions = page.querySelector<HTMLAnchorElement>(

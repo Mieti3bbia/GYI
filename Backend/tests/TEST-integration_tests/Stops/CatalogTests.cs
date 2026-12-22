@@ -20,7 +20,7 @@ public sealed class CatalogTests : ApiTest
         var editor = await LoginAsync("editor2");
         var actor = (await GetAsync<Identity>(editor, Session)).Id;
         var input = new DraftStopDetails("  Museo civico  ", "  Visita alle collezioni  ",
-            41.90234m, 12.49321m, "00144", 8.45m, "  Roma  ", "  RM  ", "  https://example.test/museo  ",
+            41.90234m, 12.49321m, "00144", 8.45m, null, "  Roma  ", "  RM  ", "  https://example.test/museo  ",
             "  https://example.test/museo.jpg  ");
         var created = await CreateStopAsync(editor, input);
         var fixedStop = (await GetAsync<Stop[]>(await LoginAsync(), Catalog + "/fixed")).Single();

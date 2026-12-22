@@ -207,6 +207,56 @@
             <p class="error">Inserisci un prezzo valido con al massimo due decimali.</p>
           }
         </div>
+        <div class="field">
+          <label for="economic-duration">Durata (minuti, facoltativa)</label>
+          <input
+            id="economic-duration"
+            formControlName="durationMinutes"
+            type="number"
+            min="1"
+            step="1"
+          />
+          @if (form.controls.durationMinutes.touched && form.controls.durationMinutes.invalid) {
+            <p class="error">Inserisci una durata positiva in minuti interi.</p>
+          }
+        </div>
+        <div class="field">
+          <label>
+            <input type="checkbox" formControlName="availabilitySpecified" />
+            Specifica giorni e fasce orarie
+          </label>
+          @if (form.controls.availabilitySpecified.value) {
+            <p>I giorni senza fasce sono chiusi. Le fasce devono terminare nello stesso giorno.</p>
+            <div formArrayName="availability">
+              @for (range of form.controls.availability.controls; track range; let index = $index) {
+                <div class="availability-range" [formGroupName]="index">
+                  <label>
+                    Giorno
+                    <select formControlName="day">
+                      @for (day of weekdays; track $index) {
+                        <option [ngValue]="$index + 1">{{ day }}</option>
+                      }
+                    </select>
+                  </label>
+                  <label>Inizio <input type="time" formControlName="start" /></label>
+                  <label>Fine <input type="time" formControlName="end" /></label>
+                  <button
+                    type="button"
+                    class="secondary"
+                    (click)="removeRange(index)"
+                    [attr.aria-label]="'Rimuovi fascia ' + (index + 1)"
+                  >
+                    Rimuovi
+                  </button>
+                </div>
+              }
+            </div>
+            <button type="button" class="secondary" (click)="addRange()">Aggiungi fascia</button>
+            @if (availabilityError(); as error) {
+              <p class="error" role="alert">{{ error }}</p>
+            }
+          }
+        </div>
         @if (saveError(); as error) {
           <p class="error" role="alert">{{ error }}</p>
         }
@@ -219,6 +269,7 @@
               loadingDetail() ||
               !selectedSegment() ||
               form.invalid ||
+              !!availabilityError() ||
               unchanged()
             "
           >
