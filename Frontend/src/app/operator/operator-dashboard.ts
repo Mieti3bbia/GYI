@@ -13,11 +13,12 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { OperatorSettings, type OpportunityChoice } from './operator-settings';
 import { InboxState } from './inbox-state';
-import { finalize, forkJoin } from 'rxjs';
+import { catchError, finalize, forkJoin, map, of, Subject, switchMap } from 'rxjs';
 import { ItinerariesApi } from '../api/itineraries-api';
 import {
   EconomicStopProposal,
   EconomicStopProposalHistoryEntry,
+  ItineraryDetail,
   ItineraryNotification,
   proposalStatus,
 } from '../api/itinerary';
@@ -76,6 +77,38 @@ export class OperatorDashboard {
   protected readonly withdrawal = signal<EconomicStopProposal | null>(null);
   protected readonly withdrawalError = signal<string | null>(null);
   protected readonly withdrawalNotice = signal<string | null>(null);
+  protected readonly copyTarget = signal<EconomicStopProposal | null>(null);
+  protected readonly copyItineraryId = signal('');
+  protected readonly copyDetail = signal<ItineraryDetail | null>(null);
+  protected readonly copySegmentOrder = signal('');
+  protected readonly copyLoading = signal(false);
+  protected readonly copyError = signal<string | null>(null);
+  protected readonly copyNotice = signal<string | null>(null);
+  private readonly copyDetailRequests = new Subject<string>();
+  protected readonly copySegments = computed(() => {
+    const detail = this.copyDetail();
+    if (!detail?.acceptsEconomicStops) return [];
+    const names = new Map(detail.stops.map(({ id, name }) => [id, name]));
+    return detail.segments.map((segment) => ({
+      ...segment,
+      departureName: names.get(segment.departureStopId) ?? 'Partenza',
+      arrivalName: names.get(segment.arrivalStopId) ?? 'Arrivo',
+    }));
+  });
+  protected readonly copySegment = computed(() =>
+    this.copySegments().find(({ order }) => String(order) === this.copySegmentOrder()),
+  );
+  protected readonly copySameSegment = computed(() => {
+    const source = this.copyTarget();
+    const segment = this.copySegment();
+    return (
+      !!source &&
+      !!segment &&
+      source.itineraryId === this.copyItineraryId() &&
+      source.stop.departureStopId === segment.departureStopId &&
+      source.stop.arrivalStopId === segment.arrivalStopId
+    );
+  });
   protected readonly history = signal<{
     title: string;
     entries: EconomicStopProposalHistoryEntry[] | null;
@@ -88,7 +121,80 @@ export class OperatorDashboard {
   private readonly performWrite = bindRequest(this.saving);
 
   constructor() {
+    this.copyDetailRequests
+      .pipe(
+        switchMap((id) =>
+          id
+            ? this.api.publicDetail(id).pipe(
+                map((detail) => ({ id, detail })),
+                catchError(() => of({ id, detail: null })),
+              )
+            : of({ id, detail: null }),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(({ id, detail }) => {
+        if (!id) return;
+        this.copyLoading.set(false);
+        this.copyDetail.set(detail);
+        if (!detail) this.copyError.set('Impossibile caricare i segmenti dell’itinerario.');
+        else if (!detail.acceptsEconomicStops || !detail.segments.length)
+          this.copyError.set('L’itinerario non accetta più nuove proposte.');
+      });
     this.refresh();
+  }
+
+  protected showCopy(proposal: EconomicStopProposal, dialog: HTMLDialogElement): void {
+    if (this.loading() || this.saving() || this.editing()) return;
+    this.copyNotice.set(null);
+    this.copyTarget.set(proposal);
+    this.selectCopyItinerary('');
+    dialog.showModal();
+  }
+
+  protected selectCopyItinerary(id: string): void {
+    this.copyItineraryId.set(id);
+    this.copySegmentOrder.set('');
+    this.copyDetail.set(null);
+    this.copyError.set(null);
+    this.copyLoading.set(!!id);
+    this.copyDetailRequests.next(id);
+  }
+
+  protected resetCopy(): void {
+    this.copyTarget.set(null);
+    this.selectCopyItinerary('');
+  }
+
+  protected copy(dialog: HTMLDialogElement): void {
+    const target = this.copyTarget();
+    const segment = this.copySegment();
+    if (!target || !segment || this.copySameSegment() || this.copyLoading() || this.saving())
+      return;
+    this.copyError.set(null);
+    this.performWrite(
+      this.api.copyProposal(target.stop.id, this.copyItineraryId(), {
+        departureStopId: segment.departureStopId,
+        arrivalStopId: segment.arrivalStopId,
+      }),
+      {
+        next: () => {
+          this.copyNotice.set(
+            `Copia di «${target.stop.name}» inviata e in attesa di approvazione.`,
+          );
+          dialog.close();
+          this.refresh();
+        },
+        error: (error) => {
+          const fields = error.error?.errors as Record<string, string[]> | undefined;
+          this.copyError.set(
+            Object.values(fields ?? {})[0]?.[0] ??
+              error.error?.detail ??
+              'Impossibile copiare la proposta.',
+          );
+        },
+      },
+    );
   }
 
   protected refresh(preferredItinerary?: string, onLoaded?: (success: boolean) => void): void {

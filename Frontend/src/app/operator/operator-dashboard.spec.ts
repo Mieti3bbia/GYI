@@ -147,6 +147,83 @@ describe('Operator workspace', () => {
     expect(list.querySelector('button[aria-label^="Ritira "]')).toBeNull();
   });
 
+  it('copies any owned proposal to a different itinerary and reports conflicts', async () => {
+    const http = TestBed.inject(HttpTestingController);
+    const harness = await openOperator(http);
+    const destination = { ...collaboration, id: 'other-trip', title: 'Altro itinerario' };
+    const proposals = ['pending', 'approved', 'rejected', 'withdrawn', 'removed', 'obsolete'].map(
+      (status, index) => ({
+        ...pendingExperience,
+        stop: {
+          ...experience,
+          id: index ? 'experience-' + index : experience.id,
+          name: 'Visita ' + index,
+        },
+        status,
+      }),
+    );
+    http.expectOne('/api/economic-stops/open').flush([collaboration, destination]);
+    http.expectOne('/api/economic-stops/mine').flush(proposals);
+    http
+      .expectOne('/api/economic-stops/notifications')
+      .flush({ caps: [], notifications: [], notificationsEnabled: true });
+    harness.detectChanges();
+    const page = harness.routeNativeElement!;
+    expect(page.querySelectorAll('button[aria-label^="Copia "]')).toHaveLength(6);
+    const dialog = dialogIn(page, '.copy-dialog');
+    page.querySelector<HTMLButtonElement>('button[aria-label="Copia Visita 0"]')!.click();
+    harness.detectChanges();
+    const itinerary = dialog.querySelector<HTMLSelectElement>('#copy-itinerary')!;
+    const chooseItinerary = (id: string) => {
+      itinerary.value = id;
+      itinerary.dispatchEvent(new Event('change', { bubbles: true }));
+      http
+        .expectOne('/api/itineraries/public/' + id)
+        .flush(id === destination.id ? destination : collaboration);
+      harness.detectChanges();
+    };
+    const chooseSegment = () => {
+      const segment = dialog.querySelector<HTMLSelectElement>('#copy-segment')!;
+      segment.value = '1';
+      segment.dispatchEvent(new Event('change', { bubbles: true }));
+      harness.detectChanges();
+    };
+    const submit = () =>
+      Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((button) =>
+        button.textContent?.includes('Invia copia'),
+      )!;
+    chooseItinerary(collaboration.id);
+    chooseSegment();
+    expect(dialog.textContent).toContain('segmento diverso');
+    expect(submit().disabled).toBe(true);
+    chooseItinerary(destination.id);
+    chooseSegment();
+    expect(submit().disabled).toBe(false);
+    submit().click();
+    const url = '/api/economic-stops/mine/' + experience.id + '/copy';
+    const request = http.expectOne({ method: 'POST', url });
+    expect(request.request.body).toEqual({
+      itineraryId: destination.id,
+      departureStopId: 'a',
+      arrivalStopId: 'b',
+    });
+    request.flush(
+      { detail: 'La partecipazione è chiusa.' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    harness.detectChanges();
+    expect(dialog.textContent).toContain('La partecipazione è chiusa.');
+    submit().click();
+    http
+      .expectOne({ method: 'POST', url })
+      .flush({ id: 'copy', status: 'pending' }, { status: 201, statusText: 'Created' });
+    http.expectOne('/api/economic-stops/open').flush([collaboration, destination]);
+    http.expectOne('/api/economic-stops/mine').flush(proposals);
+    harness.detectChanges();
+    expect(dialog.open).toBe(false);
+    expect(page.textContent).toContain('in attesa di approvazione');
+  });
+
   it('edits weekly availability and duration, rejecting overlapping ranges', async () => {
     const http = TestBed.inject(HttpTestingController);
     const harness = await openOperator(http);

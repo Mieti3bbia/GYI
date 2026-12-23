@@ -11,6 +11,7 @@ import type {
   StopDetails,
   DraftStopChange,
   EconomicStopInput,
+  EconomicStopSegment,
   EconomicStopProposalHistoryEntry,
   EconomicStopProposal,
   OperatorInbox,
@@ -136,6 +137,13 @@ export class ItinerariesApi {
     return this.http.post<{ id: string; status: 'pending' }>(
       `${this.proposalsPath}/mine/${id}/resubmit`,
       input,
+    );
+  }
+
+  copyProposal(id: string, itineraryId: string, segment: EconomicStopSegment) {
+    return this.http.post<{ id: string; status: 'pending' }>(
+      `${this.proposalsPath}/mine/${id}/copy`,
+      { itineraryId, ...segment },
     );
   }
 

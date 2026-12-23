@@ -2,14 +2,6 @@ using FYI.Application;
 using FYI.Managers.Database;
 using Npgsql;
 
-// Fill local configuration from .env while giving the process environment precedence.
-var envPath = Path.Combine(Environment.CurrentDirectory, ".env");
-if (File.Exists(envPath))
-{
-    using var envFile = File.OpenRead(envPath);
-    DotNetEnv.Env.Load(envFile, new DotNetEnv.LoadOptions(clobberExistingVars: false));
-}
-
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
 builder.Services.AddApiSessions();
@@ -45,7 +37,7 @@ if (!await initializer.InitializeAsync())
 }
 
 // The controller routes use demo session identities and are exposed in development.
-if (app.Environment.IsDevelopment())
+if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Docker"))
 {
     app.UseAuthentication();
     app.UseAuthorization();

@@ -108,6 +108,9 @@
         @if (withdrawalNotice(); as notice) {
           <p class="workspace-notice success" role="status">{{ notice }}</p>
         }
+        @if (copyNotice(); as notice) {
+          <p class="workspace-notice success" role="status">{{ notice }}</p>
+        }
         @if (!proposals().length && !loading() && !loadError()) {
           <p class="workspace-notice">Non hai ancora inviato proposte.</p>
         }
@@ -154,6 +157,14 @@
                       <details>
                         <summary>Dettagli della tappa</summary>
                         <p>Operatore {{ proposal.operatorName }}</p>
+                        @if (proposal.copiedFromId; as originalId) {
+                          <p>
+                            Copia della proposta {{ originalId }}
+                            @if (proposal.copiedAt; as date) {
+                              · <time [attr.datetime]="date">{{ formatTimestamp(date) }}</time>
+                            }
+                          </p>
+                        }
                         <ng-container
                           *ngTemplateOutlet="
                             experienceDetails;
@@ -179,6 +190,15 @@
                     </td>
                     <td>
                       <div class="actions">
+                        <button
+                          type="button"
+                          class="secondary"
+                          [disabled]="loading() || saving() || !!editing()"
+                          [attr.aria-label]="'Copia ' + proposal.stop.name"
+                          (click)="showCopy(proposal, copyDialog)"
+                        >
+                          Copia
+                        </button>
                         @if (canEdit(proposal)) {
                           <button
                             type="button"
@@ -250,6 +270,83 @@
       </section>
     </main>
   </div>
+
+  <dialog
+    #copyDialog
+    class="modal-dialog operator-dialog copy-dialog"
+    aria-labelledby="copy-title"
+    (cancel)="saving() ? $event.preventDefault() : null"
+    (close)="copyDialog.open ? null : resetCopy()"
+  >
+    <h2 id="copy-title">Copia proposta</h2>
+    @if (copyTarget(); as target) {
+      <p>
+        La copia di «{{ target.stop.name }}» mantiene tutti i dati e sarà inviata per approvazione.
+      </p>
+      <p>
+        Segmento originale: {{ target.itineraryTitle }} · {{ target.departureName }} →
+        {{ target.arrivalName }}
+      </p>
+      <div class="field">
+        <label for="copy-itinerary">Itinerario di destinazione</label>
+        <select
+          id="copy-itinerary"
+          #copyItinerary
+          [value]="copyItineraryId()"
+          [disabled]="saving()"
+          (change)="selectCopyItinerary(copyItinerary.value)"
+        >
+          <option value="">Scegli un itinerario</option>
+          @for (itinerary of itineraries(); track itinerary.id) {
+            <option [value]="itinerary.id">{{ itinerary.title }}</option>
+          }
+        </select>
+      </div>
+      @if (!itineraries().length) {
+        <p>Nessun itinerario accetta nuove proposte.</p>
+      }
+      @if (copyLoading()) {
+        <p role="status">Caricamento dei segmenti…</p>
+      }
+      <div class="field">
+        <label for="copy-segment">Segmento di destinazione</label>
+        <select
+          id="copy-segment"
+          #copySegmentSelect
+          [value]="copySegmentOrder()"
+          [disabled]="saving() || copyLoading() || !copySegments().length"
+          (change)="copySegmentOrder.set(copySegmentSelect.value)"
+        >
+          <option value="">Scegli un segmento</option>
+          @for (segment of copySegments(); track segment.order) {
+            <option [value]="segment.order">
+              {{ segment.departureName }} → {{ segment.arrivalName }}
+            </option>
+          }
+        </select>
+      </div>
+      @if (copySameSegment()) {
+        <p class="error" role="alert">
+          Scegli un segmento diverso da quello della proposta originale.
+        </p>
+      }
+      @if (copyError(); as error) {
+        <p class="error" role="alert">{{ error }}</p>
+      }
+      <div class="actions">
+        <button type="button" class="secondary" [disabled]="saving()" (click)="copyDialog.close()">
+          Annulla
+        </button>
+        <button
+          type="button"
+          [disabled]="saving() || copyLoading() || !copySegment() || copySameSegment()"
+          (click)="copy(copyDialog)"
+        >
+          {{ saving() ? 'Invio in corso…' : 'Invia copia' }}
+        </button>
+      </div>
+    }
+  </dialog>
 
   <dialog
     #withdrawDialog
