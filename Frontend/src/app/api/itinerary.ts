@@ -137,6 +137,8 @@ export interface EconomicStopProposal extends EconomicStopProposalHistoryEntry {
   itineraryTitle: string;
   operatorName: string;
   resubmittedFromId?: string | null;
+  copiedFromId?: string | null;
+  copiedAt?: string | null;
 }
 
 export interface ActivityArea {

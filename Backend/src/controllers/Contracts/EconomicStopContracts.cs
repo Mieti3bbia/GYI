@@ -20,6 +20,9 @@ public sealed record ProposeEconomicStop(Guid ItineraryId, Guid DepartureStopId,
     [Range(1, int.MaxValue)] int? Revision = null,
     EconomicStopTimeRange?[]? Availability = null, int? DurationMinutes = null);
 
+/// <summary>Destination of an exact copy of an owned proposal.</summary>
+public sealed record CopyEconomicStop(Guid ItineraryId, Guid DepartureStopId, Guid ArrivalStopId);
+
 /// <summary>The editorial decision on a specific economic stop revision.</summary>
 /// <param name="Approve">True for approval and false for rejection.</param>
 /// <param name="Reason">The required operator-facing message for a rejection.</param>

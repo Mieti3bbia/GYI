@@ -50,6 +50,31 @@ public sealed class EconomicStopsController(SecurityManager security, IEconomicS
     public Task<IActionResult> Resubmit(Guid proposalId, ProposeEconomicStop input, CancellationToken ct) =>
         CreateProposal(input, proposalId, ct);
 
+    /// <summary>Copies an owned proposal to a different segment on an open itinerary.</summary>
+    [Authorize(Roles = SecurityManager.OperatorRole)]
+    [HttpPost("mine/{proposalId:guid}/copy")]
+    public async Task<IActionResult> Copy(Guid proposalId, CopyEconomicStop input, CancellationToken ct)
+    {
+        if (input.ItineraryId == Guid.Empty) ModelState.AddModelError("itineraryId", "Scegli un itinerario.");
+        if (input.DepartureStopId == Guid.Empty || input.ArrivalStopId == Guid.Empty ||
+            input.DepartureStopId == input.ArrivalStopId)
+            ModelState.AddModelError("segment", "Scegli un segmento del percorso.");
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+
+        var (result, id) = await proposals.CopyAsync(security.AuthorizeOperator(), proposalId,
+            input.ItineraryId, input.DepartureStopId, input.ArrivalStopId, ct);
+        return result switch
+        {
+            ProposalWriteResult.Saved => StatusCode(StatusCodes.Status201Created, new { id, status = "pending" }),
+            ProposalWriteResult.InvalidSegment => InvalidSegment(),
+            ProposalWriteResult.SameSegment => Problem(statusCode: StatusCodes.Status409Conflict,
+                detail: "Scegli un segmento diverso da quello della proposta originale."),
+            ProposalWriteResult.Closed => Closed(),
+            _ => Problem(statusCode: StatusCodes.Status404NotFound,
+                detail: "Proposta originale o itinerario non trovato.")
+        };
+    }
+
     /// <summary>Validates an operator's replacement details and returns a saved proposal to pending.</summary>
     /// <remarks>The request carries the revision the operator edited so concurrent changes can return HTTP 409.</remarks>
     [Authorize(Roles = SecurityManager.OperatorRole)]

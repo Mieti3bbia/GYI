@@ -211,6 +211,8 @@ ALTER TABLE fyi.economic_stop_proposal
     ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 1,
     ADD COLUMN IF NOT EXISTS updated_at timestamptz,
     ADD COLUMN IF NOT EXISTS resubmitted_from_id uuid REFERENCES fyi.economic_stop_proposal (id),
+    -- Keep the original ID even if its itinerary is subsequently deleted.
+    ADD COLUMN IF NOT EXISTS copied_from_id uuid,
     ADD COLUMN IF NOT EXISTS availability jsonb,
     ADD COLUMN IF NOT EXISTS duration_minutes integer,
     DROP CONSTRAINT IF EXISTS economic_stop_proposal_availability_check,
@@ -258,6 +260,8 @@ CREATE INDEX IF NOT EXISTS economic_stop_proposal_itinerary ON fyi.economic_stop
 CREATE INDEX IF NOT EXISTS economic_stop_proposal_operator ON fyi.economic_stop_proposal (operator_id);
 CREATE INDEX IF NOT EXISTS economic_stop_proposal_resubmitted_from
     ON fyi.economic_stop_proposal (resubmitted_from_id) WHERE resubmitted_from_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS economic_stop_proposal_copied_from
+    ON fyi.economic_stop_proposal (copied_from_id) WHERE copied_from_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS fyi.economic_operator_cap (
     operator_id uuid NOT NULL REFERENCES fyi.users (id) ON DELETE CASCADE,

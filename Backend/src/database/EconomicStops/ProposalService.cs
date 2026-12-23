@@ -11,6 +11,21 @@ internal sealed class ProposalService(NpgsqlTransaction transaction, Guid itiner
 {
     private readonly ProposalWrite write = new(transaction, itineraryId);
 
+    internal async Task<(ProposalWriteResult Result, Guid? Id)> CopyAsync(Guid actor, Guid proposalId,
+        Guid departure, Guid arrival, CancellationToken ct)
+    {
+        var participation = await ItineraryService.LockParticipationAsync(transaction, itineraryId, editor: null, ct);
+        if (participation == Participation.NotFound) return (ProposalWriteResult.NotFound, null);
+        var source = await write.ReadCopySourceAsync(actor, proposalId, ct);
+        if (source is null) return (ProposalWriteResult.NotFound, null);
+        if (participation == Participation.Closed) return (ProposalWriteResult.Closed, null);
+        if (source.ItineraryId == itineraryId && source.Departure == departure && source.Arrival == arrival)
+            return (ProposalWriteResult.SameSegment, null);
+
+        var id = await write.CopyAsync(actor, proposalId, departure, arrival, ct);
+        return id is null ? (ProposalWriteResult.InvalidSegment, null) : (ProposalWriteResult.Saved, id);
+    }
+
     internal async Task<(ProposalWriteResult Result, Guid? Id)> SubmitAsync(Guid actor,
         EconomicStopInput input, Guid? sourceId, CancellationToken ct)
     {

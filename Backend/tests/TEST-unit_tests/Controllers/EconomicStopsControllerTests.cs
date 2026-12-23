@@ -29,6 +29,32 @@ public sealed class EconomicStopsControllerTests
     }
 
     [TestMethod]
+    [DataRow(ProposalWriteResult.Saved, 201)]
+    [DataRow(ProposalWriteResult.NotFound, 404)]
+    [DataRow(ProposalWriteResult.Closed, 409)]
+    [DataRow(ProposalWriteResult.InvalidSegment, 400)]
+    [DataRow(ProposalWriteResult.SameSegment, 409)]
+    public async Task CopyPassesTheActorAndDestinationAndReportsOutcomes(ProposalWriteResult result, int status)
+    {
+        using var store = SingleCall<IEconomicStopStore>.Expect(nameof(IEconomicStopStore.CopyAsync),
+            Task.FromResult((result, result == ProposalWriteResult.Saved ? (Guid?)Proposal : null)),
+            Actor, Proposal, Route, Departure, Arrival, CancellationToken.None);
+        var response = await Controller(store.Object).Copy(Proposal, new(Route, Departure, Arrival), default);
+        if (result == ProposalWriteResult.InvalidSegment) Validation(response, "segment");
+        else Status(response, status);
+        if (result == ProposalWriteResult.SameSegment)
+            StringAssert.Contains(((ProblemDetails)((ObjectResult)response).Value!).Detail!, "segmento");
+    }
+
+    [TestMethod]
+    public async Task CopyRejectsMissingDestinationWithoutCallingStore()
+    {
+        using var store = SingleCall<IEconomicStopStore>.NoCalls();
+        Validation(await Controller(store.Object).Copy(Proposal, new(Guid.Empty, Guid.Empty, Guid.Empty), default),
+            "itineraryId", "segment");
+    }
+
+    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public async Task CreationAndResubmissionRejectRevisionsAlongsideOtherInvalidFields(bool resubmit)
