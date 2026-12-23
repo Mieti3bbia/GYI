@@ -1,0 +1,11 @@
+.route-total {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.75rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 0.65rem;
+  color: var(--ui-experience);
+  background: var(--ui-experience-soft);
+  font-size: 0.9rem;
+}

@@ -1,37 +1,12 @@
 using FYI.Application;
 using FYI.Managers.Database;
-using GYI.src.factories;
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Npgsql;
-
-var envPath = Path.Combine(Environment.CurrentDirectory, ".env");
-if (File.Exists(envPath))
-{
-    using var envFile = File.OpenRead(envPath);
-    DotNetEnv.Env.Load(envFile, new DotNetEnv.LoadOptions(clobberExistingVars: false));
-}
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
-builder.Services.AddHttpContextAccessor();
-builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options =>
-{
-    options.Cookie.Name = "gyi.editor";
-    options.Cookie.SameSite = SameSiteMode.Strict;
-    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
-    options.Events.OnRedirectToLogin = context =>
-    {
-        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-        return Task.CompletedTask;
-    };
-    options.Events.OnRedirectToAccessDenied = context =>
-    {
-        context.Response.StatusCode = StatusCodes.Status403Forbidden;
-        return Task.CompletedTask;
-    };
-});
-builder.Services.AddAuthorization();
+builder.Services.AddApiSessions();
 
+// Validate the database setting before building services that depend on it.
 string connectionString;
 try
 {
@@ -44,24 +19,25 @@ catch (FormatException exception)
     return 1;
 }
 
+// Share the PostgreSQL data source and bind the controller interfaces to their real stores.
 builder.Services.AddSingleton<NpgsqlDataSource>(
     _ => NpgsqlDataSource.Create(connectionString));
 builder.Services.AddSingleton<DatabaseInitializer>();
-builder.Services.AddSingleton<IDBService, PostgresDBService>();
-builder.Services.AddSingleton<DBManager>();
-builder.Services.AddSingleton<ItineraryFactory>();
-builder.Services.AddSingleton<SecurityManager>();
-builder.Services.AddSingleton<Coordinator>();
+builder.Services.AddSingleton<IItineraryStore, PostgresDBService>();
+builder.Services.AddSingleton<IEconomicStopStore, EconomicStopsService>();
+builder.Services.AddSingleton<ISharedRouteStore, SharedRouteStore>();
 
 await using var app = builder.Build();
 
+// Complete schema initialization before the server starts accepting requests.
 var initializer = app.Services.GetRequiredService<DatabaseInitializer>();
 if (!await initializer.InitializeAsync())
 {
     return 1;
 }
 
-if (app.Environment.IsDevelopment())
+// The controller routes use demo session identities and are exposed in development.
+if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Docker"))
 {
     app.UseAuthentication();
     app.UseAuthorization();

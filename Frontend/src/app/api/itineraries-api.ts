@@ -1,91 +1,73 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, type Observable } from 'rxjs';
+import { itineraryTheme } from './itinerary-theme';
+import type {
+  DraftInput,
+  PublishedItinerary,
+  CatalogFilters,
+  ItinerarySummary,
+  CatalogStop,
+  StopDetails,
+  DraftStopChange,
+  EconomicStopInput,
+  EconomicStopSegment,
+  EconomicStopProposalHistoryEntry,
+  EconomicStopProposal,
+  OperatorInbox,
+  ActivityArea,
+  Opportunity,
+  ItineraryDetail,
+  RouteReference,
+  SharedRouteSummary,
+  ParticipationInput,
+  DraftSubmission,
+} from './itinerary';
 
-export interface DraftInput {
-  title: string;
-  theme: string;
-  description: string;
-  geographicArea: string;
+function withCatalogTheme<T extends ItineraryDetail | PublishedItinerary>(item: T): T {
+  return { ...item, theme: itineraryTheme(item.theme) };
 }
 
-export type ItineraryStatus = 'pending' | 'confirmed';
-
-export interface ItinerarySummary {
-  id: string;
-  title: string;
-  status: ItineraryStatus;
-}
-
-export interface FixedStop {
-  id: string;
-  name: string;
-  description: string;
-  latitude: number;
-  longitude: number;
-  cap: string | null;
-  price: number;
-  municipality: string | null;
-  province: string | null;
-  sourceUrl: string | null;
-}
-
-export interface CatalogStop extends FixedStop {
-  canAddToItinerary: boolean;
-}
-
-export type StopPosition = Pick<FixedStop, 'name' | 'description' | 'latitude' | 'longitude'>;
-
-export interface StopDetails extends StopPosition {
-  cap: string;
-  price: number;
-  municipality: string;
-  province: string;
-  sourceUrl: string | null;
-}
-
-export interface DraftStopChange {
-  stopId?: string | null;
-  details?: StopDetails;
-}
-
-export interface Segment {
-  order: number;
-  departureStopId: string;
-  arrivalStopId: string;
-}
-
-export interface ItineraryDetail extends ItinerarySummary {
-  theme: string | null;
-  description: string;
-  geographicArea: string | null;
-  stops: FixedStop[];
-  segments: Segment[];
-  acceptsEconomicStops: boolean;
-  averageTripPrice: number | null;
-}
-
-export type ParticipationInput = Pick<ItineraryDetail, 'acceptsEconomicStops' | 'averageTripPrice'>;
-
+/** Uses the same-origin API so the browser sends its session cookie with reserved requests. */
 @Injectable({ providedIn: 'root' })
 export class ItinerariesApi {
   private readonly http = inject(HttpClient);
   private readonly path = '/api/itineraries';
+  private readonly proposalsPath = '/api/economic-stops';
 
   mine(): Observable<ItinerarySummary[]> {
     return this.http.get<ItinerarySummary[]>(`${this.path}/mine`);
   }
 
   detail(id: string): Observable<ItineraryDetail> {
-    return this.http.get<ItineraryDetail>(`${this.path}/${id}`);
+    return this.http.get<ItineraryDetail>(`${this.path}/${id}`).pipe(map(withCatalogTheme));
   }
 
-  publicItineraries(): Observable<ItinerarySummary[]> {
-    return this.http.get<ItinerarySummary[]>(`${this.path}/public`);
+  deleteItinerary(id: string): Observable<void> {
+    return this.http.delete<void>(`${this.path}/${id}`);
+  }
+
+  publicItineraries({ q, theme }: CatalogFilters): Observable<PublishedItinerary[]> {
+    const params: Record<string, string> = {};
+    if (q.trim()) params['q'] = q.trim();
+    if (theme) params['theme'] = theme;
+    return this.http
+      .get<PublishedItinerary[]>(`${this.path}/public`, { params })
+      .pipe(map((items) => items.map(withCatalogTheme)));
   }
 
   publicDetail(id: string): Observable<ItineraryDetail> {
-    return this.http.get<ItineraryDetail>(`${this.path}/public/${id}`);
+    return this.http.get<ItineraryDetail>(`${this.path}/public/${id}`).pipe(map(withCatalogTheme));
+  }
+
+  share(id: string, experienceIds: string[]): Observable<RouteReference> {
+    return this.http.post<RouteReference>(`${this.path}/public/${id}/shares`, { experienceIds });
+  }
+
+  sharedSummary(reference: string): Observable<SharedRouteSummary> {
+    return this.http.get<SharedRouteSummary>(
+      `${this.path}/shared/${encodeURIComponent(reference)}`,
+    );
   }
 
   stops(): Observable<CatalogStop[]> {
@@ -96,19 +78,129 @@ export class ItinerariesApi {
     return this.http.post<CatalogStop>('/api/stops', details);
   }
 
-  create(input: DraftInput & { stops: DraftStopChange[] }): Observable<ItinerarySummary> {
+  /** Saves a new draft and lets the server verify the source of a prefilled copy. */
+  create(input: DraftSubmission & { sourceItineraryId?: string }): Observable<ItinerarySummary> {
     return this.http.post<ItinerarySummary>(this.path, input);
   }
 
-  update(id: string, input: DraftInput & { stops: DraftStopChange[] }): Observable<void> {
+  update(id: string, input: DraftSubmission & { expectedStatus?: 'withdrawn' }): Observable<void> {
     return this.http.put<void>(`${this.path}/${id}`, input);
+  }
+
+  /** Applies a published route revision while letting the API preserve unchanged editorial fields. */
+  proposeRevision(
+    id: string,
+    stops: DraftStopChange[],
+    participation: ParticipationInput,
+    fields?: DraftInput,
+  ): Observable<void> {
+    return this.http.put<void>(`${this.path}/${id}/revision`, {
+      stops,
+      participation,
+      ...(fields ? { fields } : {}),
+    });
   }
 
   confirm(id: string): Observable<void> {
     return this.http.put<void>(`${this.path}/${id}/confirm`, null);
   }
 
-  updateParticipation(id: string, input: ParticipationInput): Observable<void> {
-    return this.http.put<void>(`${this.path}/${id}/participation`, input);
+  withdrawItinerary(id: string): Observable<void> {
+    return this.http.put<void>(`${this.path}/${id}/withdraw`, null);
+  }
+
+  republishItinerary(id: string): Observable<void> {
+    return this.http.put<void>(`${this.path}/${id}/republish`, null);
+  }
+
+  openItineraries() {
+    return this.http.get<Pick<ItinerarySummary, 'id' | 'title'>[]>(`${this.proposalsPath}/open`);
+  }
+
+  operatorProposals() {
+    return this.http.get<EconomicStopProposal[]>(`${this.proposalsPath}/mine`);
+  }
+
+  operatorProposalHistory(id: string) {
+    return this.http.get<EconomicStopProposalHistoryEntry[]>(
+      `${this.proposalsPath}/mine/${id}/history`,
+    );
+  }
+
+  /** Sends the version read by the operator so the API can reject a concurrent conflicting edit. */
+  reviseProposal(id: string, input: EconomicStopInput, revision: number) {
+    return this.http.put<void>(`${this.proposalsPath}/mine/${id}`, { ...input, revision });
+  }
+
+  /** Sends corrected data as a new proposal linked to the rejected original. */
+  resubmitProposal(id: string, input: EconomicStopInput) {
+    return this.http.post<{ id: string; status: 'pending' }>(
+      `${this.proposalsPath}/mine/${id}/resubmit`,
+      input,
+    );
+  }
+
+  copyProposal(id: string, itineraryId: string, segment: EconomicStopSegment) {
+    return this.http.post<{ id: string; status: 'pending' }>(
+      `${this.proposalsPath}/mine/${id}/copy`,
+      { itineraryId, ...segment },
+    );
+  }
+
+  withdrawProposal(id: string) {
+    return this.http.delete<void>(`${this.proposalsPath}/mine/${id}`);
+  }
+
+  operatorInbox() {
+    return this.http.get<OperatorInbox>(`${this.proposalsPath}/notifications`);
+  }
+
+  findOpportunities(area: ActivityArea) {
+    return this.http.get<Opportunity[]>(`${this.proposalsPath}/opportunities`, {
+      params: { ...area },
+    });
+  }
+  setActivityArea(area: ActivityArea | null) {
+    const url = `${this.proposalsPath}/activity-area`;
+    return area ? this.http.put<void>(url, area) : this.http.delete<void>(url);
+  }
+
+  setActivityCap(cap: string, active: boolean) {
+    const url = `${this.proposalsPath}/activity-caps/${encodeURIComponent(cap)}`;
+    return active ? this.http.put<void>(url, null) : this.http.delete<void>(url);
+  }
+
+  readNotification(id: string) {
+    return this.http.put<void>(`${this.proposalsPath}/notifications/${id}/read`, null);
+  }
+
+  updateNotificationSettings(notificationsEnabled: boolean) {
+    return this.http.put<void>(`${this.proposalsPath}/notifications/settings`, {
+      notificationsEnabled,
+    });
+  }
+
+  submitProposal(input: EconomicStopInput) {
+    return this.http.post<{ id: string; status: 'pending' }>(this.proposalsPath, input);
+  }
+
+  itineraryProposals(itineraryId: string) {
+    return this.http.get<EconomicStopProposal[]>(`${this.proposalsPath}/itinerary/${itineraryId}`);
+  }
+
+  /** Sends the version reviewed by the editor and requires a reason in the rejection branch. */
+  reviewProposal(
+    itineraryId: string,
+    proposalId: string,
+    decision: { revision: number } & ({ approve: true } | { approve: false; reason: string }),
+  ) {
+    return this.http.put<void>(
+      `${this.proposalsPath}/itinerary/${itineraryId}/${proposalId}`,
+      decision,
+    );
+  }
+
+  removeProposal(itineraryId: string, proposalId: string) {
+    return this.http.delete<void>(`${this.proposalsPath}/itinerary/${itineraryId}/${proposalId}`);
   }
 }

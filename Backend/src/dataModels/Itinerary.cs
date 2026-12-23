@@ -1,57 +1,99 @@
 ﻿using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using GYI.src.dataModels.interfaces;
 using GYI.src.enumerations;
 
 namespace GYI.src.dataModels;
 
+/// <summary>Catalog entry with a short preview, independent of the full route and stops.</summary>
+public sealed record ItineraryListing(Guid Id, string Title, ItineraryStatus Status, ItineraryTheme? Theme, string Description);
+
+/// <summary>One publication decision, shown only in the owning editor's history.</summary>
+public sealed record PublicationDecision(ItineraryStatus PreviousStatus, ItineraryStatus Status,
+    string EditorName, DateTime DecidedAt);
+
 /// <summary>
-/// A read-only view of an itinerary exposed to clients, including its stops in visit order.
+/// An itinerary exposed to clients, including its stops in visit order.
 /// </summary>
-public sealed class Itinerary : IDataModel
+public class Itinerary : IDataModel
 {
-    internal Itinerary(FYI.DataModels.Entities.Itinerary metadata, IEnumerable<Stop> stops)
-    {
-        Metadata = metadata;
-        Stops = Array.AsReadOnly(stops.ToArray());
-    }
-
-    internal FYI.DataModels.Entities.Itinerary Metadata { get; }
-
     /// <summary>The itinerary's unique identifier.</summary>
-    public Guid Id => Metadata.Id;
+    public Guid Id { get; set; }
 
     /// <summary>The itinerary's title.</summary>
-    public string Title => Metadata.Title;
+    public required string Title { get; set; }
 
     /// <summary>The itinerary's theme, or <see langword="null"/> when unset.</summary>
-    public string? Theme => Metadata.Theme;
+    public ItineraryTheme? Theme { get; set; }
 
     /// <summary>The itinerary's description.</summary>
-    public string Description => Metadata.Description;
+    public required string Description { get; set; }
 
     /// <summary>The geographic area the itinerary covers, or <see langword="null"/> when unset.</summary>
-    public string? GeographicArea => Metadata.GeographicArea;
+    public string? GeographicArea { get; set; }
 
     /// <summary>The itinerary's publication status.</summary>
-    public ItineraryStatus Status => Metadata.Status;
+    public required ItineraryStatus Status { get; set; }
 
-    /// <summary>Whether the itinerary accepts stops that charge a fee.</summary>
-    public bool AcceptsEconomicStops => Metadata.AcceptsEconomicStops;
+    /// <summary>Newest decision first. Only the editor detail contract exposes these records.</summary>
+    [JsonIgnore]
+    public List<PublicationDecision> PublicationHistory { get; } = [];
 
-    /// <summary>The average trip price in euro, or <see langword="null"/> when economic stops are not accepted.</summary>
-    public decimal? AverageTripPrice => Metadata.AverageTripPrice;
+    /// <summary>Whether economic operators can propose optional experiences.</summary>
+    public bool AcceptsEconomicStops { get; set; }
+
+    /// <summary>The customization flag stored with the itinerary.</summary>
+    [JsonIgnore]
+    public bool IsCustomizable { get; set; }
+
+    /// <summary>The identifier of the user who created the itinerary, or <see langword="null"/> when unset.</summary>
+    public Guid? CreatedBy { get; set; }
+
+    /// <summary>The identifier of the user who last updated the itinerary, or <see langword="null"/> when unset.</summary>
+    public Guid? UpdatedBy { get; set; }
+
+    /// <summary>When the itinerary was created, or <see langword="null"/> when unset.</summary>
+    public DateTime? CreatedAt { get; set; }
+
+    /// <summary>When the itinerary was last updated, or <see langword="null"/> when unset.</summary>
+    public DateTime? UpdatedAt { get; set; }
 
     /// <summary>The itinerary's stops in visit order.</summary>
-    public IReadOnlyList<Stop> Stops { get; }
+    public List<Stop> Stops { get; set; } = [];
 
     /// <summary>
     /// Returns the consecutive segments between the itinerary's stops.
     /// </summary>
     /// <returns>One segment per adjacent pair of stops, ordered by visit order.</returns>
-    public IReadOnlyList<Segment> GetSegments() =>
-        Stops.Zip(Stops.Skip(1), (departure, arrival) => (departure, arrival))
-             .Select((pair, index) => new Segment(Id, pair.departure.Id, pair.arrival.Id, index + 1))
-             .ToArray();
+    public IReadOnlyList<Segment> GetSegments()
+    {
+        if (Stops.Count < 2) return [];
+
+        var segments = new Segment[Stops.Count - 1];
+        for (var index = 0; index < segments.Length; index++)
+            segments[index] = new Segment(Id, Stops[index].Id, Stops[index + 1].Id, index + 1);
+        return segments;
+    }
+
+    /// <summary>Inserts an optional stop without repeating it on either side of the insertion point.</summary>
+    /// <param name="stop">The experience to add to the visitor's route.</param>
+    /// <param name="index">Zero-based insertion position. Positions outside the list append the stop.</param>
+    public bool AddFacultativeStop(Stop stop, int index = -1)
+    {
+        if (!AcceptsEconomicStops || stop.IsFixed) return false;
+
+        if (index < 0 || index > Stops.Count) index = Stops.Count;
+        // The item currently at index becomes the next stop, even at the last occupied position.
+        if (index > 0 && Stops[index - 1].Equals(stop)) return false;
+        if (index < Stops.Count && Stops[index].Equals(stop)) return false;
+
+        Stops.Insert(index, stop);
+        return true;
+    }
+
+    /// <summary>Returns accepted stops in visit order.</summary>
+    public List<Stop> GetApprovedStops() =>
+        Stops.Where(stop => stop.Status == nameof(PublicationStatusEnum.Accepted)).ToList();
 
     /// <inheritdoc/>
     public JsonObject GetJSONData() => IDataModel.Serialize(this);

@@ -1,111 +1,124 @@
-app-route-map {
-  display: block;
-  min-width: 0;
-}
-
-.route-map {
-  position: relative;
-  height: 100%;
-  min-height: var(--route-map-min-height, 30rem);
-  isolation: isolate;
-  background: #e5ebe1;
-}
-
-.route-map__surface {
-  position: absolute;
-  inset: 0;
-  background: #e5ebe1;
-}
-
-.route-map__tiles {
-  filter: saturate(0.62) contrast(0.93) brightness(1.05);
-}
-
-.route-map__area,
-.route-map__center,
-.route-map__notice {
+.route-map__outside {
   position: absolute;
   z-index: 500;
-  border: 1px solid #d0d9d0;
-  border-radius: 12px;
-  color: #203e33;
-  background: #fffefb;
-  box-shadow: 0 4px 14px #26392c19;
-}
-
-.route-map__area {
-  top: 1rem;
-  left: 1rem;
-  max-width: calc(100% - 5.5rem);
-  padding: 0.55rem 0.85rem;
-  font-size: 0.85rem;
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-
-.route-map__center {
-  top: 1rem;
-  right: 1rem;
-  width: 2.65rem;
-  height: 2.65rem;
-  padding: 0;
-  font-size: 1.55rem;
-}
-
-.route-map__center:hover {
-  background: #e9f1e8;
-}
-
-.route-map__notice {
-  bottom: 2rem;
-  left: 1rem;
+  bottom: 1.8rem;
+  left: 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.42rem;
   max-width: calc(100% - 5rem);
-  padding: 0.55rem 0.85rem;
+  min-height: 2.4rem;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid #cbb8ed;
+  background: var(--ui-surface);
+  color: var(--ui-experience);
+  box-shadow: var(--ui-shadow);
   font-size: 0.8rem;
+  line-height: 1.25;
 }
 
-.route-map .leaflet-control-zoom {
-  margin-right: 1rem;
-  margin-bottom: 1rem;
-  overflow: hidden;
-  border: 1px solid #d0d9d0;
-  border-radius: 12px;
-  box-shadow: 0 4px 14px #26392c19;
-}
-
-.route-map .leaflet-control-zoom a {
-  width: 2.55rem;
-  height: 2.45rem;
-  line-height: 2.45rem;
-  color: #203e33;
-  background: #fffefb;
-}
-
-.route-map .leaflet-control-attribution {
-  margin: 0 0.7rem 0.25rem 0;
-  border-radius: 5px;
+.route-map__outside strong {
+  text-decoration: underline;
+  text-underline-offset: 0.16rem;
 }
 
 .route-map__marker {
   display: grid;
-  place-items: center;
-  border: 2px solid #fffefb;
-  border-radius: 50%;
-  color: #fffefb;
-  background: #19654d;
-  box-shadow: 0 2px 8px #193c38a3;
+  place-items: start center;
+  border: 0;
+  border-radius: 0;
+  color: white;
+  background: transparent;
+  box-shadow: none;
   font:
-    700 0.8rem system-ui,
+    700 0.79rem system-ui,
     sans-serif;
+  --pin-color: #264ece;
 }
 
+.route-map__marker::before {
+  position: absolute;
+  top: 0.23rem;
+  width: 1.75rem;
+  aspect-ratio: 1;
+  transform: rotate(45deg);
+  border: 2px solid white;
+  border-radius: 50% 50% 17% 50%;
+  background: var(--pin-color);
+  box-shadow: 1px 3px 8px #1a326c66;
+  content: '';
+}
+
+.route-map__marker span {
+  position: relative;
+  margin-top: 0.57rem;
+}
+
+.route-map__marker--context {
+  --pin-color: #556b5e;
+}
+.route-map__marker--proposal {
+  --pin-color: #a45221;
+}
+.route-map__marker--catalog {
+  --pin-color: #19654d;
+}
+.route-map__marker--optional {
+  --pin-color: #6944ad;
+}
 .route-map__marker--active {
-  color: #143a2d;
-  background: #efcc78;
+  --pin-color: #12285d;
+}
+.route-map__marker--optional.route-map__marker--active {
+  --pin-color: #462772;
+}
+.route-map__marker--active::before {
+  box-shadow:
+    0 0 0 3px #8daaf3,
+    1px 4px 10px #1a326c66;
+}
+
+.route-map .map-stop-preview {
+  position: absolute;
+  z-index: 1100;
+  transform: translateY(-100%);
+  pointer-events: none;
+}
+
+.route-map .map-stop-preview::after {
+  position: absolute;
+  top: 100%;
+  left: var(--preview-tip, 50%);
+  transform: translateX(-50%);
+  border: 7px solid transparent;
+  border-top-color: var(--ui-surface);
+  content: '';
+}
+
+.route-map .map-stop-preview--below {
+  transform: none;
+}
+
+.route-map .map-stop-preview--below::after {
+  top: auto;
+  bottom: 100%;
+  transform: translateX(-50%) rotate(180deg);
 }
 
 @media (max-width: 720px) {
   .route-map {
     min-height: var(--route-map-min-height, 25rem);
   }
+}
+
+body:has(.route-map--fullscreen) {
+  overflow: hidden;
+}
+
+.route-map--fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  height: 100dvh;
+  min-height: 0;
 }

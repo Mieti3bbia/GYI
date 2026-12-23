@@ -1,0 +1,39 @@
+.modal-dialog {
+  width: min(100% - 2rem, var(--dialog-width, 35rem));
+  max-height: calc(100dvh - 2rem);
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-large);
+  color: var(--ui-ink);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-elevation);
+}
+.route-summary,
+.inbox-dialog,
+.operator-dialog {
+  overflow: auto;
+}
+.inbox-dialog {
+  --dialog-width: 54rem;
+}
+.modal-dialog[open] {
+  display: grid;
+  gap: var(--dialog-gap, 1rem);
+}
+.modal-dialog::backdrop {
+  background: #101e3599;
+  backdrop-filter: blur(3px);
+}
+.modal-dialog .dialog-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 1.1rem;
+}
+body:has(dialog[open]) app-elastic-cursor:not([popover]) {
+  visibility: hidden;
+}

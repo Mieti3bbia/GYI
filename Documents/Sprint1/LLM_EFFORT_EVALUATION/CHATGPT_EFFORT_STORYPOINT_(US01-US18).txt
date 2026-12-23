@@ -1,0 +1,71 @@
+STORY POINT PROPOSTI — ITINERARI TURISTICI
+Stima preliminare per il Planning Poker
+
+Scala Fibonacci: 1, 2, 3, 5, 8, 13, 21 SP.
+Valori ripresi dalla proposta di stima precedente.
+
+EPIC 1 — CREAZIONE E GESTIONE DEGLI ITINERARI
+
+US01   3 SP   Creare e riaprire una bozza
+US02   8 SP   Aggiungere e modificare tappe geolocalizzate
+US03   5 SP   Ordinare le tappe e ricostruire i segmenti
+US04   5 SP   Pubblicare l’itinerario con l’ordine stabilito
+
+Subtotale Epic 1: 21 SP
+
+EPIC 2 — CONSULTAZIONE DEGLI ITINERARI
+
+US05   5 SP   Consultare catalogo e scheda pubblica
+
+Subtotale Epic 2: 5 SP
+
+EPIC 3 — PARTECIPAZIONE DEGLI OPERATORI ECONOMICI
+
+US06   3 SP   Aprire o chiudere la partecipazione
+US07   5 SP   Proporre un’esperienza su un segmento
+US08   3 SP   Indicare gratuità o prezzo per persona
+US09   8 SP   Cercare itinerari aperti entro un raggio
+US10   8 SP   Ricevere notifiche personali sulle aperture pertinenti
+
+Subtotale Epic 3: 27 SP
+
+EPIC 4 — PERSONALIZZAZIONE DEGLI ITINERARI
+
+US11   5 SP   Selezionare e deselezionare esperienze
+US12   2 SP   Visualizzare il costo delle esperienze selezionate
+US13   3 SP   Consultare il riepilogo personalizzato
+US17   5 SP   Vedere le esperienze disponibili per segmento
+US18   5 SP   Aggiornare la mappa in base alle selezioni
+
+Subtotale Epic 4: 20 SP
+
+EPIC 5 — MODERAZIONE E AGGIORNAMENTO DELLE ESPERIENZE
+
+US14   3 SP   Esaminare le proposte di propria competenza
+US15   5 SP   Approvare o rifiutare una proposta
+US16   8 SP   Modificare o ritirare una propria proposta
+
+Subtotale Epic 5: 16 SP
+
+TOTALE BACKLOG: 89 SP — 18 USER STORY
+
+RIFERIMENTI DI CALIBRAZIONE
+
+US01 — 3 SP: creazione e riapertura di una bozza, persistenza e validazioni.
+US03 — 5 SP: riordino con coerenza tra sequenza delle tappe e segmenti derivati.
+
+IPOTESI DELLA STIMA
+
+- Autenticazione, ruoli, persistenza e ambiente di test già disponibili.
+- Libreria cartografica e funzione di distanza punto-segmento disponibili.
+- Prima integrazione della mappa conteggiata in US02; integrazione pubblica
+  in US05; aggiornamento in base alla selezione in US18.
+- Costruzione dei segmenti in US03; ricerca geografica comune in US09;
+  preferenze, avvisi personali e prevenzione dei duplicati in US10.
+- Personalizzazione valida nella sessione corrente.
+- Ogni passaggio da partecipazione Chiusa ad Aperta identifica una nuova apertura.
+- Ogni stima include integrazione e verifica proprie della storia, test,
+  revisione e le evidenze richieste dalla regola Done Done.
+
+Le stime esprimono effort relativo e sono da concordare con i Developers
+al Planning Poker. Il totale è la somma delle stime proposte.

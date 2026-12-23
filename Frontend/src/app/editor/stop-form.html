@@ -1,3 +1,4 @@
+<!-- Bind the stop fields to one form so validation and write state can gate submission together. -->
 <fieldset class="manual-stop" [formGroup]="form" [disabled]="busy()">
   <div class="field">
     <label for="stop-name">Nome della tappa</label>
@@ -61,6 +62,19 @@
       <p class="error" role="alert">Inserisci un URL completo che inizi con http:// o https://.</p>
     }
   </div>
+  <div class="field">
+    <label for="stop-cover-image-url">URL immagine di copertina (facoltativo)</label>
+    <input
+      id="stop-cover-image-url"
+      formControlName="coverImageUrl"
+      type="url"
+      inputmode="url"
+      placeholder="https://esempio.it/foto.jpg"
+    />
+    @if (form.controls.coverImageUrl.touched && form.controls.coverImageUrl.invalid) {
+      <p class="error" role="alert">Inserisci un URL completo che inizi con http:// o https://.</p>
+    }
+  </div>
   <div class="coordinates">
     <div class="field">
       <label for="stop-latitude">Latitudine</label>
@@ -94,7 +108,9 @@
     </div>
   </div>
   <div class="actions">
-    <button type="button" (click)="submit()">{{ busy() ? 'Salvataggio…' : submitLabel() }}</button>
+    <button type="button" class="action-positive" [disabled]="busy() || form.invalid" (click)="submit()">
+      {{ busy() ? 'Salvataggio…' : submitLabel() }}
+    </button>
     <button type="button" class="secondary" (click)="cancelled.emit()">Annulla tappa</button>
   </div>
 </fieldset>

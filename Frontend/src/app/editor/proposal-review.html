@@ -1,0 +1,204 @@
+<div class="row">
+  <h2 id="editor-proposals-heading">Proposte degli operatori</h2>
+  <button type="button" class="secondary" [disabled]="blocked()" (click)="load()">
+    Aggiorna proposte
+  </button>
+</div>
+@if (!removalTarget() && !rejectionTarget() && error(); as message) {
+  <p class="error" role="alert">{{ message }}</p>
+}
+<p class="removal-notice" role="status">{{ removalNotice() }}</p>
+@if (!readOnly() && !open() && hasPending()) {
+  <p class="participation-note">
+    Per approvare una proposta, l’itinerario deve essere pubblicato e aperto alla partecipazione.
+  </p>
+}
+<div class="field proposal-review-filter">
+  <label for="editor-proposal-filter">Stato</label>
+  <select
+    id="editor-proposal-filter"
+    #filter
+    [value]="table.filter()"
+    (change)="table.filter.set(filter.value)"
+  >
+    <option value="">Tutte le proposte</option>
+    <option value="pending">Da valutare</option>
+    <option value="approved">Tappe associate</option>
+    <option value="history">Storico</option>
+  </select>
+</div>
+<div class="proposal-table-scroll" role="region" aria-label="Proposte degli operatori" tabindex="0">
+  <table class="proposal-table" aria-labelledby="editor-proposals-heading">
+    <thead>
+      <tr>
+        @for (column of table.columns; track column) {
+          <th [appProposalColumn]="column" [sort]="table"></th>
+        }
+        <th scope="col">Azioni</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (proposal of table.visible(); track proposal.stop.id) {
+        <tr [class.previewed]="preview()?.id === proposal.stop.id">
+          <th scope="row">
+            <button
+              type="button"
+              class="secondary proposal-map-button"
+              [attr.aria-label]="'Mostra sulla mappa: ' + proposal.stop.name"
+              [attr.aria-pressed]="preview()?.id === proposal.stop.id"
+              (click)="togglePreview(proposal.stop)"
+            >
+              {{ proposal.stop.name }}
+            </button>
+            <details>
+              <summary>Dettagli della tappa</summary>
+              <p>{{ proposal.stop.description }}</p>
+              <app-experience-timing [timing]="proposal.stop" />
+              <p>
+                Latitudine {{ proposal.stop.latitude }}, longitudine {{ proposal.stop.longitude }}
+              </p>
+            </details>
+          </th>
+          <td>{{ proposal.operatorName }}</td>
+          <td>{{ proposal.departureName }} → {{ proposal.arrivalName }}</td>
+          <td>
+            <span class="status-tag" [attr.data-status]="proposal.status">{{
+              status[proposal.status]
+            }}</span>
+            @if (proposal.rejectionReason; as reason) {
+              <p class="review-message"><strong>Motivazione del rifiuto</strong> {{ reason }}</p>
+            }
+          </td>
+          <td class="numeric">
+            {{ formatPrice(proposal.stop.price) }}
+          </td>
+          <td>
+            <time [attr.datetime]="proposal.updatedAt">{{
+              formatTimestamp(proposal.updatedAt)
+            }}</time>
+          </td>
+          <td>
+            @if (!readOnly() && proposal.status === 'pending') {
+              <div class="actions">
+                <button
+                  type="button"
+                  class="action-positive"
+                  [disabled]="blocked() || !open()"
+                  [attr.aria-label]="'Approva ' + proposal.stop.name"
+                  (click)="approve(proposal)"
+                >
+                  Approva
+                </button>
+                <button
+                  type="button"
+                  class="secondary action-danger"
+                  [disabled]="blocked()"
+                  [attr.aria-label]="'Rifiuta ' + proposal.stop.name"
+                  (click)="requestRejection(proposal, rejectDialog)"
+                >
+                  Rifiuta
+                </button>
+              </div>
+            } @else if (!readOnly() && proposal.status === 'approved') {
+              <button
+                type="button"
+                class="secondary action-danger"
+                [disabled]="blocked()"
+                [attr.aria-label]="'Rimuovi tappa economica ' + proposal.stop.name"
+                (click)="requestRemoval(proposal, removalDialog)"
+              >
+                Rimuovi
+              </button>
+            } @else {
+              <span aria-label="Nessuna azione">—</span>
+            }
+          </td>
+        </tr>
+      } @empty {
+        <tr>
+          <td colspan="7">Nessuna proposta per lo stato selezionato.</td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>
+<dialog
+  #removalDialog
+  class="modal-dialog proposal-dialog removal-dialog"
+  aria-labelledby="remove-economic-title"
+  aria-describedby="remove-economic-description"
+  (cancel)="working() ? $event.preventDefault() : null"
+  (close)="removalDialog.open ? null : resetRemoval()"
+>
+  <h3 id="remove-economic-title">Rimuovere la tappa economica?</h3>
+  <p id="remove-economic-description">
+    @if (removalTarget(); as target) {
+      «{{ target.stop.name }}» verrà rimossa dalle varianti dell’itinerario.
+    }
+  </p>
+  @if (error(); as message) {
+    <p class="error" role="alert">{{ message }}</p>
+  }
+  <div class="actions">
+    <button
+      type="button"
+      class="secondary"
+      autofocus
+      [disabled]="working()"
+      (click)="removalDialog.close()"
+    >
+      Annulla
+    </button>
+    <button
+      type="button"
+      class="remove-confirm"
+      [disabled]="working()"
+      (click)="remove(removalDialog)"
+    >
+      {{ working() ? 'Rimozione in corso…' : 'Rimuovi tappa' }}
+    </button>
+  </div>
+</dialog>
+
+<dialog
+  #rejectDialog
+  class="modal-dialog proposal-dialog rejection-dialog"
+  aria-labelledby="reject-economic-title"
+  (cancel)="working() ? $event.preventDefault() : null"
+  (close)="rejectDialog.open ? null : resetRejection()"
+>
+  <h3 id="reject-economic-title">Rifiuta la proposta</h3>
+  @if (rejectionTarget(); as target) {
+    <p>{{ target.stop.name }}</p>
+  }
+  <form (submit)="$event.preventDefault(); reject(rejectDialog)">
+    <div class="field">
+      <label for="rejection-reason">Motivazione per l’operatore</label>
+      <textarea
+        id="rejection-reason"
+        #reasonInput
+        rows="4"
+        required
+        autofocus
+        [value]="rejectionReason()"
+        [readOnly]="working()"
+        (input)="rejectionReason.set(reasonInput.value)"
+      ></textarea>
+    </div>
+    @if (error(); as message) {
+      <p class="error" role="alert">{{ message }}</p>
+    }
+    <div class="actions">
+      <button type="button" class="secondary" [disabled]="working()" (click)="rejectDialog.close()">
+        Annulla
+      </button>
+      <button
+        type="submit"
+        class="remove-confirm"
+        [disabled]="blocked() || !rejectionReason().trim()"
+      >
+        Rifiuta e invia
+      </button>
+    </div>
+  </form>
+</dialog>

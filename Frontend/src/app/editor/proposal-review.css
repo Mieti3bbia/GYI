@@ -1,0 +1,54 @@
+:host {
+  display: grid;
+  min-width: 0;
+  gap: 0.9rem;
+}
+
+.proposal-review-filter {
+  width: min(100%, 15rem);
+}
+
+.proposal-map-button {
+  text-align: start;
+  white-space: normal;
+}
+
+.proposal-map-button[aria-pressed='true'] {
+  border-color: #90adf5;
+  color: var(--ui-accent);
+}
+
+.review-message {
+  margin-top: 0.35rem;
+  color: var(--ui-muted);
+}
+
+.participation-note,
+.removal-notice:not(:empty) {
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--ui-radius);
+  background: var(--ui-field);
+  font-size: 0.88rem;
+}
+
+.removal-notice:empty {
+  position: absolute;
+}
+.removal-notice:not(:empty) {
+  color: var(--ui-positive);
+}
+
+.proposal-dialog {
+  --dialog-width: 27rem;
+  padding: 1.3rem;
+  overflow-wrap: anywhere;
+}
+
+.proposal-dialog .actions {
+  justify-content: flex-end;
+}
+
+.remove-confirm {
+  border-color: var(--ui-danger-fill);
+  background: var(--ui-danger-fill);
+}

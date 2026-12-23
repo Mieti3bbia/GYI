@@ -1,0 +1,319 @@
+ItinerariesApi()
+Attributes:
+-HttpClient http
+-string path
+-string proposalsPath
+Methods:
++Observable<ItinerarySummary[]> mine()
++Observable<ItineraryDetail> detail(string)
++Observable<void> deleteItinerary(string)
++Observable<ItinerarySummary[]> publicItineraries()
++Observable<ItineraryDetail> publicDetail(string)
++Observable<CatalogStop[]> stops()
++Observable<CatalogStop> createStop(StopDetails)
++Observable<ItinerarySummary> create(DraftSubmission & { sourceItineraryId?: string })
++Observable<void> update(string, DraftSubmission)
++Observable<void> proposeRevision(string, DraftStopChange[], ParticipationInput, DraftInput?)
++Observable<void> confirm(string)
++Observable<Pick<ItinerarySummary, 'id' | 'title'>[]> openItineraries()
++Observable<EconomicStopProposal[]> operatorProposals()
++Observable<EconomicStopProposalHistoryEntry[]> operatorProposalHistory(string)
++Observable<void> reviseProposal(string, EconomicStopInput, number)
++Observable<{ id: string; status: 'pending' }> resubmitProposal(string, EconomicStopInput)
++Observable<void> withdrawProposal(string)
++Observable<OperatorInbox> operatorInbox()
++Observable<void> setActivityCap(string, boolean)
++Observable<void> readNotification(string)
++Observable<void> updateNotificationSettings(boolean)
++Observable<{ id: string; status: 'pending' }> submitProposal(EconomicStopInput)
++Observable<EconomicStopProposal[]> itineraryProposals(string)
++Observable<void> reviewProposal(string, string, { revision: number } & ({ approve: true } | { approve: false; reason: string }))
++Observable<void> removeProposal(string, string)
+
+DemoSession()
+Attributes:
+-HttpClient http
+-SessionIdentity | null identity
++string | null id
++Role | null role
+Methods:
++Observable<SessionIdentity> login(string, string)
++Observable<SessionIdentity> restore()
++Observable<void> logout()
+
+Home()
+Attributes:
+-DemoSession session
+-ItinerariesApi api
+-Router router
+-DestroyRef destroyRef
+-Subject<string> detailRequests
+-WritableSignal<Set<string>> selectedVariants
+-FormGroup form
+-WritableSignal<boolean> failed
+-WritableSignal<boolean> signingIn
+-WritableSignal<ItinerarySummary[]> itineraries
+-WritableSignal<ItineraryDetail | null> itinerary
+-WritableSignal<string> selectedId
+-WritableSignal<string | null> activeStopId
+-WritableSignal<boolean> loadingCatalog
+-WritableSignal<boolean> catalogError
+-WritableSignal<boolean> loadingDetail
+-WritableSignal<boolean> detailError
+-Signal<{ stop: FixedStop; next: FixedStop | undefined; variants: EconomicStop[] }[]> legs
+-Signal<{ stop: FixedStop; next: FixedStop | undefined; variants: EconomicStop[]; selected: EconomicStop[] }[]> route
+-Signal<(FixedStop | (EconomicStop & { optional: boolean }))[]> mappedStops
+-Signal<{ total: number; average: number | null }> economicStopCosts
+-Intl.NumberFormat euros
+Methods:
+-string experiencePrice(number)
+-void loadCatalog()
+-void selectItinerary(string)
+-void toggleVariant(string, boolean)
+-void moveVariant(readonly EconomicStop[], number, -1 | 1)
+-void login()
+
+StopForm()
+Attributes:
++InputSignal<FixedStop | null> initial
++InputSignal<string> submitLabel
++InputSignal<boolean> busy
++OutputEmitterRef<StopDetails> submitted
++OutputEmitterRef<void> cancelled
++OutputEmitterRef<StopPosition | null> preview
+-FormBuilder builder
+-FormGroup form
+Methods:
+-void submit()
+-StopPosition | null readPosition()
+
+StopPicker() : OnInit
+Attributes:
++ModelSignal<EditorStop[]> selected
++InputSignal<string | null> error
++ModelSignal<boolean> editing
++InputSignal<boolean> allowEditExisting
+-ItinerariesApi api
+-DestroyRef destroyRef
+-WritableSignal<CatalogStop[]> catalog
+-WritableSignal<number> visibleCount
+-number nextTemporaryId
+-WritableSignal<number | null> editingIndex
+-WritableSignal<boolean> catalogError
+-WritableSignal<boolean> loading
+-Signal<EditorStop | null> editingStop
+-WritableSignal<string> query
+-Signal<{ stop: CatalogStop; name: string; text: string }[]> indexedCatalog
+-Signal<CatalogStop[]> searchResults
+-Signal<CatalogStop[]> matches
+-Signal<CatalogStop[]> shown
+Methods:
++void ngOnInit()
+-void loadCatalog()
+-void search(string)
+-void showMore()
+-void add(CatalogStop)
+-void edit(number | null)
+-void apply(StopDetails)
+-void remove(number)
+-void move(number, -1 | 1)
+-boolean canEdit(EditorStop)
+
+ProposalReview()
+Attributes:
++InputSignal<string> itineraryId
++InputSignal<boolean> open
++InputSignal<boolean> busy
++InputSignal<readonly EconomicStopProposal[]> initialProposals
++ModelSignal<EconomicStop | null> preview
+-ItinerariesApi api
+-DestroyRef destroyRef
+-WritableSignal<readonly EconomicStopProposal[]> proposals
+-Signal<{ title: string; items: EconomicStopProposal[] }[]> groups
+-Signal<boolean> hasPending
+-WritableSignal<boolean> working
+-Signal<boolean> blocked
+-WritableSignal<string | null> error
+-WritableSignal<EconomicStopProposal | null> removalTarget
+-WritableSignal<string> removalNotice
+-WritableSignal<EconomicStopProposal | null> rejectionTarget
+-WritableSignal<string> rejectionReason
+-proposalStatus status
+-Intl.NumberFormat euros
+Methods:
+-void togglePreview(EconomicStop)
+-void load()
+-void approve(EconomicStopProposal)
+-void requestRejection(EconomicStopProposal, HTMLDialogElement)
+-void resetRejection()
+-void reject(HTMLDialogElement)
+-void requestRemoval(EconomicStopProposal, HTMLDialogElement)
+-void resetRemoval()
+-void remove(HTMLDialogElement)
+-void saveStatus(string, Pick<EconomicStopProposal, 'status' | 'rejectionReason'>, Observable<void>, string, (() => void)?)
+-void perform<T>(Observable<T>, { next: (T) => void; error: (HttpErrorResponse) => void })
+
+RouteMap()
+Attributes:
++InputSignal<readonly MapStop[]> stops
++InputSignal<string | null> activeStopId
++InputSignal<string> area
++InputSignal<Pick<Segment, 'departureStopId' | 'arrivalStopId'> | null> focusedSegment
++InputSignal<(MapCoordinates & Pick<MapStop, 'name'>) | null> proposedStop
++InputSignal<boolean> allowPlacement
++OutputEmitterRef<string> stopSelected
++OutputEmitterRef<MapCoordinates> positionSelected
+-Signal<ElementRef<HTMLElement> | undefined> surface
+-DestroyRef destroyRef
+-WritableSignal<LeafletMap | null> instance
+-LayerGroup route
+-LayerGroup proposalLayer
+-Map<string, Marker> markers
+-Signal<{ stop: MapStop; point: LatLngTuple | null }[]> locatedStops
+-Signal<LatLngTuple | null> proposedPoint
+-Signal<LatLngTuple[] | null> segmentPoints
+-WritableSignal<boolean> tilesUnavailable
+Methods:
+-void center()
+
+EditorDashboard()
+Attributes:
+-ItinerariesApi api
+-DemoSession session
+-Router router
+-ActivatedRoute route
+-DestroyRef destroyRef
+-Subject<void> reloadDetail
+-boolean editingRoute
+-{ key: string; label: string }[] fields
+-FormGroup form
+-WritableSignal<ItinerarySummary[]> itineraries
+-WritableSignal<'itineraries' | 'create' | 'revision' | 'stop'> activeTab
+-Signal<{ id: string; title: string; items: ItinerarySummary[] }[]> itineraryGroups
+-WritableSignal<boolean> loading
+-WritableSignal<boolean> listError
+-WritableSignal<boolean> saving
+-WritableSignal<string | null> saveError
+-WritableSignal<ItineraryDetail | null> detail
+-WritableSignal<EconomicStop | null> proposalPreview
+-Signal<Segment | null> previewSegment
+-WritableSignal<string | null> confirmError
+-WritableSignal<boolean> opening
+-WritableSignal<string | null> detailError
+-WritableSignal<string | null> detailId
+-(string | null)[] dashboardLink
+-WritableSignal<EditorStop[]> selectedStops
+-WritableSignal<string | null> stopError
+-WritableSignal<{ id: string; loading: boolean; error?: string } | null> draftSource
+-WritableSignal<boolean> editing
+-Signal<boolean> publishedEdit
+-Signal<boolean> routeChanged
+-WritableSignal<boolean> stopFormOpen
+-WritableSignal<boolean> saved
+-WritableSignal<boolean> logoutError
+-WritableSignal<(StopPosition & { id: string })[]> catalogStopPreview
+-WritableSignal<CatalogStop | null> catalogStopSaved
+-WritableSignal<string | null> catalogStopError
+-FormControl<boolean> participationOpen
+-WritableSignal<string | null> participationError
+-WritableSignal<ItinerarySummary | null> deleteTarget
+-WritableSignal<string | null> deleteError
+-WritableSignal<string | null> deletedTitle
+Methods:
+-void loadItineraries()
+-void requestDeletion(ItinerarySummary, HTMLDialogElement)
+-void deleteItinerary(HTMLDialogElement, HTMLElement)
+-void newDraft()
+-void selectDraftSource(string)
+-boolean canSaveItinerary(boolean)
+-boolean fieldsChanged()
+-boolean needsConfirmation()
+-void save()
+-void changeStops(EditorStop[])
+-void editItinerary(ItineraryDetail)
+-void fillItineraryFields(ItineraryDetail)
+-void cancelEdit()
+-void resetEdit()
+-void showCatalogStopForm()
+-void showRevision()
+-void openEdit(string)
+-void previewCatalogStop(StopPosition | null)
+-void saveCatalogStop(StopDetails)
+-void confirmItinerary(ItineraryDetail)
+-void performWrite<T>(Observable<T>, { next: (T) => void; error: (HttpErrorResponse) => void })
+-void showSaveErrors(HttpErrorResponse)
+-string writeError(HttpErrorResponse)
+-string | null fieldError(keyof DraftInput)
+-void retryDetail()
+-void logout()
+
+OperatorDashboard()
+Attributes:
+-ItinerariesApi api
+-DestroyRef destroyRef
+-Router router
+-DemoSession session
+-Subject<string> detailRequests
+-FormBuilder builder
+-FormGroup form
+-Signal<Partial<{ name: string; description: string; latitude: number | null; longitude: number | null; price: number | null }>> formPosition
+-WritableSignal<{ id: string; title: string }[]> itineraries
+-WritableSignal<EconomicStopProposal[]> proposals
+-WritableSignal<string> itineraryId
+-WritableSignal<ItineraryDetail | null> detail
+-WritableSignal<string> segmentOrder
+-WritableSignal<EconomicStopProposal | null> editing
+-Signal<boolean> resubmitting
+-Signal<Set<string>> resubmissionsAwaitingRejection
+-Signal<{ order: number; departureStopId: string; arrivalStopId: string; departureName: string; arrivalName: string }[]> segments
+-Signal<{ order: number; departureStopId: string; arrivalStopId: string; departureName: string; arrivalName: string } | undefined> selectedSegment
+-Signal<{ name: string; latitude: number; longitude: number } | null> proposedStop
+-WritableSignal<boolean> loading
+-WritableSignal<boolean> loadingDetail
+-WritableSignal<boolean> saving
+-WritableSignal<boolean> loadError
+-WritableSignal<string | null> detailError
+-WritableSignal<string | null> saveError
+-WritableSignal<string | null> saved
+-WritableSignal<EconomicStopProposal | null> withdrawal
+-WritableSignal<string | null> withdrawalError
+-WritableSignal<string | null> withdrawalNotice
+-WritableSignal<{ title: string; entries: EconomicStopProposalHistoryEntry[] | null; failed: boolean } | null> history
+-WritableSignal<boolean> logoutError
+-proposalStatus status
+-Intl.NumberFormat euros
+-Intl.DateTimeFormat timestamp
+-WritableSignal<OperatorInbox | null> inbox
+-WritableSignal<'loading' | 'saving' | null> inboxRequest
+-Signal<boolean> inboxLoading
+-Signal<boolean> inboxBusy
+-WritableSignal<boolean> inboxLoadError
+-WritableSignal<string | null> inboxError
+-Signal<number> unreadCount
+-FormControl<string> activityCap
+Methods:
+-void refresh(string?, ((boolean) => void)?)
+-void showInbox(HTMLDialogElement)
+-void loadInbox()
+-void setActivityCap(string, boolean)
+-void toggleNotifications()
+-void readNotification(ItineraryNotification)
+-void openNotification(ItineraryNotification, HTMLDialogElement)
+-void openNotifiedProposal(ItineraryNotification, HTMLDialogElement, HTMLDialogElement)
+-void resubmitFromNotification(ItineraryNotification, HTMLDialogElement, HTMLElement)
+-string formatTimestamp(string)
+-void saveInbox(Observable<void>, string, (OperatorInbox) => OperatorInbox)
+-void selectItinerary(string)
+-boolean canEdit(EconomicStopProposal)
+-string | null resubmissionBlock(EconomicStopProposal)
+-EconomicStopProposal | undefined originalProposal(EconomicStopProposal)
+-void editProposal(EconomicStopProposal, HTMLElement)
+-void startEditing(EconomicStopProposal, HTMLElement)
+-void cancelEdit()
+-void showWithdrawal(EconomicStopProposal, HTMLDialogElement)
+-void withdraw(HTMLDialogElement)
+-void showHistory(string, string, HTMLDialogElement)
+-void setPosition(MapCoordinates)
+-void submit()
+-void writeProposal(Observable<unknown>, { next: () => void; error: (HttpErrorResponse) => void })
+-void logout()

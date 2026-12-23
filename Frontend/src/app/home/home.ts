@@ -1,42 +1,72 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
-import { catchError, finalize, of, Subject, switchMap } from 'rxjs';
 import {
-  FixedStop,
-  ItinerariesApi,
-  ItineraryDetail,
-  ItinerarySummary,
-} from '../api/itineraries-api';
-import { DemoSession } from '../auth/demo-session';
+  afterNextRender,
+  Component,
+  DestroyRef,
+  ElementRef,
+  inject,
+  Injector,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { catchError, of, Subject, switchMap, timer } from 'rxjs';
+import { ItinerariesApi } from '../api/itineraries-api';
+import type { CatalogFilters, PublishedItinerary } from '../api/itinerary';
+import { LoginDialog } from '../auth/login-dialog';
 import { RouteMap } from '../map/route-map';
+import { StopLinks } from '../stops/stop-links';
+import { ExperienceTiming } from '../stops/experience-timing';
+import { euros, experiencePrice, formatPrice } from '../ui/format';
+import { Navbar } from '../ui/navbar';
+import { DialogClose } from '../ui/dialog-close';
+import { UiIcon } from '../ui/ui-icon';
+import { ItineraryCatalog } from './itinerary-catalog';
+import { RouteShare } from './route-share';
+import { RouteSummary } from './route-summary';
+import { VisitPlan } from './visit-plan';
 
+/** Displays confirmed itineraries and keeps experience selection in the visitor's current view. */
 @Component({
-  imports: [ReactiveFormsModule, RouteMap],
+  imports: [
+    DialogClose,
+    ExperienceTiming,
+    ItineraryCatalog,
+    LoginDialog,
+    Navbar,
+    RouteMap,
+    RouteShare,
+    RouteSummary,
+    StopLinks,
+    UiIcon,
+  ],
   templateUrl: './home.html',
-  styleUrl: './home.css',
+  styleUrls: [
+    './home.css',
+    './route-total.css',
+    './itinerary-route.css',
+    './experiences.css',
+    './button-effects.css',
+  ],
 })
 export class Home {
-  private readonly session = inject(DemoSession);
   private readonly api = inject(ItinerariesApi);
-  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly timelineBody = viewChild<ElementRef<HTMLElement>>('timelineBody');
   private readonly detailRequests = new Subject<string>();
-
-  protected readonly form = inject(NonNullableFormBuilder).group({ username: '', password: '' });
-  protected readonly failed = signal(false);
-  protected readonly signingIn = signal(false);
-  protected readonly itineraries = signal<ItinerarySummary[]>([]);
-  protected readonly itinerary = signal<ItineraryDetail | null>(null);
+  protected readonly plan = new VisitPlan();
+  protected readonly euros = euros;
+  protected readonly experiencePrice = experiencePrice;
+  protected readonly formatPrice = formatPrice;
+  private readonly searches = new Subject<CatalogFilters>();
+  protected readonly itineraries = signal<PublishedItinerary[]>([]);
   protected readonly selectedId = signal('');
   protected readonly activeStopId = signal<string | null>(null);
+  protected readonly detailStopId = signal<string | null>(null);
   protected readonly loadingCatalog = signal(false);
   protected readonly catalogError = signal(false);
   protected readonly loadingDetail = signal(false);
   protected readonly detailError = signal(false);
-  protected readonly emptyStops: readonly FixedStop[] = [];
-  protected readonly euros = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
 
   constructor() {
     this.detailRequests
@@ -48,56 +78,100 @@ export class Home {
         const confirmed = detail?.status === 'confirmed';
         this.loadingDetail.set(false);
         this.detailError.set(!confirmed);
-        this.itinerary.set(confirmed ? detail : null);
+        this.plan.itinerary.set(confirmed ? detail : null);
       });
 
+    // Cancel both the debounce and any previous HTTP request as soon as a filter changes.
+    this.searches
+      .pipe(
+        switchMap((filters) =>
+          (filters.q.trim() ? timer(220) : of(0)).pipe(
+            switchMap(() => this.api.publicItineraries(filters)),
+            catchError(() => of(null)),
+          ),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((items) => {
+        this.loadingCatalog.set(false);
+        this.catalogError.set(items === null);
+        const confirmed = items?.filter((item) => item.status === 'confirmed') ?? [];
+        this.itineraries.set(confirmed);
+        if (confirmed.length && !confirmed.some((item) => item.id === this.selectedId())) {
+          this.selectItinerary(confirmed[0].id);
+        }
+      });
     this.loadCatalog();
   }
 
-  protected loadCatalog(): void {
-    if (this.loadingCatalog()) return;
-    this.loadingCatalog.set(true);
+  protected loadCatalog(filters: CatalogFilters = { q: '', theme: '' }): void {
     this.catalogError.set(false);
-    this.api
-      .publicItineraries()
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.loadingCatalog.set(false)),
-      )
-      .subscribe({
-        next: (itineraries) => {
-          const confirmed = itineraries.filter(({ status }) => status === 'confirmed');
-          this.itineraries.set(confirmed);
-          if (confirmed.length) this.selectItinerary(confirmed[0].id);
-        },
-        error: () => this.catalogError.set(true),
-      });
+    this.loadingCatalog.set(true);
+    this.searches.next(filters);
   }
 
-  protected selectItinerary(id: string): void {
-    if (!this.itineraries().some((itinerary) => itinerary.id === id)) return;
+  /** Resets the visitor's optional selections and map focus for the newly selected route. */
+  protected selectItinerary(id: string, retry = false): void {
+    if ((!retry && id === this.selectedId()) || !this.itineraries().some((item) => item.id === id))
+      return;
     this.selectedId.set(id);
-    this.itinerary.set(null);
+    this.plan.reset();
     this.activeStopId.set(null);
+    this.closeStopCard();
     this.detailError.set(false);
     this.loadingDetail.set(true);
     this.detailRequests.next(id);
   }
 
-  protected login(): void {
-    if (this.signingIn()) return;
-    const { username, password } = this.form.getRawValue();
-    this.failed.set(false);
-    this.signingIn.set(true);
-    this.session
-      .login(username, password)
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.signingIn.set(false)),
-      )
-      .subscribe({
-        next: ({ id }) => void this.router.navigate(['/editor', id]),
-        error: () => this.failed.set(true),
-      });
+  protected selectTimelineStop(id: string): void {
+    if (this.detailStopId() === id) {
+      this.closeStopCard();
+      return;
+    }
+    this.activeStopId.set(id);
+    this.detailStopId.set(id);
+    afterNextRender(
+      () => {
+        const list = this.timelineBody()?.nativeElement;
+        const card = list?.querySelector<HTMLElement>('.stop-panel.open');
+        if (list && card) this.revealRow(list, card);
+      },
+      { injector: this.injector },
+    );
+  }
+
+  protected closeStopCard(): void {
+    if (this.detailStopId() === this.activeStopId()) this.activeStopId.set(null);
+    this.detailStopId.set(null);
+  }
+
+  protected selectMapStop(id: string, list: HTMLElement): void {
+    this.closeStopCard();
+    this.activeStopId.set(id);
+    const item = Array.from(list.querySelectorAll<HTMLElement>('[data-stop-id]')).find(
+      (row) => row.dataset['stopId'] === id,
+    );
+    if (item) this.revealRow(list, item);
+  }
+
+  private revealRow(list: HTMLElement, item: HTMLElement): void {
+    const viewport = list.getBoundingClientRect();
+    const row = item.getBoundingClientRect();
+    if (row.top < viewport.top || row.height > viewport.height) {
+      list.scrollTop += row.top - viewport.top - 8;
+    } else if (row.bottom > viewport.bottom) {
+      list.scrollTop += row.bottom - viewport.bottom + 8;
+    }
+  }
+
+  protected toggleVariant(id: string, checked: boolean): void {
+    this.plan.select(id, checked);
+    if (checked) {
+      this.activeStopId.set(id);
+      this.closeStopCard();
+    } else if (this.activeStopId() === id) {
+      this.activeStopId.set(null);
+      this.closeStopCard();
+    }
   }
 }

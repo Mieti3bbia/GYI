@@ -1,0 +1,398 @@
+CREATE SCHEMA IF NOT EXISTS fyi;
+
+CREATE TABLE IF NOT EXISTS fyi.roles (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    name varchar NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS fyi.users (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    firstname varchar NOT NULL,
+    lastname varchar NOT NULL,
+    email varchar NOT NULL UNIQUE,
+    password varchar NOT NULL, -- store password hashes
+    role_id uuid NOT NULL REFERENCES fyi.roles (id),
+    created_at timestamp,
+    updated_at timestamp
+);
+
+ALTER TABLE fyi.users ADD COLUMN IF NOT EXISTS notifications_enabled boolean NOT NULL DEFAULT true;
+
+CREATE TABLE IF NOT EXISTS fyi.stop (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    name varchar NOT NULL,
+    description varchar NOT NULL,
+    status varchar NOT NULL,
+    cap numeric NOT NULL,
+    price numeric NOT NULL CHECK (price >= 0),
+    coordinatex numeric NOT NULL,
+    coordinatey numeric NOT NULL,
+    proposed_by uuid NOT NULL REFERENCES fyi.users (id),
+    created_at timestamp,
+    updated_at timestamp,
+    approved_by uuid REFERENCES fyi.users (id),
+    approved_at timestamp
+);
+
+ALTER TABLE fyi.stop
+    ADD COLUMN IF NOT EXISTS is_fixed boolean NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS municipality varchar,
+    ADD COLUMN IF NOT EXISTS province varchar,
+    ADD COLUMN IF NOT EXISTS source_url varchar,
+    ADD COLUMN IF NOT EXISTS cover_image_url varchar,
+    ADD COLUMN IF NOT EXISTS week_schedule jsonb,
+    DROP CONSTRAINT IF EXISTS stop_name_key,
+    DROP CONSTRAINT IF EXISTS stop_coordinates_unique;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'fyi.stop'::regclass AND conname = 'stop_coordinates_valid'
+    ) THEN
+        ALTER TABLE fyi.stop ADD CONSTRAINT stop_coordinates_valid
+            CHECK (coordinatey BETWEEN -90 AND 90 AND coordinatex BETWEEN -180 AND 180) NOT VALID;
+    END IF;
+END $$;
+
+-- DatabaseInitializer populates the allowed labels before constraining pre-existing itineraries.
+CREATE TABLE IF NOT EXISTS fyi.itinerary_theme (
+    name varchar PRIMARY KEY
+);
+
+CREATE TABLE IF NOT EXISTS fyi.itinerary (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    title varchar NOT NULL,
+    theme varchar,
+    description varchar NOT NULL,
+    geographic_area varchar,
+    status varchar NOT NULL,
+    is_customizable boolean NOT NULL,
+    created_by uuid REFERENCES fyi.users (id),
+    updated_by uuid REFERENCES fyi.users (id),
+    created_at timestamp,
+    updated_at timestamp
+);
+
+ALTER TABLE fyi.itinerary
+    ADD COLUMN IF NOT EXISTS theme varchar,
+    ADD COLUMN IF NOT EXISTS legacy_theme varchar,
+    ADD COLUMN IF NOT EXISTS geographic_area varchar,
+    ADD COLUMN IF NOT EXISTS accepts_economic_stops boolean NOT NULL DEFAULT false,
+    DROP CONSTRAINT IF EXISTS itinerary_title_key,
+    DROP CONSTRAINT IF EXISTS itinerary_participation_valid,
+    DROP CONSTRAINT IF EXISTS itinerary_participation_values_valid;
+
+CREATE INDEX IF NOT EXISTS itinerary_title_lookup ON fyi.itinerary (title);
+
+-- Anonymous links contain only a random reference. Retain the approved names in visit order
+-- so an unavailable experience can be identified without reading its unpublished revision.
+CREATE TABLE IF NOT EXISTS fyi.shared_route (
+    reference uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    itinerary_id uuid NOT NULL REFERENCES fyi.itinerary (id) ON DELETE CASCADE,
+    experience_ids uuid[] NOT NULL,
+    experience_names text[] NOT NULL,
+    expires_at timestamptz NOT NULL DEFAULT (now() + interval '30 days'),
+    CHECK (cardinality(experience_ids) = cardinality(experience_names))
+);
+
+CREATE INDEX IF NOT EXISTS shared_route_expiry ON fyi.shared_route (expires_at);
+CREATE INDEX IF NOT EXISTS shared_route_itinerary ON fyi.shared_route (itinerary_id);
+
+UPDATE fyi.itinerary SET status = 'pending' WHERE status IN ('Draft', 'draft');
+
+-- Older installations could hide an itinerary without resetting its participation flag.
+UPDATE fyi.itinerary SET accepts_economic_stops = false
+WHERE status = 'withdrawn' AND accepts_economic_stops;
+
+-- The last-update fields alone cannot retain a decision across later edits or repeated withdrawals.
+CREATE TABLE IF NOT EXISTS fyi.itinerary_publication_history (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    itinerary_id uuid NOT NULL REFERENCES fyi.itinerary (id) ON DELETE CASCADE,
+    previous_status text NOT NULL,
+    status text NOT NULL,
+    editor_id uuid NOT NULL REFERENCES fyi.users (id),
+    decided_at timestamptz NOT NULL,
+    CHECK ((previous_status IN ('pending', 'withdrawn') AND status = 'confirmed')
+        OR (previous_status = 'confirmed' AND status = 'withdrawn'))
+);
+
+CREATE INDEX IF NOT EXISTS itinerary_publication_history_itinerary
+    ON fyi.itinerary_publication_history (itinerary_id, id);
+
+CREATE TABLE IF NOT EXISTS fyi.itinerary_participation_history (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    itinerary_id uuid NOT NULL REFERENCES fyi.itinerary (id) ON DELETE CASCADE,
+    previous_accepts_economic_stops boolean NOT NULL,
+    accepts_economic_stops boolean NOT NULL,
+    editor_id uuid NOT NULL REFERENCES fyi.users (id),
+    changed_at timestamptz NOT NULL,
+    CHECK (previous_accepts_economic_stops <> accepts_economic_stops)
+);
+
+CREATE INDEX IF NOT EXISTS itinerary_participation_history_itinerary
+    ON fyi.itinerary_participation_history (itinerary_id, id);
+
+CREATE OR REPLACE FUNCTION fyi.archive_itinerary_participation_change()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO fyi.itinerary_participation_history
+        (itinerary_id, previous_accepts_economic_stops, accepts_economic_stops, editor_id, changed_at)
+    VALUES (NEW.id, OLD.accepts_economic_stops, NEW.accepts_economic_stops, NEW.updated_by, clock_timestamp());
+    RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS archive_itinerary_participation_change ON fyi.itinerary;
+CREATE TRIGGER archive_itinerary_participation_change
+    AFTER UPDATE OF accepts_economic_stops ON fyi.itinerary
+    FOR EACH ROW
+    WHEN (OLD.accepts_economic_stops IS DISTINCT FROM NEW.accepts_economic_stops)
+    EXECUTE FUNCTION fyi.archive_itinerary_participation_change();
+
+ALTER TABLE fyi.stop
+    ADD COLUMN IF NOT EXISTS draft_itinerary_id uuid REFERENCES fyi.itinerary (id);
+
+-- Distinct catalog sites may share a name or a building. Keep both legacy constraints for manual stops.
+CREATE UNIQUE INDEX IF NOT EXISTS stop_catalog_manual_name_unique
+    ON fyi.stop (name) WHERE source_url IS NULL AND draft_itinerary_id IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS stop_catalog_manual_coordinates_unique
+    ON fyi.stop (coordinatex, coordinatey) WHERE source_url IS NULL AND draft_itinerary_id IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS stop_catalog_source_url_unique
+    ON fyi.stop (source_url) WHERE draft_itinerary_id IS NULL;
+DROP INDEX IF EXISTS fyi.stop_source_url_unique;
+DROP INDEX IF EXISTS fyi.stop_manual_name_unique;
+DROP INDEX IF EXISTS fyi.stop_manual_coordinates_unique;
+
+CREATE TABLE IF NOT EXISTS fyi.itinerary_stops (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    itinerary_id uuid NOT NULL REFERENCES fyi.itinerary (id),
+    stop_id uuid NOT NULL REFERENCES fyi.stop (id),
+    "order" numeric NOT NULL,
+    created_by uuid REFERENCES fyi.users (id),
+    updated_by uuid REFERENCES fyi.users (id),
+    created_at timestamp,
+    updated_at timestamp
+);
+
+CREATE INDEX IF NOT EXISTS itinerary_stops_itinerary_order
+    ON fyi.itinerary_stops (itinerary_id, "order");
+
+CREATE OR REPLACE VIEW fyi.itinerary_segments AS
+SELECT itinerary_id, departure_stop_id, arrival_stop_id, segment_order
+FROM (
+    SELECT itinerary_id, stop_id AS departure_stop_id,
+           row_number() OVER (PARTITION BY itinerary_id ORDER BY "order", id) AS segment_order,
+           lead(stop_id) OVER (PARTITION BY itinerary_id ORDER BY "order", id) AS arrival_stop_id
+    FROM fyi.itinerary_stops
+) AS ordered
+WHERE arrival_stop_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS fyi.economic_stop_proposal (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    itinerary_id uuid NOT NULL REFERENCES fyi.itinerary (id) ON DELETE CASCADE,
+    operator_id uuid NOT NULL REFERENCES fyi.users (id),
+    -- Retain the original leg in the history if the editor removes a fixed stop.
+    departure_stop_id uuid NOT NULL,
+    arrival_stop_id uuid NOT NULL,
+    departure_name text NOT NULL,
+    arrival_name text NOT NULL,
+    name text NOT NULL,
+    description text NOT NULL,
+    latitude numeric NOT NULL CHECK (latitude BETWEEN -90 AND 90),
+    longitude numeric NOT NULL CHECK (longitude BETWEEN -180 AND 180),
+    price numeric NOT NULL CHECK (price BETWEEN 0 AND 9999999.99 AND price = round(price, 2)),
+    status text NOT NULL DEFAULT 'pending',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    reviewed_by uuid REFERENCES fyi.users (id),
+    reviewed_at timestamptz
+);
+
+ALTER TABLE fyi.economic_stop_proposal
+    ADD COLUMN IF NOT EXISTS rejection_reason text,
+    ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 1,
+    ADD COLUMN IF NOT EXISTS updated_at timestamptz,
+    ADD COLUMN IF NOT EXISTS resubmitted_from_id uuid REFERENCES fyi.economic_stop_proposal (id),
+    -- Keep the original ID even if its itinerary is subsequently deleted.
+    ADD COLUMN IF NOT EXISTS copied_from_id uuid,
+    ADD COLUMN IF NOT EXISTS availability jsonb,
+    ADD COLUMN IF NOT EXISTS duration_minutes integer,
+    DROP CONSTRAINT IF EXISTS economic_stop_proposal_availability_check,
+    ADD CONSTRAINT economic_stop_proposal_availability_check
+        CHECK (availability IS NULL OR jsonb_typeof(availability) = 'array'),
+    DROP CONSTRAINT IF EXISTS economic_stop_proposal_duration_check,
+    ADD CONSTRAINT economic_stop_proposal_duration_check CHECK (duration_minutes IS NULL OR duration_minutes > 0),
+    DROP CONSTRAINT IF EXISTS economic_stop_proposal_status_check,
+    ADD CONSTRAINT economic_stop_proposal_status_check
+        CHECK (status IN ('pending', 'approved', 'rejected', 'obsolete', 'removed', 'withdrawn'));
+
+UPDATE fyi.economic_stop_proposal
+SET updated_at = greatest(created_at, reviewed_at)
+WHERE updated_at IS NULL;
+
+ALTER TABLE fyi.economic_stop_proposal
+    ALTER COLUMN updated_at SET DEFAULT clock_timestamp(),
+    ALTER COLUMN updated_at SET NOT NULL;
+
+CREATE TABLE IF NOT EXISTS fyi.economic_stop_proposal_history (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    proposal_id uuid NOT NULL REFERENCES fyi.economic_stop_proposal (id) ON DELETE CASCADE,
+    snapshot jsonb NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS economic_stop_proposal_history_proposal
+    ON fyi.economic_stop_proposal_history (proposal_id, id);
+
+CREATE OR REPLACE FUNCTION fyi.archive_economic_stop_proposal()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO fyi.economic_stop_proposal_history (proposal_id, snapshot)
+    VALUES (OLD.id, to_jsonb(OLD));
+    NEW.updated_at := clock_timestamp();
+    RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS archive_economic_stop_proposal ON fyi.economic_stop_proposal;
+CREATE TRIGGER archive_economic_stop_proposal
+    BEFORE UPDATE ON fyi.economic_stop_proposal
+    FOR EACH ROW WHEN (OLD.* IS DISTINCT FROM NEW.*)
+    EXECUTE FUNCTION fyi.archive_economic_stop_proposal();
+
+CREATE INDEX IF NOT EXISTS economic_stop_proposal_itinerary ON fyi.economic_stop_proposal (itinerary_id);
+CREATE INDEX IF NOT EXISTS economic_stop_proposal_operator ON fyi.economic_stop_proposal (operator_id);
+CREATE INDEX IF NOT EXISTS economic_stop_proposal_resubmitted_from
+    ON fyi.economic_stop_proposal (resubmitted_from_id) WHERE resubmitted_from_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS economic_stop_proposal_copied_from
+    ON fyi.economic_stop_proposal (copied_from_id) WHERE copied_from_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS fyi.economic_operator_cap (
+    operator_id uuid NOT NULL REFERENCES fyi.users (id) ON DELETE CASCADE,
+    cap integer NOT NULL CHECK (cap BETWEEN 1 AND 99999),
+    PRIMARY KEY (operator_id, cap)
+);
+
+CREATE INDEX IF NOT EXISTS economic_operator_cap_lookup ON fyi.economic_operator_cap (cap);
+
+CREATE TABLE IF NOT EXISTS fyi.economic_operator_area (
+    operator_id uuid PRIMARY KEY REFERENCES fyi.users (id) ON DELETE CASCADE,
+    latitude double precision NOT NULL CHECK (latitude BETWEEN -90 AND 90),
+    longitude double precision NOT NULL CHECK (longitude BETWEEN -180 AND 180),
+    radius_km double precision NOT NULL CHECK (radius_km > 0 AND radius_km < 'Infinity')
+);
+
+-- Shortest spherical distance to the finite arc AB. All inputs are in degrees.
+-- Project onto the great circle, falling back to the nearer endpoint outside the arc.
+CREATE OR REPLACE FUNCTION fyi.segment_distance_km(
+    latitude double precision, longitude double precision,
+    a_lat double precision, a_lon double precision, b_lat double precision, b_lon double precision)
+RETURNS double precision LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
+DECLARE
+    earth_km CONSTANT double precision := 6371.0088;
+    p double precision := radians(latitude);
+    a double precision := radians(a_lat);
+    b double precision := radians(b_lat);
+    ap_lon double precision := radians(longitude - a_lon);
+    ab_lon double precision := radians(b_lon - a_lon);
+    -- Components of P and B in the local east, north and radial frame at A.
+    pe double precision := cos(p) * sin(ap_lon);
+    pn double precision := cos(a) * sin(p) - sin(a) * cos(p) * cos(ap_lon);
+    pr double precision := sin(a) * sin(p) + cos(a) * cos(p) * cos(ap_lon);
+    be double precision := cos(b) * sin(ab_lon);
+    bn double precision := cos(a) * sin(b) - sin(a) * cos(b) * cos(ab_lon);
+    br double precision := sin(a) * sin(b) + cos(a) * cos(b) * cos(ab_lon);
+    norm double precision := sqrt(be * be + bn * bn);
+    along_arc double precision;
+BEGIN
+    IF norm > 1e-14 THEN
+        along_arc := atan2((pe * be + pn * bn) / norm, pr);
+        IF along_arc BETWEEN 0 AND atan2(norm, br) THEN
+            RETURN earth_km * asin(least(1.0, abs(pe * bn - pn * be) / norm));
+        END IF;
+    END IF;
+    -- Also handles coincident endpoints and the ambiguous antipodal case.
+    RETURN earth_km * least(
+        atan2(sqrt(pe * pe + pn * pn), pr),
+        atan2(sqrt(power(pe * br - pr * be, 2) + power(pn * br - pr * bn, 2)
+                   + power(pe * bn - pn * be, 2)), pe * be + pn * bn + pr * br));
+END $$;
+
+CREATE OR REPLACE VIEW fyi.open_segments AS
+SELECT i.id AS itinerary_id, i.title, s.segment_order,
+       a.id AS departure_stop_id, a.name AS departure_name, a.coordinatey AS departure_lat, a.coordinatex AS departure_lon,
+       b.id AS arrival_stop_id, b.name AS arrival_name, b.coordinatey AS arrival_lat, b.coordinatex AS arrival_lon
+FROM fyi.itinerary i
+JOIN fyi.itinerary_segments s ON s.itinerary_id = i.id
+JOIN fyi.stop a ON a.id = s.departure_stop_id
+JOIN fyi.stop b ON b.id = s.arrival_stop_id
+WHERE i.status = 'confirmed' AND i.accepts_economic_stops;
+
+CREATE TABLE IF NOT EXISTS fyi.itinerary_notification (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    operator_id uuid NOT NULL REFERENCES fyi.users (id) ON DELETE CASCADE,
+    itinerary_id uuid NOT NULL REFERENCES fyi.itinerary (id) ON DELETE CASCADE,
+    matching_caps integer[] NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    read_at timestamptz
+);
+
+ALTER TABLE fyi.itinerary_notification
+    ADD COLUMN IF NOT EXISTS matched_area boolean NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS proposal_id uuid REFERENCES fyi.economic_stop_proposal (id) ON DELETE CASCADE,
+    ADD COLUMN IF NOT EXISTS proposal_revision integer,
+    ADD COLUMN IF NOT EXISTS outcome text,
+    ADD COLUMN IF NOT EXISTS proposal_name text,
+    ADD COLUMN IF NOT EXISTS departure_name text,
+    ADD COLUMN IF NOT EXISTS arrival_name text,
+    ADD COLUMN IF NOT EXISTS rejection_reason text;
+
+-- Existing proposal notices were generated for rejections.
+UPDATE fyi.itinerary_notification n
+SET proposal_revision = p.revision, outcome = 'rejected', proposal_name = p.name,
+    departure_name = p.departure_name, arrival_name = p.arrival_name, rejection_reason = p.rejection_reason
+FROM fyi.economic_stop_proposal p
+WHERE n.proposal_id = p.id AND n.proposal_revision IS NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS itinerary_notification_proposal_revision
+    ON fyi.itinerary_notification (proposal_id, proposal_revision) WHERE proposal_id IS NOT NULL;
+DROP INDEX IF EXISTS fyi.itinerary_notification_proposal;
+CREATE INDEX IF NOT EXISTS itinerary_notification_inbox
+    ON fyi.itinerary_notification (operator_id, created_at DESC, id);
+CREATE INDEX IF NOT EXISTS itinerary_notification_itinerary
+    ON fyi.itinerary_notification (itinerary_id);
+
+CREATE OR REPLACE FUNCTION fyi.notify_operators_on_itinerary_open()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO fyi.itinerary_notification (operator_id, itinerary_id, matching_caps, matched_area)
+    SELECT matches.operator_id, NEW.id,
+           coalesce(array_agg(DISTINCT cap ORDER BY cap) FILTER (WHERE cap IS NOT NULL), '{}'),
+           bool_or(cap IS NULL)
+    FROM (
+        SELECT activity.operator_id, activity.cap
+        FROM fyi.itinerary_stops links
+        JOIN fyi.stop s ON s.id = links.stop_id
+        JOIN fyi.economic_operator_cap activity ON activity.cap = s.cap
+        WHERE links.itinerary_id = NEW.id
+        UNION ALL
+        SELECT area.operator_id, NULL::integer
+        FROM fyi.economic_operator_area area
+        WHERE EXISTS (
+            SELECT 1 FROM fyi.open_segments leg
+            WHERE leg.itinerary_id = NEW.id
+              AND fyi.segment_distance_km(area.latitude, area.longitude, leg.departure_lat, leg.departure_lon,
+                                          leg.arrival_lat, leg.arrival_lon) <= area.radius_km
+        )
+    ) matches
+    JOIN fyi.users recipient ON recipient.id = matches.operator_id AND recipient.notifications_enabled
+    GROUP BY matches.operator_id;
+
+    RETURN NEW;
+END $$;
+
+-- Publish and reopen events share the same transaction as the notification.
+DROP TRIGGER IF EXISTS notify_operators_on_itinerary_open ON fyi.itinerary;
+CREATE TRIGGER notify_operators_on_itinerary_open
+    AFTER UPDATE OF status, accepts_economic_stops ON fyi.itinerary
+    FOR EACH ROW
+    WHEN (NEW.status = 'confirmed' AND NEW.accepts_economic_stops
+          AND (OLD.status <> 'confirmed' OR NOT OLD.accepts_economic_stops))
+    EXECUTE FUNCTION fyi.notify_operators_on_itinerary_open();

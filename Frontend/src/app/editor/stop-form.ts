@@ -1,28 +1,34 @@
 import { Component, DestroyRef, effect, inject, input, output } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { FixedStop, StopDetails, StopPosition } from '../api/itineraries-api';
+import type { FixedStop, StopDetails } from '../api/itinerary';
+import { stopSource } from '../stops/stop-reference';
+import { requiredText, hasCentPrecision, postalCode } from '../stops/validators';
 
-const requiredText = [Validators.required, Validators.pattern(/\S/)];
+export type StopPreview = Omit<StopDetails, 'cap' | 'price'>;
+
+/** Creates the inclusive latitude or longitude validator shared by stop form instances. */
+function coordinateWithin(limit: number) {
+  return (control: AbstractControl<number | null>) => {
+    const value = control.value;
+    return value !== null && Number.isFinite(value) && Math.abs(value) <= limit
+      ? null
+      : { coordinate: true };
+  };
+}
 
 function validPrice(control: AbstractControl<number | null>) {
   const price = control.value;
-  return price === null ||
-    (Number.isFinite(price) && price >= 0 && Number(price.toFixed(2)) === price)
-    ? null
-    : { price: true };
+  return price === null || (price >= 0 && hasCentPrecision(price)) ? null : { price: true };
 }
 
-function validSource(control: AbstractControl<string>) {
+function validUrl(control: AbstractControl<string>) {
   const value = control.value.trim();
   if (!value) return null;
-  try {
-    return /^https?:\/\//i.test(value) && new URL(value).hostname ? null : { sourceUrl: true };
-  } catch {
-    return { sourceUrl: true };
-  }
+  return /^https?:\/\//i.test(value) && stopSource(value) ? null : { url: true };
 }
 
+/** Edits validated stop details and emits coordinate previews while the editor fills the form. */
 @Component({
   selector: 'app-stop-form',
   imports: [ReactiveFormsModule],
@@ -35,7 +41,7 @@ export class StopForm {
   readonly busy = input(false);
   readonly submitted = output<StopDetails>();
   readonly cancelled = output<void>();
-  readonly preview = output<StopPosition | null>();
+  readonly preview = output<StopPreview | null>();
 
   private readonly builder = inject(FormBuilder);
   protected readonly form = this.builder.group({
@@ -43,22 +49,12 @@ export class StopForm {
     description: this.builder.nonNullable.control('', requiredText),
     municipality: this.builder.nonNullable.control('', requiredText),
     province: this.builder.nonNullable.control('', requiredText),
-    cap: this.builder.nonNullable.control('', [
-      Validators.required,
-      Validators.pattern(/^(?!00000$)[0-9]{5}$/),
-    ]),
+    cap: this.builder.nonNullable.control('', postalCode),
     price: this.builder.control<number | null>(null, [Validators.required, validPrice]),
-    sourceUrl: this.builder.nonNullable.control('', validSource),
-    latitude: this.builder.control<number | null>(null, [
-      Validators.required,
-      Validators.min(-90),
-      Validators.max(90),
-    ]),
-    longitude: this.builder.control<number | null>(null, [
-      Validators.required,
-      Validators.min(-180),
-      Validators.max(180),
-    ]),
+    sourceUrl: this.builder.nonNullable.control('', validUrl),
+    coverImageUrl: this.builder.nonNullable.control('', validUrl),
+    latitude: this.builder.control<number | null>(null, coordinateWithin(90)),
+    longitude: this.builder.control<number | null>(null, coordinateWithin(180)),
   });
 
   constructor() {
@@ -72,6 +68,7 @@ export class StopForm {
               province: stop.province ?? '',
               cap: stop.cap ?? '',
               sourceUrl: stop.sourceUrl ?? '',
+              coverImageUrl: stop.coverImageUrl ?? '',
             }
           : undefined,
         { emitEvent: false },
@@ -79,28 +76,30 @@ export class StopForm {
     });
     this.form.valueChanges
       .pipe(takeUntilDestroyed(inject(DestroyRef)))
-      .subscribe(() => this.preview.emit(this.readPosition()));
+      .subscribe(() => this.preview.emit(this.readPreview()));
   }
 
   protected submit(): void {
-    if (this.busy()) return;
-    this.form.markAllAsTouched();
-    const position = this.readPosition();
-    const { municipality, province, cap, price, sourceUrl } = this.form.getRawValue();
-    if (position && this.form.valid && price !== null) {
-      this.submitted.emit({
-        ...position,
-        municipality: municipality.trim(),
-        province: province.trim(),
-        cap,
-        price,
-        sourceUrl: sourceUrl.trim() || null,
-      });
+    if (this.busy() || this.form.invalid) return;
+    const preview = this.readPreview();
+    const { cap, price } = this.form.getRawValue();
+    if (preview && price !== null) {
+      this.submitted.emit({ ...preview, cap, price });
     }
   }
 
-  private readPosition(): StopPosition | null {
-    const { name, description, latitude, longitude } = this.form.getRawValue();
+  /** Reads coordinates for the map preview independently of the required save fields. */
+  private readPreview(): StopPreview | null {
+    const {
+      name,
+      description,
+      latitude,
+      longitude,
+      municipality,
+      province,
+      sourceUrl,
+      coverImageUrl,
+    } = this.form.getRawValue();
     if (
       latitude === null ||
       longitude === null ||
@@ -108,6 +107,15 @@ export class StopForm {
       this.form.controls.longitude.invalid
     )
       return null;
-    return { name: name.trim(), description: description.trim(), latitude, longitude };
+    return {
+      name: name.trim(),
+      description: description.trim(),
+      latitude,
+      longitude,
+      municipality: municipality.trim(),
+      province: province.trim(),
+      sourceUrl: sourceUrl.trim() || null,
+      coverImageUrl: coverImageUrl.trim() || null,
+    };
   }
 }

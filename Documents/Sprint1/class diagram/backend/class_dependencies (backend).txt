@@ -1,0 +1,27 @@
+Usage
+ItinerariesController -> Itinerary
+StopsController -> Stop
+
+Constructor dependency
+EconomicStopsController -> SecurityManager, IEconomicStopStore
+ItinerariesController -> IItineraryStore, IEconomicStopStore, SecurityManager
+SessionController -> SecurityManager
+StopsController -> IItineraryStore, SecurityManager
+
+Implementation
+Itinerary -> IDataModel
+Segment -> IDataModel
+Stop -> IDataModel
+EconomicStopsService -> IEconomicStopStore
+PostgresDBService -> IItineraryStore
+
+Composition
+Itinerary -> ItineraryStatus
+
+Grouping
+Itinerary -> Stop
+
+Usage
+Itinerary -> Segment
+IItineraryStore -> Itinerary, ItineraryStatus, Stop
+PostgresDBService -> Itinerary, ItineraryStatus, Stop

@@ -1,0 +1,98 @@
+/* Scope the Leaflet styles by class because Leaflet creates marker and control nodes outside Angular's template. */
+app-route-map {
+  display: block;
+  min-width: 0;
+}
+
+.route-map {
+  position: relative;
+  height: 100%;
+  min-height: var(--route-map-min-height, 30rem);
+  isolation: isolate;
+  color: var(--ui-ink);
+  background: var(--ui-field);
+}
+
+.route-map__surface--placement.leaflet-grab {
+  cursor: crosshair;
+}
+
+.route-map__controls,
+.route-map__notice {
+  position: absolute;
+  z-index: 500;
+}
+
+.route-map__controls {
+  display: grid;
+  top: max(1rem, env(safe-area-inset-top));
+  right: max(1rem, env(safe-area-inset-right));
+  gap: 0.5rem;
+}
+
+.route-map__controls button,
+.route-map__notice {
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+  color: var(--ui-ink);
+  background: var(--ui-surface);
+  box-shadow: 0 4px 14px #3e322426;
+}
+
+.route-map__controls button {
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  padding: 0;
+  font-size: 1.15rem;
+}
+
+.route-map__controls button:hover {
+  background: var(--ui-accent-soft);
+}
+
+.route-map__notice {
+  top: 0.75rem;
+  left: 1rem;
+  max-width: calc(100% - 5rem);
+  padding: 0.55rem 0.85rem;
+  font-size: 0.8rem;
+}
+
+.route-map .leaflet-control-zoom {
+  margin-right: 1rem;
+  margin-bottom: 1rem;
+  overflow: hidden;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+  box-shadow: 0 4px 14px #3e322426;
+}
+
+.route-map .leaflet-control-zoom a {
+  width: 2.55rem;
+  height: 2.45rem;
+  line-height: 2.45rem;
+  color: var(--ui-ink);
+  background: var(--ui-surface);
+}
+
+.route-map .leaflet-control-attribution {
+  margin: 0 0.7rem 0.25rem 0;
+  border-radius: 5px;
+}
+
+.route-map__surface {
+  position: absolute;
+  inset: 0;
+  --grid: #cfdcee;
+  background-color: #e7eef8;
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+.route-map__tiles {
+  filter: saturate(0.72) contrast(0.99);
+}

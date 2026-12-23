@@ -1,3 +1,5 @@
+using GYI.src.enumerations;
+
 namespace GYI.src.dataModels;
 
 /// <summary>
@@ -7,9 +9,7 @@ namespace GYI.src.dataModels;
 /// <param name="Theme">The itinerary theme.</param>
 /// <param name="Description">The itinerary description.</param>
 /// <param name="GeographicArea">The geographic area the itinerary covers.</param>
-/// <param name="Stops">The stops that make up the itinerary, in visit order.</param>
-public sealed record DraftChanges(
-    string Title, string Theme, string Description, string GeographicArea, DraftStopChange[] Stops);
+public sealed record ItineraryFields(string Title, ItineraryTheme Theme, string Description, string GeographicArea);
 
 /// <summary>
 /// A single stop selection within a draft itinerary.
@@ -27,9 +27,12 @@ public sealed record DraftStopChange(Guid? StopId, DraftStopDetails? Details);
 /// <param name="Longitude">The stop longitude.</param>
 /// <param name="Cap">The postal code (CAP) as five digits.</param>
 /// <param name="Price">The stop price.</param>
+/// <param name="WeekSchedule">Weekly hours, or <see langword="null"/> for the default always-open schedule.</param>
 /// <param name="Municipality">The stop municipality.</param>
 /// <param name="Province">The stop province.</param>
 /// <param name="SourceUrl">An optional <c>http</c> or <c>https</c> source URL.</param>
+/// <param name="CoverImageUrl">An optional direct URL to the stop's cover image.</param>
 public sealed record DraftStopDetails(
     string? Name, string? Description, decimal? Latitude, decimal? Longitude,
-    string? Cap, decimal? Price, string? Municipality, string? Province, string? SourceUrl);
+    string? Cap, decimal? Price, Dictionary<DayOfWeek, Stop.TimeLapse>? WeekSchedule, string? Municipality, string? Province, string? SourceUrl,
+    string? CoverImageUrl = null);

@@ -1,0 +1,123 @@
+<header>
+  <div class="row">
+    <h2 id="operator-inbox-title">Notifiche</h2>
+    <div class="actions">
+      <button
+        type="button"
+        class="secondary"
+        [disabled]="state.inboxBusy()"
+        (click)="state.loadInbox()"
+      >
+        Aggiorna
+      </button>
+      <button appDialogClose autofocus (click)="close()"></button>
+    </div>
+  </div>
+  <div class="filters" role="group" aria-label="Visualizza notifiche">
+    <button type="button" [attr.aria-pressed]="view() === 'all'" (click)="view.set('all')">
+      Tutte
+    </button>
+    <button type="button" [attr.aria-pressed]="view() === 'unread'" (click)="view.set('unread')">
+      Da leggere ({{ unreadCount() }})
+    </button>
+  </div>
+</header>
+@let data = state.inbox();
+
+@let notifications = messages();
+@if (error(); as message) {
+  <p class="error" role="alert">{{ message }}</p>
+}
+<div class="inbox-layout">
+  @if (state.inboxLoadError()) {
+    <p class="error" role="alert">Impossibile aggiornare le notifiche.</p>
+  }
+  @if (state.inboxLoading() && !data) {
+    <p role="status">Caricamento delle notifiche…</p>
+  }
+  <section aria-label="Messaggi">
+    @if (notifications.length) {
+      <ul class="proposal-list notification-list">
+        @for (notification of notifications; track notification.id) {
+          <li [class.unread]="!notification.read">
+            <div class="row">
+              <strong>{{ notification.itineraryTitle }}</strong>
+              @if (!notification.read) {
+                <span class="new-label">Da leggere</span>
+              }
+              <time [attr.datetime]="notification.createdAt">{{
+                formatTimestamp(notification.createdAt)
+              }}</time>
+            </div>
+            @if (notification.outcome; as outcome) {
+              <p>
+                <span class="status-tag" [attr.data-status]="outcome">
+                  {{ outcome === 'approved' ? 'Proposta approvata' : 'Proposta rifiutata' }}
+                </span>
+                <strong>{{ notification.proposalName }}</strong>
+              </p>
+              <p>{{ notification.departureName }} → {{ notification.arrivalName }}</p>
+              @if (outcome === 'rejected' && notification.rejectionReason) {
+                <p class="review-message">
+                  <strong>Motivo del rifiuto</strong> · {{ notification.rejectionReason }}
+                </p>
+              }
+            } @else {
+              <p>
+                <span
+                  class="status-tag"
+                  [attr.data-status]="notification.open ? 'approved' : 'withdrawn'"
+                  >{{ notification.open ? 'Aperto alle proposte' : 'Proposte chiuse' }}</span
+                >
+                @if (notification.matchingCaps.length) {
+                  CAP {{ notification.matchingCaps.join(', ') }}
+                }
+                @if (notification.matchedArea) {
+                  <span> · Nel raggio di attività</span>
+                }
+              </p>
+            }
+            <div class="actions">
+              @if (notification.proposalId) {
+                @if (notification.outcome === 'rejected') {
+                  <button
+                    type="button"
+                    [disabled]="composeDisabled() || saving()"
+                    (click)="resubmit.emit(notification)"
+                  >
+                    Riproponi
+                  </button>
+                }
+                <button type="button" class="secondary" (click)="showProposal.emit(notification)">
+                  Apri proposta
+                </button>
+              } @else if (notification.open) {
+                <button
+                  type="button"
+                  [disabled]="composeDisabled()"
+                  (click)="compose.emit(notification)"
+                >
+                  Proponi una tappa
+                </button>
+              }
+              @if (!notification.read) {
+                <button
+                  type="button"
+                  class="secondary"
+                  [disabled]="state.inboxBusy()"
+                  (click)="state.readNotification(notification)"
+                >
+                  Segna come letta
+                </button>
+              }
+            </div>
+          </li>
+        }
+      </ul>
+    } @else if (data) {
+      <p class="empty">
+        {{ view() === 'unread' ? 'Nessuna notifica da leggere.' : 'Nessuna notifica.' }}
+      </p>
+    }
+  </section>
+</div>

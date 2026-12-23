@@ -1,0 +1,462 @@
+<!-- The operator can open the inbox from the header while keeping the proposal workflow in context. -->
+<div class="operator-workspace">
+  <app-navbar context="Area operatore economico">
+    <button
+      type="button"
+      nav-notifications
+      class="secondary settings-trigger"
+      aria-label="Impostazioni"
+      title="Impostazioni"
+      aria-haspopup="dialog"
+      aria-controls="operator-settings"
+      [disabled]="saving()"
+      (click)="settings.showModal()"
+    >
+      <app-ui-icon name="settings" />
+    </button>
+    <button
+      nav-notifications
+      type="button"
+      class="secondary notification-trigger"
+      aria-haspopup="dialog"
+      aria-controls="operator-inbox"
+      [attr.aria-label]="
+        'Notifiche' +
+        (inboxDialog.unreadCount() ? ' (' + inboxDialog.unreadCount() + ' da leggere)' : '')
+      "
+      [disabled]="saving()"
+      (click)="inboxDialog.showModal()"
+    >
+      <app-ui-icon name="bell" />
+      @if (inboxDialog.unreadCount(); as count) {
+        <span class="notification-count" aria-hidden="true">{{ count }}</span>
+      }
+    </button>
+    <button appLogout nav-actions #logout [disabled]="saving()"></button>
+  </app-navbar>
+
+  <div class="page-width workspace-layout">
+    <nav class="workspace-nav" aria-label="Operazioni economiche">
+      <p class="workspace-nav-title">Esperienze</p>
+      <button
+        type="button"
+        class="workspace-nav-item"
+        aria-controls="operator-proposals"
+        [disabled]="saving()"
+        [attr.aria-pressed]="workspaceView() === 'proposals'"
+        (click)="showWorkspace('proposals')"
+      >
+        <app-ui-icon name="list" /> Le mie proposte
+      </button>
+    </nav>
+
+    <main class="workspace-main operator-main" id="main-content" tabindex="-1">
+      @if (logout.failed()) {
+        <p class="workspace-notice error" role="alert">Impossibile terminare la sessione.</p>
+      }
+      @if (loadError()) {
+        <p class="workspace-notice error" role="alert">
+          Impossibile aggiornare itinerari e proposte.
+        </p>
+      }
+      <section
+        class="proposal-workspace"
+        id="operator-compose"
+        aria-labelledby="proposal-title"
+        [hidden]="workspaceView() !== 'compose'"
+        appProposalComposer
+        [itineraries]="itineraries()"
+        [loading]="loading()"
+        [loadError]="loadError()"
+        [(editing)]="editing"
+        [(saving)]="saving"
+        (submitted)="refresh()"
+        (finished)="showWorkspace('proposals')"
+      ></section>
+
+      <section
+        class="operator-proposals"
+        id="operator-proposals"
+        aria-labelledby="my-proposals"
+        [hidden]="workspaceView() !== 'proposals'"
+      >
+        <header class="operator-heading row">
+          <div class="workspace-heading">
+            <h1 id="my-proposals" #proposalsHeading tabindex="-1">Le mie proposte</h1>
+            <p>Segui lo stato delle esperienze inviate e consulta il loro storico.</p>
+          </div>
+          <div class="actions">
+            <button
+              type="button"
+              class="secondary"
+              [disabled]="loading() || saving()"
+              (click)="refresh()"
+            >
+              Aggiorna
+            </button>
+            <button
+              class="icon-button new-experience"
+              type="button"
+              aria-controls="operator-compose"
+              [disabled]="saving()"
+              (click)="newExperience()"
+            >
+              <app-ui-icon name="plus" /> Nuova esperienza
+            </button>
+          </div>
+        </header>
+        @if (withdrawalNotice(); as notice) {
+          <p class="workspace-notice success" role="status">{{ notice }}</p>
+        }
+        @if (copyNotice(); as notice) {
+          <p class="workspace-notice success" role="status">{{ notice }}</p>
+        }
+        @if (!proposals().length && !loading() && !loadError()) {
+          <p class="workspace-notice">Non hai ancora inviato proposte.</p>
+        }
+        @if (proposals().length) {
+          <div class="proposal-filter row">
+            <div class="field">
+              <label for="proposal-status-filter">Stato</label>
+              <select
+                id="proposal-status-filter"
+                #statusFilter
+                [value]="table.filter()"
+                (change)="table.filter.set(statusFilter.value)"
+              >
+                <option value="">Tutti gli stati</option>
+                @for (option of statusOptions; track option[0]) {
+                  <option [value]="option[0]">{{ option[1] }}</option>
+                }
+              </select>
+            </div>
+            <p role="status">{{ table.visible().length }} di {{ proposals().length }} proposte</p>
+          </div>
+          <div
+            class="proposal-table-scroll"
+            role="region"
+            aria-label="Le mie proposte"
+            tabindex="0"
+          >
+            <table class="proposal-table" aria-labelledby="my-proposals">
+              <thead>
+                <tr>
+                  @for (column of table.columns; track column) {
+                    <th [appProposalColumn]="column" [sort]="table"></th>
+                  }
+                  <th scope="col">Azioni</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (proposal of table.visible(); track proposal.stop.id) {
+                  @let resubmissionError =
+                    proposal.status === 'rejected' ? resubmissionBlock(proposal) : null;
+                  <tr>
+                    <th scope="row">
+                      <strong>{{ proposal.stop.name }}</strong>
+                      <details>
+                        <summary>Dettagli della tappa</summary>
+                        <p>Operatore {{ proposal.operatorName }}</p>
+                        @if (proposal.copiedFromId; as originalId) {
+                          <p>
+                            Copia della proposta {{ originalId }}
+                            @if (proposal.copiedAt; as date) {
+                              · <time [attr.datetime]="date">{{ formatTimestamp(date) }}</time>
+                            }
+                          </p>
+                        }
+                        <ng-container
+                          *ngTemplateOutlet="
+                            experienceDetails;
+                            context: { $implicit: proposal, hidePrice: true }
+                          "
+                        />
+                      </details>
+                    </th>
+                    <td>{{ proposal.itineraryTitle }}</td>
+                    <td>{{ proposal.departureName }} → {{ proposal.arrivalName }}</td>
+                    <td>
+                      <span class="status-tag" [attr.data-status]="proposal.status">{{
+                        status[proposal.status]
+                      }}</span>
+                    </td>
+                    <td class="numeric">
+                      {{ formatPrice(proposal.stop.price) }}
+                    </td>
+                    <td>
+                      <time [attr.datetime]="proposal.updatedAt">{{
+                        formatTimestamp(proposal.updatedAt)
+                      }}</time>
+                    </td>
+                    <td>
+                      <div class="actions">
+                        <button
+                          type="button"
+                          class="secondary"
+                          [disabled]="loading() || saving() || !!editing()"
+                          [attr.aria-label]="'Copia ' + proposal.stop.name"
+                          (click)="showCopy(proposal, copyDialog)"
+                        >
+                          Copia
+                        </button>
+                        @if (canEdit(proposal)) {
+                          <button
+                            type="button"
+                            class="action-edit"
+                            [disabled]="loading() || saving() || !!editing()"
+                            [attr.aria-label]="'Modifica ' + proposal.stop.name"
+                            (click)="editProposal(proposal)"
+                          >
+                            Modifica
+                          </button>
+                        } @else if (proposal.status === 'rejected') {
+                          <button
+                            type="button"
+                            class="action-edit"
+                            [disabled]="loading() || saving() || !!editing() || !!resubmissionError"
+                            [attr.aria-label]="'Riproponi ' + proposal.stop.name"
+                            (click)="editProposal(proposal)"
+                          >
+                            Riproponi
+                          </button>
+                        }
+                        @if (canWithdraw(proposal)) {
+                          <button
+                            type="button"
+                            class="secondary action-danger"
+                            [disabled]="loading() || saving()"
+                            [attr.aria-label]="'Ritira ' + proposal.stop.name"
+                            (click)="showWithdrawal(proposal, withdrawDialog)"
+                          >
+                            Ritira
+                          </button>
+                        }
+                        <button
+                          type="button"
+                          class="secondary"
+                          [disabled]="saving()"
+                          [attr.aria-label]="'Storico ' + proposal.stop.name"
+                          (click)="showHistory(proposal.stop.id, proposal.stop.name, historyDialog)"
+                        >
+                          Storico
+                        </button>
+                        @if (originalProposal(proposal); as original) {
+                          <button
+                            type="button"
+                            class="secondary"
+                            [disabled]="saving()"
+                            (click)="
+                              showHistory(original.stop.id, original.stop.name, historyDialog)
+                            "
+                          >
+                            Storico della proposta originale
+                          </button>
+                        }
+                      </div>
+                      @if (resubmissionError) {
+                        <p>{{ resubmissionError }}</p>
+                      }
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="7">Nessuna proposta con lo stato selezionato.</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+    </main>
+  </div>
+
+  <dialog
+    #copyDialog
+    class="modal-dialog operator-dialog copy-dialog"
+    aria-labelledby="copy-title"
+    (cancel)="saving() ? $event.preventDefault() : null"
+    (close)="copyDialog.open ? null : resetCopy()"
+  >
+    <h2 id="copy-title">Copia proposta</h2>
+    @if (copyTarget(); as target) {
+      <p>
+        La copia di «{{ target.stop.name }}» mantiene tutti i dati e sarà inviata per approvazione.
+      </p>
+      <p>
+        Segmento originale: {{ target.itineraryTitle }} · {{ target.departureName }} →
+        {{ target.arrivalName }}
+      </p>
+      <div class="field">
+        <label for="copy-itinerary">Itinerario di destinazione</label>
+        <select
+          id="copy-itinerary"
+          #copyItinerary
+          [value]="copyItineraryId()"
+          [disabled]="saving()"
+          (change)="selectCopyItinerary(copyItinerary.value)"
+        >
+          <option value="">Scegli un itinerario</option>
+          @for (itinerary of itineraries(); track itinerary.id) {
+            <option [value]="itinerary.id">{{ itinerary.title }}</option>
+          }
+        </select>
+      </div>
+      @if (!itineraries().length) {
+        <p>Nessun itinerario accetta nuove proposte.</p>
+      }
+      @if (copyLoading()) {
+        <p role="status">Caricamento dei segmenti…</p>
+      }
+      <div class="field">
+        <label for="copy-segment">Segmento di destinazione</label>
+        <select
+          id="copy-segment"
+          #copySegmentSelect
+          [value]="copySegmentOrder()"
+          [disabled]="saving() || copyLoading() || !copySegments().length"
+          (change)="copySegmentOrder.set(copySegmentSelect.value)"
+        >
+          <option value="">Scegli un segmento</option>
+          @for (segment of copySegments(); track segment.order) {
+            <option [value]="segment.order">
+              {{ segment.departureName }} → {{ segment.arrivalName }}
+            </option>
+          }
+        </select>
+      </div>
+      @if (copySameSegment()) {
+        <p class="error" role="alert">
+          Scegli un segmento diverso da quello della proposta originale.
+        </p>
+      }
+      @if (copyError(); as error) {
+        <p class="error" role="alert">{{ error }}</p>
+      }
+      <div class="actions">
+        <button type="button" class="secondary" [disabled]="saving()" (click)="copyDialog.close()">
+          Annulla
+        </button>
+        <button
+          type="button"
+          [disabled]="saving() || copyLoading() || !copySegment() || copySameSegment()"
+          (click)="copy(copyDialog)"
+        >
+          {{ saving() ? 'Invio in corso…' : 'Invia copia' }}
+        </button>
+      </div>
+    }
+  </dialog>
+
+  <dialog
+    #withdrawDialog
+    class="modal-dialog operator-dialog withdrawal-dialog"
+    aria-labelledby="withdraw-title"
+    (cancel)="saving() ? $event.preventDefault() : null"
+    (close)="withdrawDialog.open ? null : withdrawal.set(null)"
+  >
+    <h2 id="withdraw-title">Ritirare la proposta?</h2>
+    @if (withdrawal(); as target) {
+      <p>«{{ target.stop.name }}» verrà esclusa dalle varianti dell’itinerario.</p>
+    }
+    @if (withdrawalError(); as error) {
+      <p class="error" role="alert">{{ error }}</p>
+    }
+    <div class="actions">
+      <button
+        type="button"
+        class="secondary"
+        autofocus
+        [disabled]="saving()"
+        (click)="withdrawDialog.close()"
+      >
+        Annulla
+      </button>
+      <button
+        type="button"
+        class="action-danger"
+        [disabled]="saving()"
+        (click)="withdraw(withdrawDialog)"
+      >
+        Ritira proposta
+      </button>
+    </div>
+  </dialog>
+
+  <dialog
+    #historyDialog
+    class="modal-dialog operator-dialog history-dialog"
+    aria-labelledby="history-title"
+    (close)="historyDialog.open ? null : history.set(null)"
+  >
+    <div class="row">
+      <h2 id="history-title">Storico proposta</h2>
+      <button appDialogClose (click)="historyDialog.close()"></button>
+    </div>
+    @if (history(); as data) {
+      <p>
+        <strong>{{ data.title }}</strong>
+      </p>
+      @if (data.entries; as entries) {
+        <ol class="proposal-list" aria-label="Versioni e stati dalla data più recente">
+          @for (entry of entries; track $index) {
+            <li>
+              <div class="row">
+                <span class="status-tag" [attr.data-status]="entry.status">{{
+                  status[entry.status]
+                }}</span>
+                <time [attr.datetime]="entry.updatedAt">{{
+                  formatTimestamp(entry.updatedAt)
+                }}</time>
+              </div>
+              <p>
+                <strong>{{ entry.stop.name }}</strong> · Versione {{ entry.revision }}
+              </p>
+              <p>{{ entry.departureName }} → {{ entry.arrivalName }}</p>
+              <ng-container *ngTemplateOutlet="experienceDetails; context: { $implicit: entry }" />
+            </li>
+          }
+        </ol>
+      } @else if (data.failed) {
+        <p class="error" role="alert">Impossibile caricare lo storico della proposta.</p>
+      } @else {
+        <p role="status">Caricamento dello storico…</p>
+      }
+    }
+  </dialog>
+
+  <dialog
+    appOperatorSettings
+    #settings
+    class="modal-dialog operator-settings"
+    id="operator-settings"
+    aria-labelledby="operator-settings-title"
+    [composeDisabled]="saving() || loading() || !!editing()"
+    (chosen)="openOpportunity($event, settings)"
+  ></dialog>
+  <dialog
+    appOperatorInbox
+    #inboxDialog
+    id="operator-inbox"
+    class="modal-dialog inbox-dialog"
+    aria-labelledby="operator-inbox-title"
+    [composeDisabled]="loading() || !!editing()"
+    [saving]="saving()"
+    (compose)="openNotification($event, inboxDialog)"
+    (showProposal)="openNotifiedProposal($event, inboxDialog, historyDialog)"
+    (resubmit)="resubmitFromNotification($event, inboxDialog)"
+  ></dialog>
+</div>
+
+<!-- Share the experience display between the proposal list and its historical states. -->
+<ng-template #experienceDetails let-entry let-hidePrice="hidePrice">
+  <p>{{ entry.stop.description }}</p>
+  <app-experience-timing [timing]="entry.stop" />
+  <p>Latitudine {{ entry.stop.latitude }}, longitudine {{ entry.stop.longitude }}</p>
+  @if (!hidePrice) {
+    <p>{{ experiencePrice(entry.stop.price) }}</p>
+  }
+  @if (entry.rejectionReason; as reason) {
+    <p class="review-message"><strong>Motivazione del rifiuto</strong> {{ reason }}</p>
+  }
+</ng-template>

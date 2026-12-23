@@ -1,0 +1,15 @@
+.proposal-filter {
+  align-items: end;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+}
+
+.proposal-filter .field {
+  width: min(100%, 15rem);
+}
+.proposal-filter :is(label, p) {
+  color: var(--ui-muted);
+  font-size: 0.82rem;
+}

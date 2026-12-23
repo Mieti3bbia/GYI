@@ -2,12 +2,22 @@
 <html lang="it">
   <head>
     <meta charset="utf-8" />
+    <script>
+      // Apply the saved palette before the first paint.
+      try {
+        if (localStorage.getItem('gyi-theme') === 'dark')
+          document.documentElement.dataset.theme = 'dark';
+      } catch {
+        // Storage can be disabled. The switch still works for this page.
+      }
+    </script>
     <title>GYI</title>
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" type="image/png" href="gyi-mark.png" />
   </head>
   <body>
+    <!-- Angular mounts the active route inside this application root. -->
     <app-root></app-root>
   </body>
 </html>

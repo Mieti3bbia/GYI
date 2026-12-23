@@ -1,0 +1,38 @@
+.operator-main,
+.proposal-workspace,
+.operator-proposals {
+  display: grid;
+  gap: 1rem;
+}
+
+.proposal-workspace[hidden],
+.operator-proposals[hidden] {
+  display: none;
+}
+
+.operator-heading {
+  align-items: end;
+}
+
+.settings-trigger,
+.notification-trigger {
+  position: relative;
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  padding: 0;
+  border-color: var(--ui-line);
+  font-size: 1.08rem;
+}
+.notification-count {
+  position: absolute;
+  inset: -0.3rem -0.35rem auto auto;
+  min-width: 1.25rem;
+  padding-inline: 0.3rem;
+  border-radius: 1rem;
+  color: #fff;
+  background: var(--ui-accent-fill);
+  font-size: 0.75rem;
+  font-weight: 700;
+}

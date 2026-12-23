@@ -1,0 +1,165 @@
+.route-variants label {
+  display: flex;
+  align-items: start;
+  gap: 0.45rem;
+}
+
+.route-variants input {
+  width: auto;
+}
+
+.route-variants small {
+  display: block;
+  font-weight: 400;
+}
+
+.variant-order {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.variant-order button {
+  min-width: 2.4rem;
+  min-height: 2.4rem;
+  padding: 0.2rem 0.35rem;
+  font-weight: 700;
+}
+
+.route-variants {
+  position: relative;
+  gap: 0.45rem;
+  font-size: 0.87rem;
+  margin: 0.6rem 0 0.35rem 1.35rem;
+  padding-inline-start: 0.65rem;
+  border-inline-start: 2px dashed light-dark(#b7a2db, #75619a);
+  overflow-wrap: anywhere;
+}
+
+.route-variants legend {
+  font-weight: 650;
+  max-width: 100%;
+  padding: 0 0.3rem 0.3rem;
+  font-size: 0.77rem;
+  color: var(--ui-experience);
+}
+
+.variant-card {
+  position: relative;
+  border: 1px dashed light-dark(#bda7df, #7861a7);
+  border-radius: 0.75rem;
+  background: light-dark(#faf7ff, #241f3d);
+  color: light-dark(#382259, #ede4ff);
+  min-width: 0;
+  cursor: pointer;
+}
+
+.variant-card:hover,
+.variant-card:focus-within {
+  background: light-dark(#f0e7ff, #30244f);
+  border-color: var(--ui-experience);
+}
+
+.variant-card.selected {
+  background: var(--ui-experience-soft);
+  border: 1px solid #9777ce;
+  box-shadow: inset 3px 0 var(--ui-experience);
+}
+
+.variant-card.focused {
+  border-color: var(--ui-experience);
+}
+
+.variant-card:has(input:focus-visible) {
+  outline: 3px solid #8261be;
+  outline-offset: 2px;
+}
+
+.variant-card label {
+  padding: 0.65rem 0.65rem 0.3rem;
+  cursor: pointer;
+}
+
+/* The native checkbox toggles the entire card, except for links and order controls. */
+.variant-card input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.variant-copy {
+  min-width: 0;
+  flex: 1;
+  line-height: 1.35;
+}
+
+.variant-copy small {
+  margin-top: 0.25rem;
+  color: light-dark(#625578, #c8bade);
+  font-size: 0.79rem;
+}
+
+.variant-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  border: 1px solid light-dark(#d5c5ec, #776894);
+  border-radius: 99px;
+  padding: 0.18rem 0.45rem;
+  font-size: 0.71rem;
+  color: var(--ui-experience);
+  background: var(--ui-surface);
+}
+
+.variant-card:is(.selected, :hover) .variant-state {
+  color: white;
+  border-color: var(--ui-experience);
+  background: var(--ui-experience-fill);
+}
+
+.variant-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0 0.6rem 0.5rem;
+}
+
+.variant-price {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ui-experience);
+}
+
+.variant-footer app-stop-links,
+.variant-order button {
+  position: relative;
+  z-index: 1;
+}
+
+.variant-footer app-stop-links {
+  --link-size: 2.15rem;
+  --link-accent: var(--ui-experience);
+  --link-bg: light-dark(#f4edff, #45346b);
+}
+
+.variant-order {
+  margin: 0 0.6rem 0.55rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid light-dark(#dacced, #6e598f);
+}
+
+.variant-order small {
+  margin-right: auto;
+}
+
+.variant-order button:enabled:hover {
+  background-color: var(--ui-experience-fill);
+  color: white;
+}

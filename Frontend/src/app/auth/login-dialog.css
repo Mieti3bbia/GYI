@@ -1,0 +1,24 @@
+:host {
+  --dialog-width: 27rem;
+  padding: clamp(1.3rem, 4vw, 2.2rem);
+}
+:host h2 {
+  font-size: 1.75rem;
+  padding-inline-end: 2rem;
+}
+:host .dialog-close {
+  position: absolute;
+  inset: 0.65rem 0.65rem auto auto;
+  width: 2.4rem;
+  min-height: 2.4rem;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-color: transparent;
+  color: var(--ui-accent);
+  background: var(--ui-accent-soft);
+}
+
+.login-trigger:enabled:is(:hover, :focus-visible) {
+  box-shadow: 0 4px 12px #244ed338;
+}

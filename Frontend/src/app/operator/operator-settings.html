@@ -1,0 +1,117 @@
+@let data = state.inbox();
+@let caps = data?.caps ?? [];
+<header class="row">
+  <h2 id="operator-settings-title"><app-ui-icon name="settings" /> Area di attività</h2>
+  <button appDialogClose autofocus (click)="close()"></button>
+</header>
+<div class="preferences">
+  <div class="modes" role="group" aria-label="Metodo di selezione">
+    <button
+      type="button"
+      class="icon-button"
+      [attr.aria-pressed]="!capsVisible()"
+      (click)="capsVisible.set(false)"
+    >
+      <app-ui-icon name="map" /> Mappa e raggio
+    </button>
+    <button
+      type="button"
+      class="icon-button"
+      [attr.aria-pressed]="capsVisible()"
+      (click)="capsVisible.set(true)"
+    >
+      <app-ui-icon name="pin" /> CAP ({{ caps.length }})
+    </button>
+  </div>
+  @if (data) {
+    <div class="row">
+      <span id="receive-notifications">Avvisi sulle aperture</span>
+      <button
+        type="button"
+        role="switch"
+        aria-labelledby="receive-notifications"
+        [attr.aria-checked]="data.notificationsEnabled"
+        [class.secondary]="!data.notificationsEnabled"
+        [disabled]="state.inboxBusy()"
+        (click)="state.toggleNotifications()"
+      >
+        {{ data.notificationsEnabled ? 'Attivi' : 'Disattivati' }}
+      </button>
+    </div>
+  }
+</div>
+@if (error(); as message) {
+  <p class="error" role="alert">{{ message }}</p>
+}
+@if (state.inboxLoadError()) {
+  <div class="row">
+    <p class="error" role="alert">Impossibile aggiornare le preferenze.</p>
+    <button class="secondary" type="button" (click)="state.loadInbox()">Riprova</button>
+  </div>
+}
+@if (active() && data) {
+  <div [hidden]="capsVisible()">
+    <app-area-search
+      [initial]="data.area ?? null"
+      [composeDisabled]="composeDisabled()"
+      (chosen)="chosen.emit($event)"
+    />
+  </div>
+  <section [hidden]="!capsVisible()" class="panel" aria-labelledby="activity-caps-title">
+    <h2 id="activity-caps-title">CAP di attività</h2>
+    <p>Ricevi avvisi per gli itinerari aperti che includono una tappa in uno dei tuoi CAP.</p>
+    <form novalidate (submit)="$event.preventDefault(); addCap()">
+      <fieldset [disabled]="!data || state.inboxBusy()">
+        <div class="field">
+          <label for="activity-cap">CAP da aggiungere</label>
+          <div class="cap-entry">
+            <input
+              id="activity-cap"
+              [formControl]="activityCap"
+              inputmode="numeric"
+              maxlength="5"
+              required
+            />
+            <button
+              type="submit"
+              [disabled]="activityCap.invalid || caps.includes(activityCap.value)"
+            >
+              Aggiungi
+            </button>
+          </div>
+          @if (activityCap.touched && activityCap.invalid) {
+            <p class="error">Inserisci un CAP valido di cinque cifre.</p>
+          } @else if (caps.includes(activityCap.value)) {
+            <p>Questo CAP è già attivo.</p>
+          }
+        </div>
+      </fieldset>
+    </form>
+    @if (caps.length) {
+      <ul class="activity-caps actions" aria-label="CAP attivi">
+        @for (cap of caps; track cap) {
+          <li>
+            <span>{{ cap }}</span>
+            <button
+              type="button"
+              class="secondary"
+              [disabled]="state.inboxBusy()"
+              [attr.aria-label]="'Rimuovi CAP ' + cap"
+              (click)="state.setActivityCap(cap, false)"
+            >
+              ×
+            </button>
+          </li>
+        }
+      </ul>
+    } @else if (data) {
+      <p>Nessun CAP di attività.</p>
+    }
+  </section>
+  <p>
+    Il raggio salvato e i CAP sono indipendenti. Ricevi un solo avviso per apertura, anche se
+    entrambi corrispondono.
+  </p>
+} @else if (state.inboxLoading()) {
+  <p role="status">Caricamento delle preferenze…</p>
+}
