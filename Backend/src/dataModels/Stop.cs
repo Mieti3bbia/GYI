@@ -1,4 +1,5 @@
 ﻿using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using GYI.src.dataModels.interfaces;
 using System.Globalization;
 using GYI.src.enumerations;
@@ -178,6 +179,9 @@ public class Stop : IDataModel
     {
         private TimeOnly open = new(openingTime.Hour, openingTime.Minute);
         private TimeOnly close = new(closingTime.Hour, closingTime.Minute);
+
+        [JsonConstructor]
+        public TimeLapse() : this(default, default) { }
 
         public TimeOnly Open
         {

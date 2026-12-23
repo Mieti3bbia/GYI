@@ -40,6 +40,7 @@ ALTER TABLE fyi.stop
     ADD COLUMN IF NOT EXISTS province varchar,
     ADD COLUMN IF NOT EXISTS source_url varchar,
     ADD COLUMN IF NOT EXISTS cover_image_url varchar,
+    ADD COLUMN IF NOT EXISTS week_schedule jsonb,
     DROP CONSTRAINT IF EXISTS stop_name_key,
     DROP CONSTRAINT IF EXISTS stop_coordinates_unique;
 

@@ -10,6 +10,37 @@ namespace FYI.IntegrationTests;
 [TestClass]
 public sealed class CatalogTests : ApiTest
 {
+    [TestMethod]
+    public async Task WeeklySchedulesRoundTripAndPreserveAuditFields()
+    {
+        var editor = await LoginAsync();
+        var actor = (await GetAsync<Identity>(editor, Session)).Id;
+        var schedule = new Dictionary<DayOfWeek, Stop.TimeLapse>
+        {
+            [DayOfWeek.Monday] = new(new TimeOnly(9, 15), new TimeOnly(17, 30))
+        };
+        var scheduled = await CreateStopAsync(editor, StopInput(1) with { WeekSchedule = schedule });
+        var closed = await CreateStopAsync(editor, StopInput(2) with { WeekSchedule = [] });
+        var unspecified = await CreateStopAsync(editor, StopInput(3));
+
+        var listed = await GetAsync<Stop[]>(editor, Catalog + "/fixed");
+        var savedSchedule = listed.Single(stop => stop.Id == scheduled.Id);
+        Assert.IsNotNull(savedSchedule.WeekSchedule);
+        Assert.HasCount(1, savedSchedule.WeekSchedule);
+        Assert.AreEqual(new TimeOnly(9, 15), savedSchedule.WeekSchedule[DayOfWeek.Monday].Open);
+        Assert.AreEqual(new TimeOnly(17, 30), savedSchedule.WeekSchedule[DayOfWeek.Monday].Close);
+        Assert.AreEqual(actor, savedSchedule.ProposedBy);
+        Assert.AreEqual(actor, savedSchedule.ApprovedBy);
+        Assert.IsNotNull(savedSchedule.CreatedAt);
+        Assert.IsNotNull(savedSchedule.ApprovedAt);
+        Assert.HasCount(0, listed.Single(stop => stop.Id == closed.Id).WeekSchedule!);
+        Assert.HasCount(7, listed.Single(stop => stop.Id == unspecified.Id).WeekSchedule!);
+        Assert.IsTrue(await ScalarAsync<bool>(
+            "SELECT week_schedule IS NULL FROM fyi.stop WHERE id = @id", ("id", unspecified.Id)));
+        Assert.IsTrue(await ScalarAsync<bool>(
+            "SELECT week_schedule = '{}'::jsonb FROM fyi.stop WHERE id = @id", ("id", closed.Id)));
+    }
+
     /// <summary>
     /// Reads a created stop back under a different editor to verify shared visibility, trimmed text, exact
     /// coordinates, CAP formatting, and audit attribution.
