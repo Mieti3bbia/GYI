@@ -15,7 +15,7 @@ public sealed class StopsControllerTests
 {
     /// <summary>Baseline valid payload used for catalog stops and inline itinerary stops.</summary>
     internal static readonly DraftStopDetails Valid =
-        new("Museo", "Visita", 43.5m, 13.5m, "00144", 2m, "Roma", "RM", null);
+        new("Museo", "Visita", 43.5m, 13.5m, "00144", 2m, null, "Roma", "RM", null);
 
     private static StopsController Controller(IItineraryStore store)
     {

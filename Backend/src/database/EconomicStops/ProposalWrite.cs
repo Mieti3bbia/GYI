@@ -1,6 +1,7 @@
 using GYI.src.dataModels;
 using Npgsql;
 using NpgsqlTypes;
+using System.Text.Json;
 using static FYI.Managers.Database.Postgres;
 using static FYI.Managers.Database.ProposalRows;
 
@@ -47,9 +48,10 @@ internal sealed class ProposalWrite(NpgsqlTransaction transaction, Guid itinerar
     {
         await using var insert = transaction.Command($"""
             INSERT INTO fyi.economic_stop_proposal (itinerary_id, operator_id, departure_stop_id, arrival_stop_id,
-                departure_name, arrival_name, name, description, latitude, longitude, price, resubmitted_from_id)
+                departure_name, arrival_name, name, description, latitude, longitude, price, resubmitted_from_id,
+                availability, duration_minutes)
             SELECT @id, @actor, @departure, @arrival, segment.departure_name, segment.arrival_name,
-                   @name, @description, @latitude, @longitude, @price, @source
+                   @name, @description, @latitude, @longitude, @price, @source, @availability, @duration
             FROM ({SelectedSegment}) segment
             RETURNING id
             """);
@@ -69,7 +71,8 @@ internal sealed class ProposalWrite(NpgsqlTransaction transaction, Guid itinerar
         await using var update = transaction.Command($"""
             UPDATE fyi.economic_stop_proposal p
             SET name = @name, description = @description, latitude = @latitude, longitude = @longitude,
-                price = @price, departure_stop_id = @departure, arrival_stop_id = @arrival,
+                price = @price, availability = @availability, duration_minutes = @duration,
+                departure_stop_id = @departure, arrival_stop_id = @arrival,
                 departure_name = segment.departure_name, arrival_name = segment.arrival_name,
                 status = 'pending', revision = p.revision + 1,
                 reviewed_by = NULL, reviewed_at = NULL, rejection_reason = NULL
@@ -97,9 +100,14 @@ internal sealed class ProposalWrite(NpgsqlTransaction transaction, Guid itinerar
         current.Parameters.AddWithValue("id", itineraryId);
         await using var reader = await current.ExecuteReaderAsync(ct);
         if (!await reader.ReadAsync(ct)) return ProposalWriteResult.NotFound;
-        if (reader.GetString(8) is not ("pending" or "approved") || reader.GetInt32(9) != revision)
+        if (reader.GetString(10) is not ("pending" or "approved") || reader.GetInt32(11) != revision)
             return ProposalWriteResult.Changed;
-        return ReadVariant(reader) == input.AsVariant(proposalId)
+        var currentVariant = ReadVariant(reader);
+        var newVariant = input.AsVariant(proposalId);
+        var sameAvailability = currentVariant.Availability is null
+            ? newVariant.Availability is null
+            : newVariant.Availability is not null && currentVariant.Availability.SequenceEqual(newVariant.Availability);
+        return sameAvailability && (currentVariant with { Availability = null }) == (newVariant with { Availability = null })
             ? ProposalWriteResult.Unchanged
             : null;
     }
@@ -114,5 +122,8 @@ internal sealed class ProposalWrite(NpgsqlTransaction transaction, Guid itinerar
         command.Parameters.AddWithValue("latitude", input.Latitude);
         command.Parameters.AddWithValue("longitude", input.Longitude);
         command.Parameters.AddWithValue("price", input.Price);
+        command.Parameters.AddWithValue("availability", NpgsqlDbType.Jsonb,
+            input.Availability is null ? DBNull.Value : JsonSerializer.Serialize(input.Availability, JsonOptions));
+        command.Parameters.AddWithValue("duration", NpgsqlDbType.Integer, (object?)input.DurationMinutes ?? DBNull.Value);
     }
 }

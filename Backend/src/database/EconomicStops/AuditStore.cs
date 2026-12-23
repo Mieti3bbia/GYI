@@ -38,8 +38,8 @@ internal static class AuditStore
         await using var reader = await command.ExecuteReaderAsync(ct);
         var history = new List<EconomicStopProposalHistoryEntry>();
         while (await reader.ReadAsync(ct))
-            history.Add(new(ReadVariant(reader), reader.GetString(8), reader.GetString(9), reader.GetString(10),
-                reader.GetInt32(11), reader.GetDateTime(12), ReadText(reader, 13)));
+            history.Add(new(ReadVariant(reader), reader.GetString(10), reader.GetString(11), reader.GetString(12),
+                reader.GetInt32(13), reader.GetDateTime(14), ReadText(reader, 15)));
         return history.Count == 0 ? null : history;
     }
 

@@ -13,9 +13,12 @@ namespace FYI.Controllers;
 /// <param name="Longitude">The experience location's longitude.</param>
 /// <param name="Price">The price per person in euros. Zero represents a free experience.</param>
 /// <param name="Revision">The version read by the operator, required when editing an existing proposal.</param>
+/// <param name="Availability">Weekly ranges, or null when unspecified; an empty array means closed all week.</param>
+/// <param name="DurationMinutes">The optional positive duration in minutes.</param>
 public sealed record ProposeEconomicStop(Guid ItineraryId, Guid DepartureStopId, Guid ArrivalStopId,
     string? Name, string? Description, decimal? Latitude, decimal? Longitude, decimal? Price,
-    [Range(1, int.MaxValue)] int? Revision = null);
+    [Range(1, int.MaxValue)] int? Revision = null,
+    EconomicStopTimeRange?[]? Availability = null, int? DurationMinutes = null);
 
 /// <summary>The editorial decision on a specific economic stop revision.</summary>
 /// <param name="Approve">True for approval and false for rejection.</param>

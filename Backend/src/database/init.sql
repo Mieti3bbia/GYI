@@ -211,6 +211,13 @@ ALTER TABLE fyi.economic_stop_proposal
     ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 1,
     ADD COLUMN IF NOT EXISTS updated_at timestamptz,
     ADD COLUMN IF NOT EXISTS resubmitted_from_id uuid REFERENCES fyi.economic_stop_proposal (id),
+    ADD COLUMN IF NOT EXISTS availability jsonb,
+    ADD COLUMN IF NOT EXISTS duration_minutes integer,
+    DROP CONSTRAINT IF EXISTS economic_stop_proposal_availability_check,
+    ADD CONSTRAINT economic_stop_proposal_availability_check
+        CHECK (availability IS NULL OR jsonb_typeof(availability) = 'array'),
+    DROP CONSTRAINT IF EXISTS economic_stop_proposal_duration_check,
+    ADD CONSTRAINT economic_stop_proposal_duration_check CHECK (duration_minutes IS NULL OR duration_minutes > 0),
     DROP CONSTRAINT IF EXISTS economic_stop_proposal_status_check,
     ADD CONSTRAINT economic_stop_proposal_status_check
         CHECK (status IN ('pending', 'approved', 'rejected', 'obsolete', 'removed', 'withdrawn'));

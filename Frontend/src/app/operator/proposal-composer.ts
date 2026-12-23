@@ -18,6 +18,7 @@ import type {
   EconomicStopSegment,
   EconomicStopInput,
   EconomicStopProposal,
+  EconomicStopTimeRange,
   ItineraryDetail,
   ItinerarySummary,
 } from '../api/itinerary';
@@ -26,6 +27,7 @@ import { findSegment } from '../itineraries';
 import type { MapCoordinates } from '../map/map-stop';
 import { RouteMap } from '../map/route-map';
 import { requiredText, hasCentPrecision } from '../stops/validators';
+import { weekdays } from '../stops/experience-timing';
 import { UiIcon } from '../ui/ui-icon';
 
 function amount(control: AbstractControl<number | null>) {
@@ -84,7 +86,58 @@ export class ProposalComposer {
       Validators.min(0),
       Validators.max(9999999.99),
     ]),
+    durationMinutes: this.builder.control<number | null>(null, [
+      Validators.min(1),
+      Validators.pattern(/^\d+$/),
+      Validators.max(2147483647),
+    ]),
+    availabilitySpecified: this.builder.nonNullable.control(false),
+    availability: this.builder.array<ReturnType<ProposalComposer['createRange']>>([]),
   });
+  protected readonly weekdays = weekdays;
+
+  private createRange(range?: EconomicStopTimeRange) {
+    return this.builder.group({
+      day: this.builder.nonNullable.control(range?.day ?? 1),
+      start: this.builder.nonNullable.control(range?.start ?? ''),
+      end: this.builder.nonNullable.control(range?.end ?? ''),
+    });
+  }
+
+  protected addRange(): void {
+    this.form.controls.availability.push(this.createRange());
+  }
+
+  protected removeRange(index: number): void {
+    this.form.controls.availability.removeAt(index);
+  }
+
+  private availability(): EconomicStopTimeRange[] | null {
+    if (!this.form.controls.availabilitySpecified.value) return null;
+    return this.form.controls.availability
+      .getRawValue()
+      .sort((a, b) => a.day - b.day || a.start.localeCompare(b.start));
+  }
+
+  protected availabilityError(): string | null {
+    const ranges = this.availability();
+    if (!ranges) return null;
+    for (let i = 0; i < ranges.length; i++) {
+      const { day, start, end } = ranges[i];
+      if (
+        !Number.isInteger(day) ||
+        day < 1 ||
+        day > 7 ||
+        !/^([01]\d|2[0-3]):[0-5]\d$/.test(start) ||
+        !/^([01]\d|2[0-3]):[0-5]\d$/.test(end) ||
+        start >= end
+      )
+        return 'Inserisci fasce valide nello stesso giorno, con inizio precedente alla fine.';
+      if (i > 0 && ranges[i - 1].day === day && ranges[i - 1].end > start)
+        return 'Le fasce dello stesso giorno non possono sovrapporsi.';
+    }
+    return null;
+  }
   // Only name and coordinate changes affect the experience marker.
   private readonly formPosition = toSignal(this.form.valueChanges, {
     initialValue: this.form.value,
@@ -141,7 +194,8 @@ export class ProposalComposer {
     const current = this.editing()?.stop;
     const segment = this.selectedSegment();
     if (!current || this.resubmitting() || !segment) return false;
-    const { name, description, latitude, longitude, price } = this.form.getRawValue();
+    const { name, description, latitude, longitude, price, durationMinutes } =
+      this.form.getRawValue();
     return (
       segment.departureStopId === current.departureStopId &&
       segment.arrivalStopId === current.arrivalStopId &&
@@ -149,7 +203,9 @@ export class ProposalComposer {
       description.trim() === current.description &&
       latitude === current.latitude &&
       longitude === current.longitude &&
-      price === current.price
+      price === current.price &&
+      durationMinutes === (current.durationMinutes ?? null) &&
+      JSON.stringify(this.availability()) === JSON.stringify(current.availability ?? null)
     );
   }
 
@@ -205,8 +261,21 @@ export class ProposalComposer {
     this.editing.set(proposal);
     this.saved.set(null);
     this.saveError.set(null);
-    const { name, description, latitude, longitude, price } = proposal.stop;
-    this.form.reset({ name, description, latitude, longitude, price });
+    const { name, description, latitude, longitude, price, durationMinutes, availability } =
+      proposal.stop;
+    this.form.controls.availability.clear();
+    for (const range of availability ?? [])
+      this.form.controls.availability.push(this.createRange(range));
+    this.form.reset({
+      name,
+      description,
+      latitude,
+      longitude,
+      price,
+      durationMinutes: durationMinutes ?? null,
+      availabilitySpecified: availability != null,
+      availability: availability ?? [],
+    });
     this.selectItinerary(proposal.itineraryId);
   }
 
@@ -214,6 +283,7 @@ export class ProposalComposer {
     this.saved.set(null);
     this.editing.set(null);
     this.form.reset();
+    this.form.controls.availability.clear();
     this.saveError.set(null);
     this.selectItinerary('');
   }
@@ -227,7 +297,8 @@ export class ProposalComposer {
   protected submit(): void {
     const segment = this.selectedSegment();
     const editing = this.editing();
-    const { name, description, latitude, longitude, price } = this.form.getRawValue();
+    const { name, description, latitude, longitude, price, durationMinutes } =
+      this.form.getRawValue();
     if (
       this.saving() ||
       this.loading() ||
@@ -235,6 +306,7 @@ export class ProposalComposer {
       !segment ||
       this.unchanged() ||
       this.form.invalid ||
+      this.availabilityError() ||
       latitude === null ||
       longitude === null ||
       price === null
@@ -252,6 +324,8 @@ export class ProposalComposer {
       latitude,
       longitude,
       price,
+      ...(this.availability() !== null ? { availability: this.availability() } : {}),
+      ...(durationMinutes !== null ? { durationMinutes } : {}),
     };
     const resubmitting = this.resubmitting();
     const revising = editing && !resubmitting;

@@ -1,5 +1,6 @@
 using GYI.src.dataModels;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using System.Globalization;
 
 namespace FYI.Controllers;
 
@@ -38,10 +39,44 @@ internal static class StopInputValidation
             state.AddModelError("itineraryId", "Scegli un itinerario.");
         if (input.DepartureStopId == Guid.Empty || input.ArrivalStopId == Guid.Empty || input.DepartureStopId == input.ArrivalStopId)
             state.AddModelError("segment", "Scegli un segmento del percorso.");
+        if (input.DurationMinutes is <= 0)
+            state.AddModelError("durationMinutes", "Inserisci una durata positiva in minuti interi.");
+
+        var availability = ReadAvailability(state, input.Availability);
 
         return state.IsValid ? new(input.ItineraryId, input.DepartureStopId, input.ArrivalStopId,
             input.Name!.Trim(), input.Description!.Trim(), input.Latitude!.Value, input.Longitude!.Value,
-            input.Price!.Value) : null;
+            input.Price!.Value, availability, input.DurationMinutes) : null;
+    }
+
+    private static EconomicStopTimeRange[]? ReadAvailability(ModelStateDictionary state, EconomicStopTimeRange?[]? input)
+    {
+        if (input is null) return null;
+        var ranges = new List<EconomicStopTimeRange>(input.Length);
+        foreach (var range in input)
+        {
+            if (range is null || range.Day is < 1 or > 7 ||
+                !TimeOnly.TryParseExact(range.Start, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start) ||
+                !TimeOnly.TryParseExact(range.End, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var end) ||
+                start >= end)
+            {
+                state.AddModelError("availability", "Inserisci giorni e fasce valide nello stesso giorno, con inizio precedente alla fine.");
+                return null;
+            }
+            ranges.Add(range);
+        }
+
+        var ordered = ranges.OrderBy(range => range.Day).ThenBy(range => range.Start, StringComparer.Ordinal).ToArray();
+        for (var index = 1; index < ordered.Length; index++)
+        {
+            if (ordered[index - 1].Day == ordered[index].Day &&
+                string.CompareOrdinal(ordered[index - 1].End, ordered[index].Start) > 0)
+            {
+                state.AddModelError("availability", "Le fasce dello stesso giorno non possono sovrapporsi.");
+                return null;
+            }
+        }
+        return ordered;
     }
 
     // CAPs travel over HTTP as text so that leading zeros survive a round trip.

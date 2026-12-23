@@ -33,5 +33,5 @@ public sealed record DraftStopChange(Guid? StopId, DraftStopDetails? Details);
 /// <param name="CoverImageUrl">An optional direct URL to the stop's cover image.</param>
 public sealed record DraftStopDetails(
     string? Name, string? Description, decimal? Latitude, decimal? Longitude,
-    string? Cap, decimal? Price, string? Municipality, string? Province, string? SourceUrl,
+    string? Cap, decimal? Price, Dictionary<DayOfWeek, Stop.TimeLapse>? WeekSchedule, string? Municipality, string? Province, string? SourceUrl,
     string? CoverImageUrl = null);

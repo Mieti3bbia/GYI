@@ -354,6 +354,7 @@
 <!-- Share the experience display between the proposal list and its historical states. -->
 <ng-template #experienceDetails let-entry let-hidePrice="hidePrice">
   <p>{{ entry.stop.description }}</p>
+  <app-experience-timing [timing]="entry.stop" />
   <p>Latitudine {{ entry.stop.latitude }}, longitudine {{ entry.stop.longitude }}</p>
   @if (!hidePrice) {
     <p>{{ experiencePrice(entry.stop.price) }}</p>

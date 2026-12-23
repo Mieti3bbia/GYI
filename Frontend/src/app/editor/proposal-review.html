@@ -53,6 +53,7 @@
             <details>
               <summary>Dettagli della tappa</summary>
               <p>{{ proposal.stop.description }}</p>
+              <app-experience-timing [timing]="proposal.stop" />
               <p>
                 Latitudine {{ proposal.stop.latitude }}, longitudine {{ proposal.stop.longitude }}
               </p>

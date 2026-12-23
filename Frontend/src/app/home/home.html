@@ -150,6 +150,7 @@
                             {{ position >= 0 ? 'Inclusa' : 'Aggiungi' }}
                           </span>
                         </label>
+                        <app-experience-timing [timing]="variant" />
                         <div class="variant-footer">
                           <span class="variant-price">{{ experiencePrice(variant.price) }}</span>
                           <app-stop-links [place]="variant" />

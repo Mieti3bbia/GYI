@@ -14,11 +14,12 @@ import { EconomicStop, EconomicStopProposal, proposalStatus } from '../api/itine
 import { bindRequest } from '../api/request';
 import { formatPrice, timestampFormatter } from '../ui/format';
 import { ProposalColumnHeader, ProposalTable } from '../ui/proposal-table';
+import { ExperienceTiming } from '../stops/experience-timing';
 
 /** Presents an itinerary's moderation queue, associated experiences, and decisions already recorded. */
 @Component({
   selector: 'app-proposal-review',
-  imports: [ProposalColumnHeader],
+  imports: [ExperienceTiming, ProposalColumnHeader],
   templateUrl: './proposal-review.html',
   styleUrl: './proposal-review.css',
 })
