@@ -5,7 +5,7 @@ using Npgsql;
 namespace FYI.Managers.Database;
 
 /// <summary>
-/// Applies the <c>init.sql</c> schema and, in development, provisions the demo editors and seed data.
+/// Applies the <c>init.sql</c> schema and, in development or Docker, provisions the demo editors and seed data.
 /// </summary>
 public sealed class DatabaseInitializer(
     NpgsqlDataSource dataSource,
@@ -32,7 +32,8 @@ public sealed class DatabaseInitializer(
             await transaction.ExecuteScriptAsync("itinerary-themes.sql", cancellationToken,
                 new NpgsqlParameter("themes", ItineraryThemes.Labels.ToArray()));
 
-            if (environment.IsDevelopment() && !await ProvisionDemoAsync(transaction, cancellationToken))
+            if ((environment.IsDevelopment() || environment.IsEnvironment("Docker"))
+                && !await ProvisionDemoAsync(transaction, cancellationToken))
                 return false;
 
             await transaction.CommitAsync(cancellationToken);
