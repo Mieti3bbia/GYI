@@ -60,6 +60,12 @@ describe workflows behind these interfaces.
   The API represents availability as `[{ "day": 1, "start": "09:00", "end": "12:00" }]`,
   with Monday = 1 and Sunday = 7; `null` means unspecified and `[]` means closed all week.
   The optional `durationMinutes` is a positive integer.
+  An operator can copy any owned proposal to a different segment on a published,
+  open itinerary. The API copies the source's current data unchanged and creates
+  a pending proposal; the original is untouched. `copiedFromId` and `copiedAt`
+  identify the source and creation time, even if the original is later deleted.
+  Copy using `POST /api/economic-stops/mine/{id}/copy` with `itineraryId`,
+  `departureStopId`, and `arrivalStopId`.
 
 ## Backend tests
 

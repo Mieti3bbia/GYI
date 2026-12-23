@@ -53,10 +53,14 @@ public sealed record EconomicStopVariant(Guid Id, Guid DepartureStopId, Guid Arr
 /// <param name="Revision">The content version used when editing or reviewing the proposal.</param>
 /// <param name="UpdatedAt">When the latest change was persisted.</param>
 /// <param name="ResubmittedFromId">The rejected parent proposal for a resubmission.</param>
+/// <param name="CopiedFromId">The original proposal ID for a copy, retained if the original is deleted.</param>
+/// <param name="CopiedAt">The creation time of a copy.</param>
 public sealed record EconomicStopProposal(EconomicStopVariant Stop, Guid ItineraryId, string ItineraryTitle,
     string DepartureName, string ArrivalName, string Status, string OperatorName, string? RejectionReason,
     int Revision, DateTime UpdatedAt,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ResubmittedFromId = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ResubmittedFromId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? CopiedFromId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? CopiedAt = null);
 
 /// <summary>A historical or current state of a proposal as displayed in the operator's history.</summary>
 /// <param name="Stop">The experience data recorded for this entry.</param>

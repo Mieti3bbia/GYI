@@ -22,6 +22,43 @@ internal sealed class ProposalWrite(NpgsqlTransaction transaction, Guid itinerar
 
     internal sealed record ResubmissionSource(bool Rejected, bool HasNonRejectedChild);
 
+    internal sealed record CopySource(Guid ItineraryId, Guid Departure, Guid Arrival);
+
+    internal async Task<CopySource?> ReadCopySourceAsync(Guid actor, Guid source, CancellationToken ct)
+    {
+        await using var command = transaction.Command("""
+            SELECT itinerary_id, departure_stop_id, arrival_stop_id
+            FROM fyi.economic_stop_proposal
+            WHERE id = @source AND operator_id = @actor
+            FOR SHARE
+            """);
+        command.Parameters.AddWithValue("source", source);
+        command.Parameters.AddWithValue("actor", actor);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct) ? new(reader.GetGuid(0), reader.GetGuid(1), reader.GetGuid(2)) : null;
+    }
+
+    internal async Task<Guid?> CopyAsync(Guid actor, Guid source, Guid departure, Guid arrival, CancellationToken ct)
+    {
+        await using var command = transaction.Command($"""
+            INSERT INTO fyi.economic_stop_proposal (itinerary_id, operator_id, departure_stop_id, arrival_stop_id,
+                departure_name, arrival_name, name, description, latitude, longitude, price, availability,
+                duration_minutes, copied_from_id)
+            SELECT @id, @actor, @departure, @arrival, segment.departure_name, segment.arrival_name,
+                   p.name, p.description, p.latitude, p.longitude, p.price, p.availability, p.duration_minutes, p.id
+            FROM fyi.economic_stop_proposal p
+            CROSS JOIN ({SelectedSegment}) segment
+            WHERE p.id = @source AND p.operator_id = @actor
+            RETURNING id
+            """);
+        command.Parameters.AddWithValue("id", itineraryId);
+        command.Parameters.AddWithValue("actor", actor);
+        command.Parameters.AddWithValue("source", source);
+        command.Parameters.AddWithValue("departure", departure);
+        command.Parameters.AddWithValue("arrival", arrival);
+        return await command.ExecuteScalarAsync(ct) as Guid?;
+    }
+
     /// <summary>Resubmission keeps a rejected source and creates a separate child on the same route.</summary>
     internal async Task<ResubmissionSource?> ReadSourceAsync(Guid actor, Guid source, CancellationToken ct)
     {

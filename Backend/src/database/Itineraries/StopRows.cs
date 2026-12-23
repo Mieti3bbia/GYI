@@ -13,10 +13,10 @@ internal static class StopRows
 {
     internal const string Accepted = nameof(PublicationStatusEnum.Accepted);
 
-    // Keep this projection in the same order as ReadStop. The database stores X as longitude and Y as latitude.
+    // Keep this projection in ReadStop order. The schema does not yet persist a weekly schedule.
     internal const string StopColumns = """
         s.id, s.name, s.description, s.coordinatey, s.coordinatex, s.municipality, s.province,
-        s.source_url, s.status, s.is_fixed, s.cap, s.price, s.proposed_by, s.created_at,
+        s.source_url, s.status, s.is_fixed, s.cap, s.price, NULL::text AS week_schedule, s.proposed_by, s.created_at,
         s.updated_at, s.approved_by, s.approved_at, s.cover_image_url
         """;
     internal const string ValidFixedStop = """
@@ -93,7 +93,6 @@ internal static class StopRows
         command.Parameters.AddWithValue("latitude", details.Latitude!.Value);
         command.Parameters.AddWithValue("cap", decimal.Parse(details.Cap!, CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("price", details.Price!.Value);
-        command.Parameters.AddWithValue("WeekSchedule", details.WeekSchedule);
         command.Parameters.AddWithValue("municipality", details.Municipality!.Trim());
         command.Parameters.AddWithValue("province", details.Province!.Trim());
         command.Parameters.AddWithValue("sourceUrl", NpgsqlDbType.Varchar,
