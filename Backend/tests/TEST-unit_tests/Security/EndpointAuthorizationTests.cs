@@ -42,7 +42,7 @@ public sealed class EndpointAuthorizationTests
             nameof(EconomicStopsController.Opportunities), nameof(EconomicStopsController.SaveArea),
             nameof(EconomicStopsController.ClearArea),
             nameof(EconomicStopsController.History), nameof(EconomicStopsController.Revise),
-            nameof(EconomicStopsController.Resubmit),
+            nameof(EconomicStopsController.Resubmit), nameof(EconomicStopsController.Copy),
             nameof(EconomicStopsController.Withdraw), nameof(EconomicStopsController.Inbox),
             nameof(EconomicStopsController.ChangeActivityCap), nameof(EconomicStopsController.ReadNotification),
             nameof(EconomicStopsController.UpdateNotificationSettings), nameof(EconomicStopsController.Submit)

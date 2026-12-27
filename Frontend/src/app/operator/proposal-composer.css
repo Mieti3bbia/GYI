@@ -187,10 +187,19 @@
   border-color: currentColor;
 }
 
+.availability-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.availability-choice input,
 .pricing-options input {
   width: 1rem;
   height: 1rem;
   margin: 0;
+  flex-shrink: 0;
 }
 
 .availability-range {

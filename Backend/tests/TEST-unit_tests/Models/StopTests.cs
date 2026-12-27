@@ -1,4 +1,6 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
+using GYI.src.dataModels;
 using GYI.src.dataModels.interfaces;
 
 namespace tests.Models;
@@ -9,6 +11,19 @@ namespace tests.Models;
 [TestClass]
 public sealed class StopTests
 {
+    [TestMethod]
+    public void WeeklyScheduleCanBeDeserializedFromApiJson()
+    {
+        const string json = """{"Monday":{"open":"09:15:00","close":"17:30:00"}}""";
+        var schedule = JsonSerializer.Deserialize<Dictionary<DayOfWeek, Stop.TimeLapse>>(
+            json, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+
+        Assert.IsNotNull(schedule);
+        Assert.HasCount(1, schedule);
+        Assert.AreEqual(new TimeOnly(9, 15), schedule[DayOfWeek.Monday].Open);
+        Assert.AreEqual(new TimeOnly(17, 30), schedule[DayOfWeek.Monday].Close);
+    }
+
     /// <summary>
     /// Varies status casing, fixedness, coordinates, and required text to exercise the exact add-to-itinerary
     /// predicate.

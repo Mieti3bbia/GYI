@@ -21,7 +21,7 @@ internal static class ProposalRows
     private const string ProposalColumns = VariantColumns + """
         , p.itinerary_id, i.title, p.departure_name, p.arrival_name, p.status,
           concat_ws(' ', submitter.firstname, submitter.lastname), p.rejection_reason, p.revision, p.updated_at,
-          p.resubmitted_from_id
+          p.resubmitted_from_id, p.copied_from_id, CASE WHEN p.copied_from_id IS NOT NULL THEN p.created_at END
         """;
 
     internal static EconomicStopVariant ReadVariant(NpgsqlDataReader reader)
@@ -87,6 +87,7 @@ internal static class ProposalRows
         return new(ReadVariant(reader), reader.GetGuid(offset), reader.GetString(offset + 1),
             reader.GetString(offset + 2), reader.GetString(offset + 3), reader.GetString(offset + 4),
             reader.GetString(offset + 5), ReadText(reader, offset + 6), reader.GetInt32(offset + 7),
-            reader.GetDateTime(offset + 8), ReadNullable<Guid>(reader, offset + 9));
+            reader.GetDateTime(offset + 8), ReadNullable<Guid>(reader, offset + 9),
+            ReadNullable<Guid>(reader, offset + 10), ReadNullable<DateTime>(reader, offset + 11));
     }
 }

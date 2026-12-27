@@ -1,15 +1,13 @@
 import { afterNextRender, Component, DestroyRef, ElementRef, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
-import { ElasticCursor } from './elastic-cursor';
 
 /** Hosts the public page and both reserved workspaces through the router. */
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, ElasticCursor],
+  imports: [RouterOutlet],
   template: `
     <router-outlet />
     <footer class="site-footer">© {{ year }} GYI. All rights reserved.</footer>
-    <app-elastic-cursor />
   `,
 })
 export class App {

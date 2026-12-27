@@ -27,6 +27,7 @@ public sealed record DraftStopChange(Guid? StopId, DraftStopDetails? Details);
 /// <param name="Longitude">The stop longitude.</param>
 /// <param name="Cap">The postal code (CAP) as five digits.</param>
 /// <param name="Price">The stop price.</param>
+/// <param name="WeekSchedule">Weekly hours, or <see langword="null"/> for the default always-open schedule.</param>
 /// <param name="Municipality">The stop municipality.</param>
 /// <param name="Province">The stop province.</param>
 /// <param name="SourceUrl">An optional <c>http</c> or <c>https</c> source URL.</param>

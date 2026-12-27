@@ -47,9 +47,14 @@ public class SingleCall<T> : DispatchProxy, IDisposable where T : class
     {
         Assert.AreEqual(methodName, targetMethod?.Name, "Unexpected store call.");
         Assert.AreEqual(0, calls++, "The store was called more than once.");
-        // Compare selections by value so an equivalent array assembled by the controller passes.
-        Assert.IsTrue(StructuralComparisons.StructuralEqualityComparer.Equals(expectedArguments, args),
-            "Unexpected store arguments for " + targetMethod?.Name);
+        Assert.AreEqual(expectedArguments.Length, args?.Length ?? 0);
+        for (var index = 0; index < expectedArguments.Length; index++)
+        {
+            // Exercise a callback when supplied, otherwise compare values (including arrays) structurally.
+            if (expectedArguments[index] is Action<object?> verify) verify(args![index]);
+            else Assert.IsTrue(StructuralComparisons.StructuralEqualityComparer.Equals(expectedArguments[index], args![index]),
+                $"Unexpected argument {index} for {targetMethod?.Name}.");
+        }
         return response;
     }
 

@@ -1,14 +1,7 @@
 using FYI.Application;
+using FYI.Demo;
 using FYI.Managers.Database;
 using Npgsql;
-
-// Fill local configuration from .env while giving the process environment precedence.
-var envPath = Path.Combine(Environment.CurrentDirectory, ".env");
-if (File.Exists(envPath))
-{
-    using var envFile = File.OpenRead(envPath);
-    DotNetEnv.Env.Load(envFile, new DotNetEnv.LoadOptions(clobberExistingVars: false));
-}
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
@@ -44,8 +37,8 @@ if (!await initializer.InitializeAsync())
     return 1;
 }
 
-// The controller routes use demo session identities and are exposed in development.
-if (app.Environment.IsDevelopment())
+// The controller routes use the local demo accounts.
+if (DemoEditor.IsEnabled(app.Environment))
 {
     app.UseAuthentication();
     app.UseAuthorization();

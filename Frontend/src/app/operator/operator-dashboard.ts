@@ -91,6 +91,12 @@ export class OperatorDashboard {
     this.refresh();
   }
 
+  protected startCopy(proposal: EconomicStopProposal): void {
+    if (this.loading() || this.saving() || this.editing()) return;
+    this.composer().startEditing(proposal, 'copy');
+    this.showWorkspace('compose');
+  }
+
   protected refresh(preferredItinerary?: string, onLoaded?: (success: boolean) => void): void {
     if (this.loading()) return;
     this.loading.set(true);
@@ -226,7 +232,7 @@ export class OperatorDashboard {
   }
 
   private startEditing(proposal: EconomicStopProposal): void {
-    this.composer().startEditing(proposal);
+    this.composer().startEditing(proposal, proposal.status === 'rejected' ? 'resubmit' : 'edit');
     this.showWorkspace('compose');
   }
 

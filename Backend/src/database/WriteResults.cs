@@ -41,5 +41,7 @@ public enum ProposalWriteResult
     Changed,
     Unchanged,
     NotRejected,
-    AlreadyResubmitted
+    AlreadyResubmitted,
+    SameSegment,
+    InvalidInput
 }

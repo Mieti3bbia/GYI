@@ -139,6 +139,18 @@ export class ItinerariesApi {
     );
   }
 
+  copyProposal(id: string, input: EconomicStopInput) {
+    // Omitted fields inherit from the source. Null explicitly clears optional timing.
+    return this.http.post<{ id: string; status: 'pending' }>(
+      `${this.proposalsPath}/mine/${id}/copy`,
+      {
+        ...input,
+        availability: input.availability ?? null,
+        durationMinutes: input.durationMinutes ?? null,
+      },
+    );
+  }
+
   withdrawProposal(id: string) {
     return this.http.delete<void>(`${this.proposalsPath}/mine/${id}`);
   }

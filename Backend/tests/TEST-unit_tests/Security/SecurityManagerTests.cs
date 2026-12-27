@@ -46,14 +46,21 @@ public sealed class SecurityManagerTests
     public void RejectsUnknownAccountsOrWrongPasswords(string? username, string? password) =>
         Assert.IsNull(WebFixture.CreateSecurityManager().Authenticate(username, password));
 
-    /// <summary>
-    /// Checks that the demo account is unavailable in non-development environments.
-    /// </summary>
+    [TestMethod]
+    public void DockerUsesTheConfiguredDemoCredentials()
+    {
+        var manager = WebFixture.CreateSecurityManager(environment: "Docker",
+            settings: new Dictionary<string, string?> { ["Demo:OperatorPassword"] = "configured" });
+        Assert.IsNull(manager.Authenticate("economicoperator", "economicoperator"));
+        Assert.IsTrue(manager.Authenticate("economicoperator", "configured")!.IsInRole(SecurityManager.OperatorRole));
+    }
+
+    /// <summary>Demo login is unavailable outside the two local environments.</summary>
     [TestMethod]
     [DataRow("Production")]
     [DataRow("Staging")]
     [DataRow("Testing")]
-    public void DemoCredentialsAreDevelopmentOnly(string environment) =>
+    public void DemoCredentialsAreLocalOnly(string environment) =>
         Assert.IsNull(WebFixture.CreateSecurityManager(environment: environment).Authenticate("editor", "editor"));
 
     /// <summary>

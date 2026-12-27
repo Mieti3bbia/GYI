@@ -82,6 +82,11 @@ public interface IEconomicStopStore
     /// <returns>The write outcome and the new proposal ID when saved.</returns>
     Task<(ProposalWriteResult Result, Guid? Id)> SubmitAsync(Guid actor, EconomicStopInput input, CancellationToken ct);
 
+    /// <summary>Creates a pending copy on another segment. The callback applies and validates changes
+    /// against the locked, owned source. A null result cancels the write.</summary>
+    Task<(ProposalWriteResult Result, Guid? Id)> CopyAsync(Guid actor, Guid proposalId, Guid itineraryId,
+        Func<EconomicStopVariant, EconomicStopInput?> prepareCopy, CancellationToken ct);
+
     /// <summary>Creates a pending proposal linked to an owned rejected proposal on an open itinerary.</summary>
     /// <remarks>The source stays rejected. Any previous direct resubmission must be rejected before another is allowed.</remarks>
     /// <param name="actor">The submitting operator's user ID.</param>

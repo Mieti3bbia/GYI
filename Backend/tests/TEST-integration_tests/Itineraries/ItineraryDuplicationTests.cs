@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FYI.Controllers;
+using GYI.src.dataModels;
 using GYI.src.enumerations;
 
 namespace FYI.IntegrationTests;
@@ -23,8 +24,11 @@ public sealed class ItineraryDuplicationTests : ApiTest
         var catalog = await CreateStopsAsync(editor);
         var inlineInput = StopInput(8) with
         {
-            WeekSchedule = new() { [DayOfWeek.Monday] = new(new TimeOnly(9, 15), new TimeOnly(18, 30)) },
-            Price = 4.25m, SourceUrl = "https://example.com/stop", CoverImageUrl = "https://example.com/stop.jpg"
+            Price = 4.25m, SourceUrl = "https://example.com/stop", CoverImageUrl = "https://example.com/stop.jpg",
+            WeekSchedule = new Dictionary<DayOfWeek, Stop.TimeLapse>
+            {
+                [DayOfWeek.Monday] = new(new TimeOnly(9, 15), new TimeOnly(17, 30))
+            }
         };
         var originalDraft = Draft([], open: true) with
         {
@@ -72,13 +76,19 @@ public sealed class ItineraryDuplicationTests : ApiTest
         Assert.AreEqual(inlineInput.Longitude, copiedStop.Longitude);
         Assert.AreEqual(inlineInput.Cap, copiedStop.Cap);
         Assert.AreEqual(inlineInput.Price, copiedStop.Price);
-        Assert.HasCount(1, copiedStop.WeekSchedule);
-        Assert.AreEqual(new TimeOnly(9, 15), copiedStop.WeekSchedule[DayOfWeek.Monday].Open);
-        Assert.AreEqual(new TimeOnly(18, 30), copiedStop.WeekSchedule[DayOfWeek.Monday].Close);
         Assert.AreEqual(inlineInput.Municipality, copiedStop.Municipality);
         Assert.AreEqual(inlineInput.SourceUrl, copiedStop.SourceUrl);
         Assert.AreEqual(inlineInput.CoverImageUrl, copiedStop.CoverImageUrl);
         Assert.IsNull(copiedStop.Province);
+        var sourceSchedule = source.Stops[1].WeekSchedule;
+        var copiedSchedule = copiedStop.WeekSchedule;
+        Assert.IsNotNull(sourceSchedule);
+        Assert.AreEqual(new TimeOnly(9, 15), sourceSchedule[DayOfWeek.Monday].Open);
+        Assert.AreEqual(new TimeOnly(17, 30), sourceSchedule[DayOfWeek.Monday].Close);
+        Assert.IsNotNull(copiedSchedule);
+        Assert.HasCount(1, copiedSchedule);
+        Assert.AreEqual(new TimeOnly(9, 15), copiedSchedule[DayOfWeek.Monday].Open);
+        Assert.AreEqual(new TimeOnly(17, 30), copiedSchedule[DayOfWeek.Monday].Close);
 
         var keptOriginal = await GetAsync<ItineraryDetail>(editor, originalPath);
         Assert.AreEqual(published ? ItineraryStatus.Confirmed : ItineraryStatus.Pending, keptOriginal.Status);

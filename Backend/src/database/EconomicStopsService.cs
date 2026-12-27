@@ -41,6 +41,13 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource) : IEconomi
         InsertProposalAsync(actor, input, null, ct);
 
     /// <inheritdoc />
+    public Task<(ProposalWriteResult Result, Guid? Id)> CopyAsync(Guid actor, Guid proposalId, Guid itineraryId,
+        Func<EconomicStopVariant, EconomicStopInput?> prepareCopy, CancellationToken ct) =>
+        dataSource.WriteAsync(
+            tx => new ProposalService(tx, itineraryId).CopyAsync(actor, proposalId, prepareCopy, ct),
+            outcome => outcome.Result == ProposalWriteResult.Saved, ct);
+
+    /// <inheritdoc />
     public Task<(ProposalWriteResult Result, Guid? Id)> ResubmitAsync(Guid actor, Guid proposalId,
         EconomicStopInput input, CancellationToken ct) => InsertProposalAsync(actor, input, proposalId, ct);
 

@@ -8,9 +8,13 @@ namespace FYI.Demo;
 internal sealed record DemoAccount(Guid Id, string Username, string PasswordSetting, string Role,
     string FirstName, string LastName, string Email);
 
-/// <summary>Development identities used for both session authentication and database provisioning.</summary>
+/// <summary>Local demo identities used for both session authentication and database provisioning.</summary>
 internal static class DemoEditor
 {
+    // Expose the routes, seed their accounts and allow login in the same local environments.
+    internal static bool IsEnabled(IHostEnvironment environment) =>
+        environment.IsDevelopment() || environment.IsEnvironment("Docker");
+
     internal static readonly Guid Id = Guid.Parse("f0820e61-db30-478b-a0b1-8870abc7e00e");
     private static readonly Guid SecondId = Guid.Parse("981e71da-fa50-4fa2-b74f-5736f14645a1");
     private static readonly Guid OperatorId = Guid.Parse("a2cca7ee-b6ae-447a-b250-881fea990ffc");

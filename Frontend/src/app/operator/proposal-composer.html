@@ -2,39 +2,51 @@
 <header class="operator-heading row">
   <div class="workspace-heading">
     <h1 id="proposal-title" #proposalHeading tabindex="-1">
-      {{
-        resubmitting()
-          ? 'Riproponi esperienza'
-          : edited
-            ? 'Modifica esperienza'
-            : 'Proponi un’esperienza'
-      }}
+      @switch (edited?.mode) {
+        @case ('copy') {
+          Copia proposta
+        }
+        @case ('resubmit') {
+          Riproponi esperienza
+        }
+        @case ('edit') {
+          Modifica esperienza
+        }
+        @default {
+          Proponi un’esperienza
+        }
+      }
     </h1>
-    @if (!edited) {
+    @if (edited && edited.mode === 'copy') {
+      <p>
+        Scegli un altro segmento e controlla i dati di «{{ edited.stop.name }}» prima dell’invio.
+        L’originale resterà invariato.
+      </p>
+    } @else if (!edited) {
       <p>Scegli dove inserire l’esperienza e inviala all’editor.</p>
     }
   </div>
   @if (edited) {
     <button class="secondary" type="button" [disabled]="saving()" (click)="finished.emit()">
-      {{
-        saved()
-          ? 'Torna alle mie proposte'
-          : resubmitting()
-            ? 'Annulla riproposizione'
-            : 'Annulla modifica'
-      }}
+      @if (saved()) {
+        Torna alle mie proposte
+      } @else if (copying()) {
+        Annulla copia
+      } @else {
+        {{ resubmitting() ? 'Annulla riproposizione' : 'Annulla modifica' }}
+      }
     </button>
   }
 </header>
 @if (saved(); as notice) {
   <p class="workspace-notice success" role="status">{{ notice }}</p>
 }
-@if (itineraries().length || edited) {
+@if (itineraries().length || (edited && !copying())) {
   <form [formGroup]="form" (ngSubmit)="submit()">
     <fieldset class="proposal-layout" [disabled]="saving()">
       <div class="panel segment-fields">
         <h2 class="operator-section-title"><app-ui-icon name="route" /> Itinerario e segmento</h2>
-        @if (edited) {
+        @if (edited && !copying()) {
           <p><strong>Itinerario</strong> · {{ edited.itineraryTitle }}</p>
           @if (resubmitting()) {
             <p class="review-message">
@@ -46,8 +58,16 @@
             </p>
           }
         } @else {
+          @if (edited) {
+            <p>
+              <strong>Segmento originale</strong> · {{ edited.itineraryTitle }} ·
+              {{ edited.departureName }} → {{ edited.arrivalName }}
+            </p>
+          }
           <div class="field">
-            <label for="economic-itinerary">Itinerario aperto</label>
+            <label for="economic-itinerary">{{
+              copying() ? 'Itinerario di destinazione' : 'Itinerario aperto'
+            }}</label>
             <select
               id="economic-itinerary"
               #itinerariesSelect
@@ -69,7 +89,9 @@
           <p class="error" role="alert">{{ error }}</p>
         }
         <div class="field">
-          <label for="economic-segment">Segmento</label>
+          <label for="economic-segment">{{
+            copying() ? 'Segmento di destinazione' : 'Segmento'
+          }}</label>
           <select
             id="economic-segment"
             #segmentSelect
@@ -86,6 +108,11 @@
               </option>
             }
           </select>
+          @if (sameCopySegment()) {
+            <p role="alert" class="error">
+              Scegli un segmento diverso da quello della proposta originale.
+            </p>
+          }
         </div>
       </div>
       <section class="placement-panel" aria-labelledby="placement-title">
@@ -244,7 +271,7 @@
           }
         </div>
         <div class="field">
-          <label>
+          <label class="availability-choice">
             <input type="checkbox" formControlName="availabilitySpecified" />
             Specifica giorni e fasce orarie
           </label>
@@ -291,6 +318,7 @@
               loading() ||
               loadingDetail() ||
               !selectedSegment() ||
+              sameCopySegment() ||
               form.invalid ||
               !!availabilityError() ||
               unchanged()
@@ -298,6 +326,8 @@
           >
             @if (saving()) {
               Invio in corso…
+            } @else if (copying()) {
+              Invia copia
             } @else if (resubmitting()) {
               Reinvia proposta
             } @else {

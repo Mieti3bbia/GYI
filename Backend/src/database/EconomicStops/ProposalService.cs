@@ -11,6 +11,24 @@ internal sealed class ProposalService(NpgsqlTransaction transaction, Guid itiner
 {
     private readonly ProposalWrite write = new(transaction, itineraryId);
 
+    internal async Task<(ProposalWriteResult Result, Guid? Id)> CopyAsync(Guid actor, Guid proposalId,
+        Func<EconomicStopVariant, EconomicStopInput?> prepareCopy, CancellationToken ct)
+    {
+        var participation = await ItineraryService.LockParticipationAsync(transaction, itineraryId, editor: null, ct);
+        if (participation == Participation.NotFound) return (ProposalWriteResult.NotFound, null);
+        var source = await write.ReadCopySourceAsync(actor, proposalId, ct);
+        if (source is null) return (ProposalWriteResult.NotFound, null);
+        if (participation == Participation.Closed) return (ProposalWriteResult.Closed, null);
+        var input = prepareCopy(source.Stop);
+        if (input is null || input.ItineraryId != itineraryId) return (ProposalWriteResult.InvalidInput, null);
+        if (source.ItineraryId == itineraryId && source.Stop.DepartureStopId == input.DepartureStopId &&
+            source.Stop.ArrivalStopId == input.ArrivalStopId)
+            return (ProposalWriteResult.SameSegment, null);
+
+        var id = await write.InsertAsync(actor, input, ct, copiedFrom: proposalId);
+        return id is null ? (ProposalWriteResult.InvalidSegment, null) : (ProposalWriteResult.Saved, id);
+    }
+
     internal async Task<(ProposalWriteResult Result, Guid? Id)> SubmitAsync(Guid actor,
         EconomicStopInput input, Guid? sourceId, CancellationToken ct)
     {
@@ -24,7 +42,7 @@ internal sealed class ProposalService(NpgsqlTransaction transaction, Guid itiner
         if (participation == Participation.Closed) return (ProposalWriteResult.Closed, null);
         if (source is { HasNonRejectedChild: true }) return (ProposalWriteResult.AlreadyResubmitted, null);
 
-        var id = await write.InsertAsync(actor, input, sourceId, ct);
+        var id = await write.InsertAsync(actor, input, ct, resubmittedFrom: sourceId);
         if (id is null) return (ProposalWriteResult.InvalidSegment, null);
         return (ProposalWriteResult.Saved, id);
     }

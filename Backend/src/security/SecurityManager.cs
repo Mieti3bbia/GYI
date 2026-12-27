@@ -8,7 +8,7 @@ namespace FYI.Application;
 /// Authenticates demo users and resolves their identities from the request.
 /// </summary>
 /// <remarks>
-/// Authentication succeeds only in the Development environment; it exists to support local use.
+/// Demo login is available only in the local Development and Docker environments.
 /// </remarks>
 public sealed class SecurityManager(
     IWebHostEnvironment environment, IConfiguration configuration, IHttpContextAccessor httpContext)
@@ -23,7 +23,7 @@ public sealed class SecurityManager(
     /// </summary>
     public ClaimsPrincipal? Authenticate(string? username, string? password)
     {
-        if (!environment.IsDevelopment()) return null;
+        if (!DemoEditor.IsEnabled(environment)) return null;
 
         var account = DemoEditor.Accounts.FirstOrDefault(candidate => candidate.Username == username);
         if (account is null || password != (configuration[account.PasswordSetting] ?? account.Username))

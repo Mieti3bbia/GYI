@@ -235,6 +235,189 @@ describe('Operator workspace', () => {
     expect(list.querySelector('button[aria-label^="Ritira "]')).toBeNull();
   });
 
+  it('copies any owned proposal to a different itinerary and reports conflicts', async () => {
+    const http = TestBed.inject(HttpTestingController);
+    const harness = await openOperator(http);
+    const destination = { ...collaboration, id: 'other-trip', title: 'Altro itinerario' };
+    const proposals = ['pending', 'approved', 'rejected', 'withdrawn', 'removed', 'obsolete'].map(
+      (status, index) => ({
+        ...pendingExperience,
+        stop: {
+          ...experience,
+          id: index ? 'experience-' + index : experience.id,
+          name: 'Visita ' + index,
+          durationMinutes: 90,
+          availability: [{ day: 1, start: '09:00', end: '12:00' }],
+        },
+        status,
+      }),
+    );
+    http.expectOne('/api/economic-stops/open').flush([collaboration, destination]);
+    http.expectOne('/api/economic-stops/mine').flush(proposals);
+    http
+      .expectOne('/api/economic-stops/notifications')
+      .flush({ caps: [], notifications: [], notificationsEnabled: true });
+    harness.detectChanges();
+    const page = harness.routeNativeElement!;
+    expect(page.querySelectorAll('button[aria-label^="Copia "]')).toHaveLength(6);
+    const startCopy = (index: number) => {
+      page.querySelector<HTMLButtonElement>(`button[aria-label="Copia Visita ${index}"]`)!.click();
+      harness.detectChanges();
+    };
+    startCopy(0);
+    const form = page.querySelector<HTMLElement>('#operator-compose')!;
+    const itinerary = form.querySelector<HTMLSelectElement>('#economic-itinerary')!;
+    const control = (name: string) =>
+      form.querySelector<HTMLInputElement>(`[formControlName="${name}"]`)!;
+    const change = (name: string, value: string) => {
+      control(name).value = value;
+      control(name).dispatchEvent(new Event('input', { bubbles: true }));
+      harness.detectChanges();
+    };
+    const submit = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
+    expect(submit.textContent).toContain('Invia copia');
+    expect(control('name').value).toBe('Visita 0');
+    expect(control('description').value).toBe(experience.description);
+    expect(control('latitude').value).toBe(String(experience.latitude));
+    expect(control('longitude').value).toBe(String(experience.longitude));
+    expect(control('price').value).toBe('12.5');
+    expect(control('durationMinutes').value).toBe('90');
+    expect(control('start').value).toBe('09:00');
+    expect(control('end').value).toBe('12:00');
+    http.expectNone((req) => req.method === 'POST');
+    const chooseItinerary = (id: string) => {
+      itinerary.value = id;
+      itinerary.dispatchEvent(new Event('change', { bubbles: true }));
+      http
+        .expectOne('/api/itineraries/public/' + id)
+        .flush(id === destination.id ? destination : collaboration);
+      harness.detectChanges();
+    };
+    const chooseSegment = () => {
+      const segment = form.querySelector<HTMLSelectElement>('#economic-segment')!;
+      segment.value = '1';
+      segment.dispatchEvent(new Event('change', { bubbles: true }));
+      harness.detectChanges();
+    };
+    chooseItinerary(collaboration.id);
+    chooseSegment();
+    expect(form.textContent).toContain('segmento diverso');
+    expect(submit.disabled).toBe(true);
+    chooseItinerary(destination.id);
+    chooseSegment();
+    expect(submit.disabled).toBe(false);
+    change('name', 'Titolo modificato');
+    change('price', '-5');
+    expect(submit.disabled).toBe(true);
+    change('price', '40');
+    change('durationMinutes', '0');
+    expect(submit.disabled).toBe(true);
+    change('durationMinutes', '');
+    change('end', '08:00');
+    expect(submit.disabled).toBe(true);
+    control('availabilitySpecified').click();
+    harness.detectChanges();
+    expect(submit.disabled).toBe(false);
+    submit.click();
+    const url = '/api/economic-stops/mine/' + experience.id + '/copy';
+    const request = http.expectOne({ method: 'POST', url });
+    expect(request.request.body).toEqual({
+      itineraryId: destination.id,
+      departureStopId: 'a',
+      arrivalStopId: 'b',
+      name: 'Titolo modificato',
+      description: experience.description,
+      latitude: experience.latitude,
+      longitude: experience.longitude,
+      pricingType: 'Paid',
+      price: 40,
+      durationMinutes: null,
+      availability: null,
+    });
+    request.flush(
+      { detail: 'La partecipazione è chiusa.' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    harness.detectChanges();
+    expect(form.textContent).toContain('La partecipazione è chiusa.');
+    expect(control('name').value).toBe('Titolo modificato');
+    submit.click();
+    http
+      .expectOne({ method: 'POST', url })
+      .flush({ id: 'copy', status: 'pending' }, { status: 201, statusText: 'Created' });
+    http.expectOne('/api/economic-stops/open').flush([collaboration, destination]);
+    http.expectOne('/api/economic-stops/mine').flush(proposals);
+    harness.detectChanges();
+    expect(form.textContent).toContain('Copia inviata e in attesa di approvazione');
+    expect(form.textContent).toContain(destination.title);
+    expect(submit.disabled).toBe(true);
+    expect(proposals[0].stop.name).toBe('Visita 0');
+    change('name', 'Aggiorna solo la copia');
+    submit.click();
+    const update = http.expectOne({ method: 'PUT', url: '/api/economic-stops/mine/copy' });
+    expect(update.request.body).toMatchObject({ name: 'Aggiorna solo la copia', revision: 1 });
+    update.flush(null, { status: 204, statusText: 'No Content' });
+    http.expectOne('/api/economic-stops/open').flush([collaboration, destination]);
+    http.expectOne('/api/economic-stops/mine').flush(proposals);
+    harness.detectChanges();
+  });
+
+  it('copies a rejected free experience without resubmitting it or changing its details', async () => {
+    const http = TestBed.inject(HttpTestingController);
+    const harness = await openOperator(http);
+    const free = { ...experience, pricingType: 'Free', price: 0, availability: [] };
+    const source = { ...pendingExperience, status: 'rejected', stop: free };
+    const destination = { ...collaboration, id: 'other-trip' };
+    const refresh = () => {
+      http.expectOne('/api/economic-stops/open').flush([destination]);
+      http.expectOne('/api/economic-stops/mine').flush([source]);
+      harness.detectChanges();
+    };
+    http.expectOne('/api/economic-stops/notifications').flush({
+      caps: [],
+      notifications: [],
+      notificationsEnabled: true,
+    });
+    refresh();
+    const page = harness.routeNativeElement!;
+    const copy = page.querySelector<HTMLButtonElement>('button[aria-label="Copia Degustazione"]')!;
+    copy.click();
+    harness.detectChanges();
+    const form = page.querySelector<HTMLElement>('#operator-compose')!;
+    expect(form.querySelector<HTMLInputElement>('.pricing-options :checked')?.value).toBe('Free');
+    expect(form.querySelector('#economic-price')).toBeNull();
+    form.querySelector<HTMLButtonElement>('.operator-heading button')!.click();
+    harness.detectChanges();
+    expect(form.hidden).toBe(true);
+    http.expectNone((req) => req.method === 'POST');
+    copy.click();
+    harness.detectChanges();
+    const choose = (field: string, value: string) => {
+      const select = form.querySelector<HTMLSelectElement>('#economic-' + field)!;
+      select.value = value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      harness.detectChanges();
+    };
+    choose('itinerary', destination.id);
+    http.expectOne('/api/itineraries/public/other-trip').flush(destination);
+    harness.detectChanges();
+    choose('segment', '1');
+    form.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    const request = http.expectOne({
+      method: 'POST',
+      url: '/api/economic-stops/mine/experience/copy',
+    });
+    expect(request.request.body).toMatchObject({
+      itineraryId: destination.id,
+      pricingType: 'Free',
+      price: 0,
+      availability: [],
+      durationMinutes: null,
+    });
+    request.flush({ id: 'copy', status: 'pending' }, { status: 201, statusText: 'Created' });
+    refresh();
+  });
+
   it('edits weekly availability and duration, rejecting overlapping ranges', async () => {
     const http = TestBed.inject(HttpTestingController);
     const harness = await openOperator(http);

@@ -154,6 +154,14 @@
                       <details>
                         <summary>Dettagli della tappa</summary>
                         <p>Operatore {{ proposal.operatorName }}</p>
+                        @if (proposal.copiedFromId; as originalId) {
+                          <p>
+                            Copia della proposta {{ originalId }}
+                            @if (proposal.copiedAt; as date) {
+                              · <time [attr.datetime]="date">{{ formatTimestamp(date) }}</time>
+                            }
+                          </p>
+                        }
                         <ng-container
                           *ngTemplateOutlet="
                             experienceDetails;
@@ -182,6 +190,16 @@
                     </td>
                     <td>
                       <div class="actions">
+                        <button
+                          type="button"
+                          class="secondary"
+                          [disabled]="loading() || saving() || !!editing()"
+                          [attr.aria-label]="'Copia ' + proposal.stop.name"
+                          aria-controls="operator-compose"
+                          (click)="startCopy(proposal)"
+                        >
+                          Copia
+                        </button>
                         @if (canEdit(proposal)) {
                           <button
                             type="button"

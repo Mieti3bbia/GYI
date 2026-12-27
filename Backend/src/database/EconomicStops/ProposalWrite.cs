@@ -22,6 +22,22 @@ internal sealed class ProposalWrite(NpgsqlTransaction transaction, Guid itinerar
 
     internal sealed record ResubmissionSource(bool Rejected, bool HasNonRejectedChild);
 
+    internal sealed record CopySource(Guid ItineraryId, EconomicStopVariant Stop);
+
+    internal async Task<CopySource?> ReadCopySourceAsync(Guid actor, Guid source, CancellationToken ct)
+    {
+        await using var command = transaction.Command($"""
+            SELECT {VariantColumns}, p.itinerary_id
+            FROM fyi.economic_stop_proposal p
+            WHERE p.id = @source AND p.operator_id = @actor
+            FOR SHARE
+            """);
+        command.Parameters.AddWithValue("source", source);
+        command.Parameters.AddWithValue("actor", actor);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct) ? new(reader.GetGuid(VariantColumnCount), ReadVariant(reader)) : null;
+    }
+
     /// <summary>Resubmission keeps a rejected source and creates a separate child on the same route.</summary>
     internal async Task<ResubmissionSource?> ReadSourceAsync(Guid actor, Guid source, CancellationToken ct)
     {
@@ -43,21 +59,23 @@ internal sealed class ProposalWrite(NpgsqlTransaction transaction, Guid itinerar
             : null;
     }
 
-    internal async Task<Guid?> InsertAsync(Guid actor, EconomicStopInput input, Guid? sourceId,
-        CancellationToken ct)
+    internal async Task<Guid?> InsertAsync(Guid actor, EconomicStopInput input, CancellationToken ct,
+        Guid? resubmittedFrom = null, Guid? copiedFrom = null)
     {
         await using var insert = transaction.Command($"""
             INSERT INTO fyi.economic_stop_proposal (itinerary_id, operator_id, departure_stop_id, arrival_stop_id,
                 departure_name, arrival_name, name, description, latitude, longitude, price, pricing_type, resubmitted_from_id,
-                availability, duration_minutes)
+                availability, duration_minutes, copied_from_id)
             SELECT @id, @actor, @departure, @arrival, segment.departure_name, segment.arrival_name,
-                   @name, @description, @latitude, @longitude, @price, @pricingType, @source, @availability, @duration
+                   @name, @description, @latitude, @longitude, @price, @pricingType, @resubmittedFrom,
+                   @availability, @duration, @copiedFrom
             FROM ({SelectedSegment}) segment
             RETURNING id
             """);
         AddStopInput(insert, input);
         insert.Parameters.AddWithValue("actor", actor);
-        insert.Parameters.AddWithValue("source", NpgsqlDbType.Uuid, (object?)sourceId ?? DBNull.Value);
+        insert.Parameters.AddWithValue("resubmittedFrom", NpgsqlDbType.Uuid, (object?)resubmittedFrom ?? DBNull.Value);
+        insert.Parameters.AddWithValue("copiedFrom", NpgsqlDbType.Uuid, (object?)copiedFrom ?? DBNull.Value);
         return await insert.ExecuteScalarAsync(ct) as Guid?;
     }
 

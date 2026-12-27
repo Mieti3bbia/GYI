@@ -96,7 +96,7 @@ internal sealed class IntegrationEnvironment : IAsyncDisposable
         }
     }
 
-    /// <summary>Launches the built application in development mode with the isolated database and demo accounts.</summary>
+    /// <summary>Launches the built application in the Docker environment with the isolated database and demo accounts.</summary>
     /// <param name="connectionString">The credentials and loopback port of the fixture container.</param>
     private async Task StartBackendAsync(string connectionString)
     {
@@ -104,8 +104,8 @@ internal sealed class IntegrationEnvironment : IAsyncDisposable
         var startInfo = CreateProcess(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet",
             [Path.Combine(bin, "FYI.dll"), "--urls", "http://127.0.0.1:0"]);
         startInfo.WorkingDirectory = bin;
-        startInfo.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
-        startInfo.Environment["DOTNET_ENVIRONMENT"] = "Development";
+        startInfo.Environment["ASPNETCORE_ENVIRONMENT"] = "Docker";
+        startInfo.Environment["DOTNET_ENVIRONMENT"] = "Docker";
         // ASP.NET Core normalizes connection string aliases, so clear inherited aliases before setting the fixture value.
         foreach (var key in startInfo.Environment.Keys.ToArray())
         {
