@@ -12,7 +12,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { catchError, of, startWith, switchMap, timer } from 'rxjs';
 import type { ActivityArea, Opportunity, OpportunitySegment } from '../api/itinerary';
-import { ItinerariesApi } from '../api/itineraries-api';
+import { EconomicStopsApi } from '../api/economic-stops-api';
 import { AreaMap } from '../map/area-map';
 import { UiIcon } from '../ui/ui-icon';
 import { InboxState } from './inbox-state';
@@ -36,7 +36,7 @@ export class AreaSearch implements OnInit {
   readonly composeDisabled = input.required<boolean>();
   readonly chosen = output<OpportunityChoice>();
   protected readonly state = inject(InboxState);
-  private readonly api = inject(ItinerariesApi);
+  private readonly api = inject(EconomicStopsApi);
   private readonly destroyRef = inject(DestroyRef);
   private readonly builder = inject(FormBuilder).nonNullable;
   protected readonly form = this.builder.group({

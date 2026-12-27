@@ -9,6 +9,15 @@ internal static class ItineraryInputValidation
 {
     internal const string MinimumStopsMessage = "Aggiungi almeno due tappe fisse distinte.";
 
+    internal static void ValidatePrivateUpdate(ModelStateDictionary state, UpdateDraft input)
+    {
+        if (input.ExpectedStatus is not (ItineraryStatus.Pending or ItineraryStatus.Withdrawn))
+            state.AddModelError("expectedStatus", "Puoi modificare solo una bozza o un itinerario ritirato.");
+        if (input.ExpectedStatus == ItineraryStatus.Withdrawn && input.Participation?.AcceptsEconomicStops == true)
+            state.AddModelError("participation.acceptsEconomicStops",
+                "Puoi riaprire la partecipazione solo dopo aver ripubblicato l’itinerario.");
+    }
+
     internal static ItineraryFields? ReadFields(ModelStateDictionary state, string? title, ItineraryTheme? theme,
         string? description, string? geographicArea)
     {

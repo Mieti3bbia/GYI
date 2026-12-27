@@ -2,13 +2,13 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize, interval, type Observable } from 'rxjs';
-import { ItinerariesApi } from '../api/itineraries-api';
+import { EconomicStopsApi } from '../api/economic-stops-api';
 import type { ActivityArea, ItineraryNotification, OperatorInbox } from '../api/itinerary';
 
 /** One poller for the operator workspace, shared by settings and messages. */
 @Injectable()
 export class InboxState {
-  private readonly api = inject(ItinerariesApi);
+  private readonly api = inject(EconomicStopsApi);
   private readonly destroyRef = inject(DestroyRef);
   readonly inbox = signal<OperatorInbox | null>(null);
   // Serialize inbox refresh and preference writes so polling cannot overwrite an in-progress update.

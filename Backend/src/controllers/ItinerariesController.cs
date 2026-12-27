@@ -41,7 +41,6 @@ public sealed class ItinerariesController(IItineraryStore database, IEconomicSto
         return ItineraryDetail.ForVisitor(itinerary, await proposals.GetPublicVariantsAsync(id, ct));
     }
 
-
     /// <summary>
     /// Returns the acting editor's drafts, publications and withdrawn routes.
     /// </summary>
@@ -100,11 +99,7 @@ public sealed class ItinerariesController(IItineraryStore database, IEconomicSto
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, UpdateDraft input, CancellationToken ct)
     {
-        if (input.ExpectedStatus is not (ItineraryStatus.Pending or ItineraryStatus.Withdrawn))
-            ModelState.AddModelError("expectedStatus", "Puoi modificare solo una bozza o un itinerario ritirato.");
-        if (input.ExpectedStatus == ItineraryStatus.Withdrawn && input.Participation?.AcceptsEconomicStops == true)
-            ModelState.AddModelError("participation.acceptsEconomicStops",
-                "Puoi riaprire la partecipazione solo dopo aver ripubblicato l’itinerario.");
+        ItineraryInputValidation.ValidatePrivateUpdate(ModelState, input);
         var fields = ItineraryInputValidation.ReadFields(ModelState, input.Title, input.Theme,
             input.Description, input.GeographicArea);
         var stops = ItineraryInputValidation.ReadSelection(ModelState, input.Stops);

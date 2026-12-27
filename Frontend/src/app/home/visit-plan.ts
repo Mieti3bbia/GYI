@@ -1,5 +1,6 @@
 import { computed, signal } from '@angular/core';
 import type { EconomicStop, ExperiencePackage, ItineraryDetail } from '../api/itinerary';
+import { routeLegs, selectLeg, visitCosts } from './visit-route';
 
 /** One visit order for the timeline, the map and the cost summary. */
 export class VisitPlan {
@@ -99,46 +100,13 @@ export class VisitPlan {
     this.selectedVariants.set(selected);
   }
 
-  // Match both endpoints to place each optional experience on its directed fixed-stop segment.
-  private readonly legs = computed(() => {
-    const detail = this.itinerary();
-    if (!detail) return [];
-    const variantsByDeparture = new Map<string, EconomicStop[]>();
-    for (const variant of detail.variants ?? []) {
-      const variants = variantsByDeparture.get(variant.departureStopId);
-      if (variants) variants.push(variant);
-      else variantsByDeparture.set(variant.departureStopId, [variant]);
-    }
-    return detail.stops.map((stop, index) => {
-      const next = detail.stops[index + 1];
-      const variants =
-        variantsByDeparture
-          .get(stop.id)
-          ?.filter(({ arrivalStopId }) => arrivalStopId === next?.id) ?? [];
-      const packages = (detail.packages ?? []).filter(
-        (offer) =>
-          offer.status === 'approved' &&
-          offer.departureStopId === stop.id &&
-          offer.arrivalStopId === next?.id,
-      );
-      return { stop, next, variants, packages };
-    });
-  });
+  private readonly legs = computed(() => routeLegs(this.itinerary()));
   readonly route = computed(() => {
     const selection = this.selectedVariants();
-    return this.legs().map((leg) => {
-      const selected = leg.variants.filter(({ id }) => selection.has(id));
-      const chosenPackages = this.selectedPackages().filter((offer) =>
-        leg.packages.includes(offer),
-      );
-      const included = chosenPackages.flatMap((offer) =>
-        offer.experienceIds.flatMap(
-          (id) => leg.variants.find((variant) => variant.id === id) ?? [],
-        ),
-      );
-      return { ...leg, selected, chosenPackages, included };
-    });
+    const packages = this.selectedPackages();
+    return this.legs().map((leg) => selectLeg(leg, selection, packages));
   });
+
   // Interleave selected experiences with fixed stops in the same visit order used by the summary.
   readonly mappedStops = computed(() =>
     this.route().flatMap(({ stop, selected, included }) => [
@@ -148,15 +116,7 @@ export class VisitPlan {
   );
   readonly economicStops = computed(() => this.route().flatMap(({ selected }) => selected));
   readonly charges = computed(() => [...this.selectedPackages(), ...this.economicStops()]);
-  // Sum integer cents. A package counts as a single paid choice.
-  readonly costs = computed(() => {
-    const selected = this.charges();
-    const paid = selected.filter(({ price }) => price > 0);
-    const cents = paid.reduce((total, stop) => total + Math.round(stop.price * 100), 0);
-    const total = cents / 100;
-    const averagePaid = paid.length ? cents / paid.length / 100 : 0;
-    return { total, average: selected.length ? averagePaid : null };
-  });
+  readonly costs = computed(() => visitCosts(this.charges()));
 
   /** Changes display order inside the leg's selected experiences using the original variant identities. */
   moveVariant(selected: readonly EconomicStop[], index: number, direction: -1 | 1): void {

@@ -13,18 +13,13 @@ import {
   switchMap,
 } from 'rxjs';
 import { ItinerariesApi } from '../api/itineraries-api';
-import type {
-  CatalogStop,
-  EconomicStop,
-  ItineraryDetail,
-  ItinerarySummary,
-  StopDetails,
-} from '../api/itinerary';
+import type { EconomicStop, ItineraryDetail, ItinerarySummary } from '../api/itinerary';
 import { bindRequest } from '../api/request';
 import { DemoSession } from '../auth/demo-session';
 import { LogoutButton } from '../auth/logout-button';
-import { filterByTitle, findSegment } from '../itineraries';
-import type { MapStop } from '../map/map-stop';
+import { findSegment } from '../itineraries';
+import { EditorCatalog } from './editor-catalog';
+import { CatalogStopEditor } from './catalog-stop-editor';
 import { RouteMap } from '../map/route-map';
 import { timestampFormatter } from '../ui/format';
 import { Navbar } from '../ui/navbar';
@@ -33,7 +28,7 @@ import { ItineraryForm } from './itinerary-form';
 import { ProposalReview } from './proposal-review';
 import { PackageReview } from './package-review';
 import { PublicationDialog } from './publication-dialog';
-import { StopForm, type StopPreview } from './stop-form';
+import { StopForm } from './stop-form';
 
 /** Coordinates the editor's saved routes, published revisions, and catalog stop creation. */
 @Component({
@@ -61,30 +56,9 @@ export class EditorDashboard {
   private readonly reloadDetail = new Subject<void>();
   private readonly editingRoute = this.route.snapshot.data['edit'] === true;
 
-  protected readonly itineraries = signal<ItinerarySummary[]>([]);
+  protected readonly catalog = new EditorCatalog();
   protected readonly formatTimestamp = timestampFormatter('medium');
   protected readonly activeTab = signal<'itineraries' | 'create' | 'stop'>('itineraries');
-  protected readonly itineraryGroups = computed(() => {
-    const groups = [
-      { id: 'drafts', title: 'Bozze', status: 'pending', icon: 'edit' },
-      { id: 'published', title: 'Pubblicati', status: 'confirmed', icon: 'check' },
-      { id: 'withdrawn', title: 'Ritirati', status: 'withdrawn', icon: 'archive' },
-    ] as const;
-    return groups
-      .map((group) => ({
-        ...group,
-        items: this.itineraries().filter((item) => item.status === group.status),
-      }))
-      .filter((group) => group.items.length);
-  });
-  protected readonly listQuery = signal('');
-  protected readonly matchingGroups = computed(() => {
-    return this.itineraryGroups()
-      .map((group) => ({ ...group, items: filterByTitle(group.items, this.listQuery()) }))
-      .filter((group) => group.items.length);
-  });
-  protected readonly loading = signal(false);
-  protected readonly listError = signal(false);
   protected readonly saving = signal(false);
   private readonly performWrite = bindRequest(this.saving);
   protected readonly detail = signal<ItineraryDetail | null>(null);
@@ -101,9 +75,7 @@ export class EditorDashboard {
   protected readonly dashboardLink = ['/editor', this.session.id];
   protected readonly editing = signal(false);
   protected readonly saved = signal(false);
-  protected readonly catalogStopPreview = signal<MapStop[]>([]);
-  protected readonly catalogStopSaved = signal<CatalogStop | null>(null);
-  protected readonly catalogStopError = signal<string | null>(null);
+  protected readonly stopEditor = new CatalogStopEditor(this.saving);
   protected readonly deleteTarget = signal<ItinerarySummary | null>(null);
   protected readonly deleteError = signal<string | null>(null);
   protected readonly deletedTitle = signal<string | null>(null);
@@ -123,7 +95,7 @@ export class EditorDashboard {
           if (id === null || id === this.session.id) {
             this.clearDetail();
             this.detailId.set(null);
-            this.loadItineraries();
+            this.catalog.load();
             return EMPTY;
           }
           this.deletedTitle.set(null);
@@ -161,26 +133,8 @@ export class EditorDashboard {
     );
   }
 
-  protected loadItineraries(): void {
-    if (this.loading()) return;
-    this.loading.set(true);
-    this.listError.set(false);
-    this.api
-      .mine()
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.loading.set(false)),
-      )
-      .subscribe({
-        next: (itineraries) => this.itineraries.set(itineraries),
-        error: () => this.listError.set(true),
-      });
-  }
-
   protected publicationChanged(updated: ItinerarySummary, heading: HTMLElement): void {
-    this.itineraries.update((items) =>
-      items.map((item) => (item.id === updated.id ? updated : item)),
-    );
+    this.catalog.replace(updated);
     if (this.detailId() && this.detailId() !== updated.id) return;
     this.saved.set(false);
     this.deletedTitle.set(null);
@@ -208,7 +162,7 @@ export class EditorDashboard {
     this.performWrite(this.api.deleteItinerary(itinerary.id), {
       next: () => {
         dialog.close();
-        this.itineraries.update((items) => items.filter(({ id }) => id !== itinerary.id));
+        this.catalog.remove(itinerary.id);
         this.deletedTitle.set(itinerary.title);
         this.publicationNotice.set(null);
         if (this.detailId() === itinerary.id) {
@@ -271,40 +225,11 @@ export class EditorDashboard {
   protected showCatalogStopForm(): void {
     this.cancelEdit();
     this.activeTab.set('stop');
-    this.catalogStopSaved.set(null);
-    this.catalogStopError.set(null);
-    this.catalogStopPreview.set([]);
+    this.stopEditor.reset();
   }
 
   protected openEdit(id: string): void {
     void this.router.navigate(['/editor', id, 'modifica']);
-  }
-
-  protected previewCatalogStop(details: StopPreview | null): void {
-    this.catalogStopPreview.set(
-      details ? [{ ...details, id: 'preview', name: details.name || 'Nuova tappa' }] : [],
-    );
-  }
-
-  protected saveCatalogStop(details: StopDetails): void {
-    if (this.saving()) return;
-    this.catalogStopError.set(null);
-    this.performWrite(this.api.createStop(details), {
-      next: (stop) => {
-        this.catalogStopSaved.set(stop);
-        this.catalogStopPreview.set([stop]);
-      },
-      error: (response) => {
-        const errors = response.error?.errors as Record<string, string[]> | undefined;
-        this.catalogStopError.set(
-          response.error?.detail ??
-            Object.values(errors ?? {})[0]?.[0] ??
-            (response.status === 401
-              ? 'Accedi come editor per salvare la tappa.'
-              : 'Impossibile salvare la tappa.'),
-        );
-      },
-    });
   }
 
   protected confirmItinerary(itinerary: ItineraryDetail): void {

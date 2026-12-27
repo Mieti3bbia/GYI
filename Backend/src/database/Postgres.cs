@@ -20,14 +20,18 @@ internal static class Postgres
     /// Commit a change only on a successful domain outcome. Disposal rolls back all intermediate
     /// statements and trigger effects on rejection, exceptions and cancellation.
     /// </summary>
-    internal static async Task<T> WriteAsync<T>(this NpgsqlDataSource source,
-        Func<NpgsqlTransaction, Task<T>> execute, Func<T, bool> saved, CancellationToken ct)
+    internal static Task<T> WriteAsync<T>(this NpgsqlDataSource source,
+        Func<NpgsqlTransaction, Task<T>> execute, Func<T, bool> saved, CancellationToken ct) =>
+        // A duplicate check must see commits made while it waited for the title lock.
+        source.InTransactionAsync(IsolationLevel.ReadCommitted, execute, saved, ct);
+
+    internal static async Task<T> InTransactionAsync<T>(this NpgsqlDataSource source, IsolationLevel isolation,
+        Func<NpgsqlTransaction, Task<T>> execute, Func<T, bool>? commit, CancellationToken ct)
     {
         await using var connection = await source.OpenConnectionAsync(ct);
-        // A duplicate check must see commits made while it waited for the title lock.
-        await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        await using var transaction = await connection.BeginTransactionAsync(isolation, ct);
         var result = await execute(transaction);
-        if (saved(result)) await transaction.CommitAsync(ct);
+        if (commit is null || commit(result)) await transaction.CommitAsync(ct);
         return result;
     }
 

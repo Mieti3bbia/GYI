@@ -94,7 +94,7 @@
         <div class="editor-layout">
           <section class="panel" aria-labelledby="catalog-stop-title">
             <h2 id="catalog-stop-title">Tappa di catalogo</h2>
-            @if (catalogStopSaved(); as stop) {
+            @if (stopEditor.saved(); as stop) {
               <p class="success" role="status">
                 {{ stop.name }} è disponibile nel catalogo delle tappe.
               </p>
@@ -107,11 +107,11 @@
               <app-stop-form
                 submitLabel="Salva tappa"
                 [busy]="saving()"
-                (preview)="previewCatalogStop($event)"
-                (submitted)="saveCatalogStop($event)"
+                (preview)="stopEditor.showPreview($event)"
+                (submitted)="stopEditor.save($event)"
                 (cancelled)="cancelEdit()"
               />
-              @if (catalogStopError(); as error) {
+              @if (stopEditor.error(); as error) {
                 <p class="error" role="alert">{{ error }}</p>
               }
             }
@@ -119,8 +119,8 @@
           <section class="map-card" aria-labelledby="position-title">
             <header><h2 id="position-title">Posizione della tappa</h2></header>
             <app-route-map
-              [stops]="catalogStopPreview()"
-              [area]="catalogStopPreview()[0]?.name || 'Italia'"
+              [stops]="stopEditor.preview()"
+              [area]="stopEditor.preview()[0]?.name || 'Italia'"
             />
           </section>
         </div>
@@ -129,23 +129,23 @@
           class="editor-layout"
           appItineraryForm
           [original]="detail()"
-          [itineraryGroups]="itineraryGroups()"
-          [loading]="loading()"
-          [listError]="listError()"
+          [itineraryGroups]="catalog.itineraryGroups()"
+          [loading]="catalog.loading()"
+          [listError]="catalog.listError()"
           [(saving)]="saving"
-          (retry)="loadItineraries()"
+          (retry)="catalog.load()"
           (saved)="afterSave($event)"
           (cancelled)="cancelEdit()"
         ></div>
       } @else if (!detailId()) {
-        @if (loading() || listError() || !itineraryGroups().length) {
+        @if (catalog.loading() || catalog.listError() || !catalog.itineraryGroups().length) {
           <section class="panel" aria-labelledby="editor-title">
-            @if (loading()) {
+            @if (catalog.loading()) {
               <p role="status">Caricamento degli itinerari…</p>
-            } @else if (listError()) {
+            } @else if (catalog.listError()) {
               <p class="error" role="alert">Impossibile caricare gli itinerari.</p>
               <div>
-                <button type="button" class="secondary" (click)="loadItineraries()">Riprova</button>
+                <button type="button" class="secondary" (click)="catalog.load()">Riprova</button>
               </div>
             } @else {
               <p>Non hai ancora itinerari.</p>
@@ -161,12 +161,12 @@
                 type="search"
                 #listSearch
                 placeholder="Titolo dell’itinerario"
-                [value]="listQuery()"
-                (input)="listQuery.set(listSearch.value)"
+                [value]="catalog.listQuery()"
+                (input)="catalog.listQuery.set(listSearch.value)"
               />
             </div>
           </div>
-          @for (group of matchingGroups(); track group.id) {
+          @for (group of catalog.matchingGroups(); track group.id) {
             <section class="itinerary-group" [attr.aria-labelledby]="group.id">
               <h2 [id]="group.id">
                 <app-ui-icon [name]="group.icon" />

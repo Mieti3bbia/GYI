@@ -64,7 +64,7 @@
       @if (logout.failed()) {
         <p class="workspace-notice error" role="alert">Impossibile terminare la sessione.</p>
       }
-      @if (loadError()) {
+      @if (list.loadError()) {
         <p class="workspace-notice error" role="alert">
           Impossibile aggiornare itinerari e proposte.
         </p>
@@ -82,9 +82,9 @@
         aria-labelledby="proposal-title"
         [hidden]="workspaceView() !== 'compose'"
         appProposalComposer
-        [itineraries]="itineraries()"
-        [loading]="loading()"
-        [loadError]="loadError()"
+        [itineraries]="list.itineraries()"
+        [loading]="list.loading()"
+        [loadError]="list.loadError()"
         [(editing)]="editing"
         [(saving)]="saving"
         (submitted)="refresh()"
@@ -106,7 +106,7 @@
             <button
               type="button"
               class="secondary"
-              [disabled]="loading() || saving()"
+              [disabled]="list.loading() || saving()"
               (click)="refresh()"
             >
               Aggiorna
@@ -125,10 +125,10 @@
         @if (withdrawalNotice(); as notice) {
           <p class="workspace-notice success" role="status">{{ notice }}</p>
         }
-        @if (!proposals().length && !loading() && !loadError()) {
+        @if (!list.proposals().length && !list.loading() && !list.loadError()) {
           <p class="workspace-notice">Non hai ancora inviato proposte.</p>
         }
-        @if (proposals().length) {
+        @if (list.proposals().length) {
           <div class="proposal-filter row">
             <div class="field">
               <label for="proposal-status-filter">Stato</label>
@@ -144,7 +144,9 @@
                 }
               </select>
             </div>
-            <p role="status">{{ table.visible().length }} di {{ proposals().length }} proposte</p>
+            <p role="status">
+              {{ table.visible().length }} di {{ list.proposals().length }} proposte
+            </p>
           </div>
           <div
             class="proposal-table-scroll"
@@ -164,7 +166,7 @@
               <tbody>
                 @for (proposal of table.visible(); track proposal.stop.id) {
                   @let resubmissionError =
-                    proposal.status === 'rejected' ? resubmissionBlock(proposal) : null;
+                    proposal.status === 'rejected' ? list.resubmissionBlock(proposal) : null;
                   <tr>
                     <th scope="row">
                       <strong>{{ proposal.stop.name }}</strong>
@@ -210,18 +212,18 @@
                         <button
                           type="button"
                           class="secondary"
-                          [disabled]="loading() || saving() || !!editing()"
+                          [disabled]="list.loading() || saving() || !!editing()"
                           [attr.aria-label]="'Copia ' + proposal.stop.name"
                           aria-controls="operator-compose"
                           (click)="startCopy(proposal)"
                         >
                           Copia
                         </button>
-                        @if (canEdit(proposal)) {
+                        @if (list.canEdit(proposal)) {
                           <button
                             type="button"
                             class="action-edit"
-                            [disabled]="loading() || saving() || !!editing()"
+                            [disabled]="list.loading() || saving() || !!editing()"
                             [attr.aria-label]="'Modifica ' + proposal.stop.name"
                             (click)="editProposal(proposal)"
                           >
@@ -231,18 +233,20 @@
                           <button
                             type="button"
                             class="action-edit"
-                            [disabled]="loading() || saving() || !!editing() || !!resubmissionError"
+                            [disabled]="
+                              list.loading() || saving() || !!editing() || !!resubmissionError
+                            "
                             [attr.aria-label]="'Riproponi ' + proposal.stop.name"
                             (click)="editProposal(proposal)"
                           >
                             Riproponi
                           </button>
                         }
-                        @if (canWithdraw(proposal)) {
+                        @if (list.canWithdraw(proposal)) {
                           <button
                             type="button"
                             class="secondary action-danger"
-                            [disabled]="loading() || saving()"
+                            [disabled]="list.loading() || saving()"
                             [attr.aria-label]="'Ritira ' + proposal.stop.name"
                             (click)="showWithdrawal(proposal, withdrawDialog)"
                           >
@@ -258,7 +262,7 @@
                         >
                           Storico
                         </button>
-                        @if (originalProposal(proposal); as original) {
+                        @if (list.originalProposal(proposal); as original) {
                           <button
                             type="button"
                             class="secondary"
@@ -372,7 +376,7 @@
     class="modal-dialog operator-settings"
     id="operator-settings"
     aria-labelledby="operator-settings-title"
-    [composeDisabled]="saving() || loading() || !!editing()"
+    [composeDisabled]="saving() || list.loading() || !!editing()"
     (chosen)="openOpportunity($event, settings)"
   ></dialog>
   <dialog
@@ -381,7 +385,7 @@
     id="operator-inbox"
     class="modal-dialog inbox-dialog"
     aria-labelledby="operator-inbox-title"
-    [composeDisabled]="loading() || !!editing()"
+    [composeDisabled]="list.loading() || !!editing()"
     [saving]="saving()"
     (compose)="openNotification($event, inboxDialog)"
     (showProposal)="openNotifiedProposal($event, inboxDialog, historyDialog)"

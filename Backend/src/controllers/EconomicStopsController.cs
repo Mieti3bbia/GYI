@@ -1,4 +1,3 @@
-using System.Globalization;
 using FYI.Application;
 using FYI.Managers.Database;
 using Microsoft.AspNetCore.Authorization;
@@ -11,7 +10,7 @@ namespace FYI.Controllers;
 /// <param name="proposals">Persists proposals and enforces ownership of itinerary and operator data.</param>
 [ApiController]
 [Route("api/economic-stops")]
-public sealed class EconomicStopsController(SecurityManager security, IEconomicStopStore proposals) : ControllerBase
+public sealed partial class EconomicStopsController(SecurityManager security, IEconomicStopStore proposals) : ControllerBase
 {
     /// <summary>Lists the confirmed itineraries currently eligible to receive a proposal.</summary>
     [Authorize(Roles = SecurityManager.OperatorRole)]
@@ -55,15 +54,13 @@ public sealed class EconomicStopsController(SecurityManager security, IEconomicS
     [HttpPost("mine/{proposalId:guid}/copy")]
     public async Task<IActionResult> Copy(Guid proposalId, CopyEconomicStop input, CancellationToken ct)
     {
-        if (input.ItineraryId == Guid.Empty) ModelState.AddModelError("itineraryId", "Scegli un itinerario.");
-        if (input.DepartureStopId == Guid.Empty || input.ArrivalStopId == Guid.Empty ||
-            input.DepartureStopId == input.ArrivalStopId)
-            ModelState.AddModelError("segment", "Scegli un segmento del percorso.");
+        ProposalInputValidation.ValidateDestination(ModelState, input.ItineraryId,
+            input.DepartureStopId, input.ArrivalStopId);
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
         // Validate against the same locked source version that the store copies.
         var (result, id) = await proposals.CopyAsync(security.AuthorizeOperator(), proposalId, input.ItineraryId,
-            source => StopInputValidation.ReadProposal(ModelState, input.ApplyTo(source)), ct);
+            source => ProposalInputValidation.Read(ModelState, input.ApplyTo(source)), ct);
         return result switch
         {
             ProposalWriteResult.Saved => StatusCode(StatusCodes.Status201Created, new { id, status = "pending" }),
@@ -84,7 +81,7 @@ public sealed class EconomicStopsController(SecurityManager security, IEconomicS
     public async Task<IActionResult> Revise(Guid proposalId, ProposeEconomicStop input, CancellationToken ct)
     {
         if (input.Revision is null) ModelState.AddModelError("revision", "Indica la versione della proposta.");
-        var change = StopInputValidation.ReadProposal(ModelState, input);
+        var change = ProposalInputValidation.Read(ModelState, input);
         if (change is null) return ValidationProblem(ModelState);
 
         return await proposals.ReviseAsync(security.AuthorizeOperator(), proposalId, input.Revision!.Value, change, ct) switch
@@ -125,15 +122,11 @@ public sealed class EconomicStopsController(SecurityManager security, IEconomicS
     [HttpPut("itinerary/{id:guid}/{proposalId:guid}")]
     public async Task<IActionResult> Review(Guid id, Guid proposalId, ReviewEconomicStop input, CancellationToken ct)
     {
-        var approve = input.Approve!.Value;
-        if (!approve)
-        {
-            StopInputValidation.ValidateText(ModelState, "reason", input.Reason);
-            if (!ModelState.IsValid) return ValidationProblem(ModelState);
-        }
+        var decision = ProposalInputValidation.ReadReview(ModelState, input);
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
-        return await proposals.ReviewAsync(security.AuthorizeEditor(), id, proposalId, input.Revision ?? 1, approve,
-            approve ? null : input.Reason!.Trim(), ct) switch
+        return await proposals.ReviewAsync(security.AuthorizeEditor(), id, proposalId, decision.Revision,
+            decision.Approve, decision.Reason, ct) switch
         {
             ProposalWriteResult.Saved => NoContent(),
             ProposalWriteResult.Closed => Closed(),
@@ -148,62 +141,11 @@ public sealed class EconomicStopsController(SecurityManager security, IEconomicS
     public async Task<IActionResult> Remove(Guid id, Guid proposalId, CancellationToken ct) =>
         await proposals.RemoveAsync(security.AuthorizeEditor(), id, proposalId, ct) ? NoContent() : NotFound();
 
-    /// <summary>Assigns the current operator's radius for future opening notices.</summary>
-    [Authorize(Roles = SecurityManager.OperatorRole)]
-    [HttpPut("activity-area")]
-    public async Task<IActionResult> SaveArea(ActivityAreaInput input, CancellationToken ct)
-    {
-        await proposals.SetActivityAreaAsync(security.AuthorizeOperator(), input.ToArea(), ct);
-        return NoContent();
-    }
-
-    /// <summary>Disables radius matching without affecting CAPs or stored messages.</summary>
-    [Authorize(Roles = SecurityManager.OperatorRole)]
-    [HttpDelete("activity-area")]
-    public async Task<IActionResult> ClearArea(CancellationToken ct)
-    {
-        await proposals.SetActivityAreaAsync(security.AuthorizeOperator(), null, ct);
-        return NoContent();
-    }
-
-    /// <summary>Returns the operator's activity CAPs, delivery preference, and messages.</summary>
-    [Authorize(Roles = SecurityManager.OperatorRole)]
-    [HttpGet("notifications")]
-    public async Task<IActionResult> Inbox(CancellationToken ct) =>
-        Ok(await proposals.GetInboxAsync(security.AuthorizeOperator(), ct));
-
-    /// <summary>Adds a validated postal code on PUT and removes it on DELETE for the current operator.</summary>
-    [Authorize(Roles = SecurityManager.OperatorRole)]
-    [HttpPut("activity-caps/{cap}")]
-    [HttpDelete("activity-caps/{cap}")]
-    public async Task<IActionResult> ChangeActivityCap(string cap, CancellationToken ct)
-    {
-        StopInputValidation.ValidateCap(ModelState, cap);
-        if (!ModelState.IsValid) return ValidationProblem(ModelState);
-
-        await proposals.SetActivityCapAsync(security.AuthorizeOperator(), int.Parse(cap, CultureInfo.InvariantCulture),
-            HttpMethods.IsPut(Request.Method), ct);
-        return NoContent();
-    }
-
-    /// <summary>Marks a message in the current operator's inbox as read.</summary>
-    [Authorize(Roles = SecurityManager.OperatorRole)]
-    [HttpPut("notifications/{id:guid}/read")]
-    public async Task<IActionResult> ReadNotification(Guid id, CancellationToken ct) =>
-        await proposals.ReadNotificationAsync(security.AuthorizeOperator(), id, ct) ? NoContent() : NotFound();
-
-    /// <summary>Updates the current operator's preference for new opportunity notices.</summary>
-    [Authorize(Roles = SecurityManager.OperatorRole)]
-    [HttpPut("notifications/settings")]
-    public async Task<IActionResult> UpdateNotificationSettings(NotificationSettingsInput input, CancellationToken ct) =>
-        await proposals.SetNotificationsEnabledAsync(security.AuthorizeOperator(), input.NotificationsEnabled!.Value, ct)
-            ? NoContent() : NotFound();
-
     private async Task<IActionResult> CreateProposal(ProposeEconomicStop input, Guid? sourceId, CancellationToken ct)
     {
         if (input.Revision.HasValue)
             ModelState.AddModelError("revision", "Per aggiornare una proposta esistente usa Modifica dalla lista delle proposte.");
-        var submission = StopInputValidation.ReadProposal(ModelState, input);
+        var submission = ProposalInputValidation.Read(ModelState, input);
         if (submission is null) return ValidationProblem(ModelState);
 
         var actor = security.AuthorizeOperator();

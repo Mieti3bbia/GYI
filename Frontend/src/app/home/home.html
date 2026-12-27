@@ -18,16 +18,16 @@
   @let detail = plan.itinerary();
   @let stopCount = detail ? detail.stops.length : 0;
   @let costs = plan.costs();
-  <div class="explorer" [class.no-matches]="!itineraries().length">
+  <div class="explorer" [class.no-matches]="!catalog.itineraries().length">
     <div
       class="planner-selector"
       appItineraryCatalog
-      [itineraries]="itineraries()"
-      [selectedId]="selectedId()"
-      [loading]="loadingCatalog()"
-      [failed]="catalogError()"
-      (search)="loadCatalog($event)"
-      (selected)="selectItinerary($event)"
+      [itineraries]="catalog.itineraries()"
+      [selectedId]="catalog.selectedId()"
+      [loading]="catalog.loadingCatalog()"
+      [failed]="catalog.catalogError()"
+      (search)="catalog.search($event)"
+      (selected)="catalog.select($event)"
     ></div>
     <section class="atlas" id="mappa" tabindex="-1" aria-labelledby="map-title">
       <div class="atlas-toolbar">
@@ -76,12 +76,16 @@
         }
       </header>
 
-      @if (loadingDetail()) {
+      @if (catalog.loadingDetail()) {
         <p class="route-feedback" role="status">Caricamento del percorso…</p>
-      } @else if (detailError()) {
+      } @else if (catalog.detailError()) {
         <div class="route-feedback row">
           <p class="error" role="alert">Impossibile caricare questo itinerario.</p>
-          <button class="secondary" type="button" (click)="selectItinerary(selectedId(), true)">
+          <button
+            class="secondary"
+            type="button"
+            (click)="catalog.select(catalog.selectedId(), true)"
+          >
             Riprova
           </button>
         </div>

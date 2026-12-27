@@ -14,19 +14,16 @@ import {
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
-import { latLngBounds, layerGroup, map, type LatLngBounds, type LatLngTuple } from 'leaflet';
+import { layerGroup } from 'leaflet';
 import type { EconomicStopSegment } from '../api/itinerary';
 import { StopCard } from '../stops/stop-card';
 import { type Place, stopSource, wikipediaReference } from '../stops/stop-reference';
 import { UiIcon } from '../ui/ui-icon';
 import { type MapStop, type MapCoordinates, position, sameRoute } from './map-stop';
-import { addBaseMap } from './base-map';
+import { RouteViewport, fitRoute, routeMinZoom } from './route-viewport';
 import { drawRouteLines } from './route-lines';
-import { type MarkerPreview, RouteMarkers, routePadding } from './route-markers';
+import { type MarkerPreview, RouteMarkers } from './route-markers';
 import { groupStops, type PinEntry } from './stop-groups';
-
-const italy: LatLngTuple = [42.6, 12.45];
-const routeMinZoom = 3;
 
 /** Draws a route and supports positioning an experience within a selected segment. */
 @Component({
@@ -57,10 +54,8 @@ export class RouteMap {
   private readonly destroyRef = inject(DestroyRef);
   private readonly markers = signal<RouteMarkers | null>(null);
   private readonly instance = computed(() => this.markers()?.instance ?? null);
-  private readonly viewport = signal<LatLngBounds | null>(null);
+  private readonly viewport = new RouteViewport();
   private readonly lines = layerGroup();
-  private readonly zoom = signal(0);
-  private readonly shortSide = signal(0);
   private readonly groups = computed(() => {
     const instance = this.instance();
     if (!instance) return [];
@@ -70,7 +65,7 @@ export class RouteMap {
       const number = stop.optional ? '+' : String(++fixedNumber);
       if (point) entries.push({ stop, point, number });
     }
-    return groupStops(instance, entries, this.zoom(), this.shortSide());
+    return groupStops(instance, entries, this.viewport.zoom(), this.viewport.shortSide());
   });
   private readonly locatedStops = computed(() =>
     this.stops().map((stop) => ({ stop, point: position(stop) })),
@@ -83,7 +78,7 @@ export class RouteMap {
   private readonly visibleRoute = computed(() => {
     const stops = this.locatedStops();
     if (!this.hasExperiences()) return stops;
-    const bounds = this.viewport();
+    const bounds = this.viewport.bounds();
     return stops.filter(({ stop, point }) => !stop.optional || (point && bounds?.contains(point)));
   });
   protected readonly outsideCount = computed(
@@ -169,18 +164,9 @@ export class RouteMap {
     const element = this.surface()?.nativeElement;
     if (!element) return;
 
-    const instance = map(element, {
-      worldCopyJump: true,
-      zoomControl: false,
-      scrollWheelZoom: true,
-      zoomSnap: 0.25,
-      minZoom: routeMinZoom,
-    }).setView(italy, 6);
-    addBaseMap(instance, this.tilesUnavailable);
-    instance.on('movestart zoomstart', () => this.preview.set(null));
-    this.zoom.set(instance.getZoom());
-    instance.on('zoomend', () => this.zoom.set(instance.getZoom()));
-    instance.on('moveend', () => this.viewport.set(instance.getBounds()));
+    const instance = this.viewport.create(element, this.tilesUnavailable, () =>
+      this.preview.set(null),
+    );
     instance.on('click', ({ latlng }) => {
       if (!this.allowPlacement() || !this.segmentPoints()) return;
       // Wrap coordinates from repeated map worlds before returning them to the operator form.
@@ -191,8 +177,6 @@ export class RouteMap {
       });
     });
     this.lines.addTo(instance);
-    const shortSide = () => Math.min(instance.getSize().x, instance.getSize().y);
-    this.shortSide.set(shortSide());
     this.markers.set(
       new RouteMarkers(
         instance,
@@ -200,23 +184,7 @@ export class RouteMap {
         (preview) => this.preview.set(preview),
       ),
     );
-    const resize = new ResizeObserver(() => {
-      if (!element.clientWidth || !element.clientHeight) return;
-      const previous = this.shortSide();
-      instance.invalidateSize({ animate: false });
-      const size = shortSide();
-      this.shortSide.set(size);
-      // Keep the geographic scale consistent when entering and leaving fullscreen.
-      if (previous && size && size !== previous) {
-        instance.setZoom(instance.getZoom() + Math.log2(size / previous), { animate: false });
-      }
-      this.viewport.set(instance.getBounds());
-    });
-    resize.observe(element);
-    this.destroyRef.onDestroy(() => {
-      resize.disconnect();
-      instance.remove();
-    });
+    this.viewport.observe(element, instance, this.destroyRef);
   }
 
   protected syncFullscreen(frame: HTMLElement): void {
@@ -275,16 +243,6 @@ export class RouteMap {
         .filter(({ stop }) => includeExperiences || !stop.optional)
         .flatMap(({ point }) => (point ? [point] : []));
     const points = point ? [...routePoints, point] : routePoints;
-    if (points.length) {
-      const bounds = latLngBounds(points);
-      const singleLocation = bounds.getNorthEast().equals(bounds.getSouthWest());
-      instance.fitBounds(bounds, {
-        ...routePadding,
-        maxZoom: singleLocation ? 13 : 18,
-        animate: false,
-      });
-    } else {
-      instance.setView(italy, 6, { animate: false });
-    }
+    fitRoute(instance, points);
   }
 }

@@ -9,18 +9,8 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import {
-  catchError,
-  fromEvent,
-  merge,
-  of,
-  Subject,
-  switchMap,
-  timer,
-  type Subscription,
-} from 'rxjs';
+import { fromEvent, merge, timer, type Subscription } from 'rxjs';
 import { ItinerariesApi } from '../api/itineraries-api';
-import type { CatalogFilters, PublishedItinerary } from '../api/itinerary';
 import { LoginDialog } from '../auth/login-dialog';
 import { RouteMap } from '../map/route-map';
 import { StopLinks } from '../stops/stop-links';
@@ -30,6 +20,7 @@ import { Navbar } from '../ui/navbar';
 import { DialogClose } from '../ui/dialog-close';
 import { UiIcon } from '../ui/ui-icon';
 import { ItineraryCatalog } from './itinerary-catalog';
+import { PublicCatalog } from './public-catalog';
 import { RouteShare } from './route-share';
 import { RouteSummary } from './route-summary';
 import { VisitPlan } from './visit-plan';
@@ -62,7 +53,6 @@ export class Home {
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly timelineBody = viewChild<ElementRef<HTMLElement>>('timelineBody');
-  private readonly detailRequests = new Subject<string>();
   private readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('summaryDialog');
   private readonly sharing = viewChild(RouteShare);
   private availability?: Subscription;
@@ -70,15 +60,9 @@ export class Home {
   protected readonly euros = euros;
   protected readonly experiencePrice = experiencePrice;
   protected readonly formatPrice = formatPrice;
-  private readonly searches = new Subject<CatalogFilters>();
-  protected readonly itineraries = signal<PublishedItinerary[]>([]);
-  protected readonly selectedId = signal('');
+  protected readonly catalog = new PublicCatalog(this.plan, () => this.resetSelection());
   protected readonly activeStopId = signal<string | null>(null);
   protected readonly detailStopId = signal<string | null>(null);
-  protected readonly loadingCatalog = signal(false);
-  protected readonly catalogError = signal(false);
-  protected readonly loadingDetail = signal(false);
-  protected readonly detailError = signal(false);
   protected readonly availabilityError = signal(false);
 
   constructor() {
@@ -90,60 +74,15 @@ export class Home {
           this.checkPackages();
       });
 
-    this.detailRequests
-      .pipe(
-        switchMap((id) => this.api.publicDetail(id).pipe(catchError(() => of(null)))),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe((detail) => {
-        const confirmed = detail?.status === 'confirmed';
-        this.loadingDetail.set(false);
-        this.detailError.set(!confirmed);
-        this.plan.itinerary.set(confirmed ? detail : null);
-      });
-
-    // Cancel both the debounce and any previous HTTP request as soon as a filter changes.
-    this.searches
-      .pipe(
-        switchMap((filters) =>
-          (filters.q.trim() ? timer(220) : of(0)).pipe(
-            switchMap(() => this.api.publicItineraries(filters)),
-            catchError(() => of(null)),
-          ),
-        ),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe((items) => {
-        this.loadingCatalog.set(false);
-        this.catalogError.set(items === null);
-        const confirmed = items?.filter((item) => item.status === 'confirmed') ?? [];
-        this.itineraries.set(confirmed);
-        if (confirmed.length && !confirmed.some((item) => item.id === this.selectedId())) {
-          this.selectItinerary(confirmed[0].id);
-        }
-      });
-    this.loadCatalog();
+    this.catalog.search();
   }
 
-  protected loadCatalog(filters: CatalogFilters = { q: '', theme: '' }): void {
-    this.catalogError.set(false);
-    this.loadingCatalog.set(true);
-    this.searches.next(filters);
-  }
-
-  /** Resets the visitor's optional selections and map focus for the newly selected route. */
-  protected selectItinerary(id: string, retry = false): void {
-    if ((!retry && id === this.selectedId()) || !this.itineraries().some((item) => item.id === id))
-      return;
-    this.selectedId.set(id);
+  private resetSelection(): void {
     this.availability?.unsubscribe();
     this.availabilityError.set(false);
     this.plan.reset();
     this.activeStopId.set(null);
     this.closeStopCard();
-    this.detailError.set(false);
-    this.loadingDetail.set(true);
-    this.detailRequests.next(id);
   }
 
   protected selectTimelineStop(id: string): void {
@@ -197,7 +136,7 @@ export class Home {
   private checkPackages(opening = false): void {
     this.availability?.unsubscribe();
     this.availability = this.api
-      .publicDetail(this.selectedId())
+      .publicDetail(this.catalog.selectedId())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (detail) => {
@@ -218,7 +157,7 @@ export class Home {
         error: (error) => {
           if (error.status === 404 || error.status === 410) {
             this.plan.reset();
-            this.detailError.set(true);
+            this.catalog.detailError.set(true);
           } else this.availabilityError.set(this.plan.selectedPackages().length > 0);
         },
       });

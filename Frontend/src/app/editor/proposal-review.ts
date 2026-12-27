@@ -9,7 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import type { Observable } from 'rxjs';
-import { ItinerariesApi } from '../api/itineraries-api';
+import { EconomicStopsApi } from '../api/economic-stops-api';
 import { EconomicStop, EconomicStopProposal, proposalStatus } from '../api/itinerary';
 import { bindRequest } from '../api/request';
 import { formatPrice, timestampFormatter } from '../ui/format';
@@ -33,7 +33,7 @@ export class ProposalReview {
   readonly mapRequested = output<void>();
   readonly removed = output<string>();
 
-  private readonly api = inject(ItinerariesApi);
+  private readonly api = inject(EconomicStopsApi);
   // Follow the parent itinerary's loaded data and allow the list to refresh after a decision.
   private readonly proposals = linkedSignal(() => this.initialProposals());
   protected readonly table = new ProposalTable(this.proposals, 'operator');

@@ -50,7 +50,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IItineraryS
     private async Task<(ItineraryWriteResult Result, Guid Id)> SaveNewDraftAsync(Guid editor,
         ItineraryFields fields, DraftStopChange[] stops, bool acceptsEconomicStops, Guid? sourceId, CancellationToken ct)
     {
-        if (RouteService.HasDuplicateStopIds(stops)) return (ItineraryWriteResult.DuplicateStops, default);
+        if (RouteIdentity.HasDuplicateStopIds(stops)) return (ItineraryWriteResult.DuplicateStops, default);
         var id = Guid.NewGuid();
         var result = await WriteAsync(editor, id,
             service => service.CreateAsync(fields, stops, acceptsEconomicStops, sourceId, ct), ct);
@@ -61,7 +61,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IItineraryS
     public async Task<ItineraryWriteResult> UpdatePrivateAsync(Guid editor, Guid id, ItineraryStatus expectedStatus,
         DraftStopChange[] stops, ItineraryFields? fields, bool? acceptsEconomicStops, CancellationToken ct)
     {
-        if (RouteService.HasDuplicateStopIds(stops)) return ItineraryWriteResult.DuplicateStops;
+        if (RouteIdentity.HasDuplicateStopIds(stops)) return ItineraryWriteResult.DuplicateStops;
         return await WriteAsync(editor, id,
             service => service.UpdatePrivateAsync(expectedStatus, stops, fields, acceptsEconomicStops, ct), ct);
     }
@@ -70,7 +70,7 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IItineraryS
     public async Task<ItineraryWriteResult> ProposeRevisionAsync(Guid editor, Guid id, DraftStopChange[] stops,
         ItineraryFields? fields, bool? acceptsEconomicStops, CancellationToken ct)
     {
-        if (RouteService.HasDuplicateStopIds(stops)) return ItineraryWriteResult.DuplicateStops;
+        if (RouteIdentity.HasDuplicateStopIds(stops)) return ItineraryWriteResult.DuplicateStops;
         return await WriteAsync(editor, id, service => service.ReviseAsync(stops, fields, acceptsEconomicStops, ct), ct);
     }
 

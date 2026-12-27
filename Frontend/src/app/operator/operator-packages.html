@@ -16,7 +16,7 @@
       <button
         type="button"
         class="icon-button"
-        [disabled]="loading() || saving() || !segments().length"
+        [disabled]="loading() || saving() || !draft.segments().length"
         (click)="start()"
       >
         <app-ui-icon name="plus" /> Nuovo pacchetto
@@ -34,42 +34,48 @@
   <p role="status">Aggiornamento dei pacchetti…</p>
 } @else if (composing()) {
   <form class="panel" (ngSubmit)="submit()" aria-labelledby="package-heading">
-    <h2 id="package-heading">{{ editing() ? 'Modifica pacchetto' : 'Nuovo pacchetto' }}</h2>
+    <h2 id="package-heading">{{ draft.editing() ? 'Modifica pacchetto' : 'Nuovo pacchetto' }}</h2>
     <label class="field"
       >Nome del pacchetto
-      <input #nameInput name="packageName" required [(ngModel)]="name" [disabled]="saving()" />
+      <input
+        #nameInput
+        name="packageName"
+        required
+        [(ngModel)]="draft.name"
+        [disabled]="saving()"
+      />
     </label>
-    @if (segments().length === 1) {
+    @if (draft.segments().length === 1) {
       <div class="field">
         <strong>Itinerario e segmento</strong>
-        <span class="segment-name">{{ segment()?.label }}</span>
+        <span class="segment-name">{{ draft.segment()?.label }}</span>
       </div>
     } @else {
       <label class="field"
         >Itinerario e segmento
         <select
           name="packageSegment"
-          [ngModel]="selectedKey()"
-          (ngModelChange)="selectedKey.set($event); ids.set([]); error.set('')"
+          [ngModel]="draft.selectedKey()"
+          (ngModelChange)="draft.selectSegment($event); error.set('')"
           [disabled]="saving()"
         >
-          @for (group of segments(); track group.key) {
+          @for (group of draft.segments(); track group.key) {
             <option [value]="group.key">{{ group.label }}</option>
           }
         </select>
-        <small class="segment-caption">{{ segment()?.label }}</small>
+        <small class="segment-caption">{{ draft.segment()?.label }}</small>
       </label>
     }
     <fieldset [disabled]="saving()">
       <legend>Scegli almeno due esperienze approvate</legend>
-      @for (proposal of segment()?.proposals; track proposal.stop.id) {
+      @for (proposal of draft.segment()?.proposals; track proposal.stop.id) {
         @let stop = proposal.stop;
         <label class="choice">
           <input
             #check
             type="checkbox"
-            [checked]="ids().includes(stop.id)"
-            (change)="toggle(stop.id, check.checked)"
+            [checked]="draft.ids().includes(stop.id)"
+            (change)="draft.toggle(stop.id, check.checked); error.set('')"
           />
           <span>{{ stop.name }}</span><strong>{{ formatPrice(stop.price) }}</strong>
         </label>
@@ -83,31 +89,32 @@
           inputmode="decimal"
           name="packagePrice"
           min="0.01"
-          [max]="maximum()"
+          [max]="draft.maximum()"
           step="0.01"
           required
-          [disabled]="saving() || ids().length < 2 || maximum() === 0"
-          [(ngModel)]="price"
-          [attr.aria-invalid]="price() !== null && !validPrice()"
+          [disabled]="saving() || draft.ids().length < 2 || draft.maximum() === 0"
+          [(ngModel)]="draft.price"
+          [attr.aria-invalid]="draft.price() !== null && !draft.validPrice()"
           aria-describedby="package-limit"
         />
       </label>
       <div id="package-limit" aria-live="polite">
         <p>
-          {{ ids().length }} selezionate · Totale singole
-          <strong>{{ euros.format(totalCents() / 100) }}</strong>
+          {{ draft.ids().length }} selezionate · Totale singole
+          <strong>{{ euros.format(draft.totalCents() / 100) }}</strong>
         </p>
-        @if (ids().length >= 2) {
+        @if (draft.ids().length >= 2) {
           <p>
-            Prezzo massimo <strong>{{ euros.format(maximum()) }}</strong>
+            Prezzo massimo <strong>{{ euros.format(draft.maximum()) }}</strong>
           </p>
-          @if (!maximum()) {
+          @if (!draft.maximum()) {
             <p class="error">Scegli esperienze per un totale di almeno 0,02 €.</p>
-          } @else if (validPrice()) {
+          } @else if (draft.validPrice()) {
             <p class="success">
-              Risparmio di {{ euros.format(totalCents() / 100 - (price() ?? 0)) }} a persona
+              Risparmio di {{ euros.format(draft.totalCents() / 100 - (draft.price() ?? 0)) }} a
+              persona
             </p>
-          } @else if (price() !== null) {
+          } @else if (draft.price() !== null) {
             <p class="error">
               Inserisci un importo positivo entro il massimo, con al più due decimali.
             </p>
@@ -115,29 +122,24 @@
         }
       </div>
     </div>
-    @if (editing()?.status === 'approved') {
+    @if (draft.editing()?.status === 'approved') {
       <p>Il pacchetto modificato tornerà disponibile dopo la nuova approvazione dell’editor.</p>
     }
-    @if (segment()?.open === false) {
+    @if (draft.segment()?.open === false) {
       <p>
         La partecipazione è chiusa. Puoi inviare le modifiche, ma l’editor potrà approvarle solo
         dopo la riapertura.
       </p>
     }
     <div class="actions">
-      <button
-        type="submit"
-        [disabled]="saving() || !name().trim() || ids().length < 2 || !validPrice()"
-      >
-        Invia per approvazione
-      </button>
+      <button type="submit" [disabled]="saving() || !draft.input()">Invia per approvazione</button>
       <button type="button" class="secondary" [disabled]="saving()" (click)="cancel()">
         Annulla
       </button>
     </div>
   </form>
 } @else {
-  @if (!segments().length && !error()) {
+  @if (!draft.segments().length && !error()) {
     <div class="panel">
       <h2>Nessun segmento disponibile per un nuovo pacchetto</h2>
       <p>
@@ -182,7 +184,7 @@
           <button
             type="button"
             class="action-edit icon-button"
-            [disabled]="saving() || !canEdit(offer)"
+            [disabled]="saving() || !draft.canEdit(offer)"
             (click)="start(offer)"
           >
             <app-ui-icon name="edit" /> Modifica
@@ -196,7 +198,7 @@
             <app-ui-icon name="trash" /> Elimina
           </button>
         </div>
-        @if (!canEdit(offer)) {
+        @if (!draft.canEdit(offer)) {
           <small
             >Per modificare il pacchetto servono almeno due esperienze approvate sullo stesso
             segmento.</small

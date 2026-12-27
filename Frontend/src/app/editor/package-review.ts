@@ -1,6 +1,6 @@
 import { Component, inject, input, model, output, signal } from '@angular/core';
 import type { ExperiencePackage } from '../api/itinerary';
-import { ItinerariesApi } from '../api/itineraries-api';
+import { PackagesApi } from '../api/packages-api';
 import { bindRequest } from '../api/request';
 import { PackageCard } from '../ui/package-card';
 
@@ -83,7 +83,7 @@ export class PackageReview {
   readonly readOnly = input(false);
   readonly saving = model(false);
   readonly changed = output<void>();
-  private readonly api = inject(ItinerariesApi);
+  private readonly api = inject(PackagesApi);
   private readonly perform = bindRequest(this.saving);
   protected readonly rejecting = signal<string | null>(null);
   protected readonly message = signal('');
