@@ -71,6 +71,9 @@
           </td>
           <td class="numeric">
             {{ formatPrice(proposal.stop.price) }}
+            @if (proposal.stop.pricingType === 'Paid') {
+              <small>A pagamento</small>
+            }
           </td>
           <td>
             <time [attr.datetime]="proposal.updatedAt">{{

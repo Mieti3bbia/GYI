@@ -79,7 +79,8 @@ public class Stop : IDataModel
     /// If the class instance is initialized having this parameter provided as 'null', 
     ///     then a default populated Dictionary<> is constructed through a private static method.
     /// </summary>
-    public Dictionary<DayOfWeek, TimeLapse>? WeekSchedule
+    [System.Diagnostics.CodeAnalysis.AllowNull]
+    public Dictionary<DayOfWeek, TimeLapse> WeekSchedule
     {
         get;
         set
@@ -176,6 +177,9 @@ public class Stop : IDataModel
 
     public class TimeLapse(TimeOnly openingTime, TimeOnly closingTime)
     {
+        // JSON binds the Open and Close properties through their minute-normalizing setters.
+        public TimeLapse() : this(default, default) { }
+
         private TimeOnly open = new(openingTime.Hour, openingTime.Minute);
         private TimeOnly close = new(closingTime.Hour, closingTime.Minute);
 

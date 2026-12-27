@@ -54,6 +54,10 @@
 .proposal-table .numeric {
   white-space: nowrap;
 }
+.proposal-table .numeric small {
+  display: block;
+  color: var(--ui-muted);
+}
 .proposal-table .actions {
   gap: 0.3rem;
 }

@@ -6,6 +6,7 @@ export const experience = {
   arrivalStopId: 'b',
   latitude: 43.5,
   longitude: 13.5,
+  pricingType: 'Paid' as const,
   price: 12.5,
 };
 export const routeStops = [

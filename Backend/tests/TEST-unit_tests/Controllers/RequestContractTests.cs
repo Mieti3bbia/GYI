@@ -65,6 +65,8 @@ public sealed class RequestContractTests
     /// </summary>
     [TestMethod]
     [DataRow("{\"price\":\"gratis\"}")]
+    [DataRow("{\"pricingType\":\"Paid\",\"price\":\"abc\"}")]
+    [DataRow("{\"pricingType\":1,\"price\":25}")]
     [DataRow("{\"price\":true}")]
     [DataRow("{\"itineraryId\":\"invalid-guid\"}")]
     [DataRow("{\"revision\":2147483648}")]

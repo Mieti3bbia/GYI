@@ -81,8 +81,18 @@ describe('Operator workspace', () => {
     );
 
     fill('economic-latitude', String(experience.latitude));
-    fill('economic-price', String(experience.price));
     const submit = page.querySelector<HTMLButtonElement>('button[type=submit]')!;
+    expect(page.querySelector('#economic-price')).toBeNull();
+    expect(submit.disabled).toBe(true);
+    page.querySelector<HTMLInputElement>('.pricing-options [value="Paid"]')!.click();
+    harness.detectChanges();
+    expect(submit.disabled).toBe(true);
+    for (const invalid of ['0', '-1', '0.001', '10000000']) {
+      fill('economic-price', invalid);
+      expect(submit.disabled).toBe(true);
+      expect(page.querySelector('#economic-price-error')?.textContent).toContain('0,01');
+    }
+    fill('economic-price', String(experience.price));
     fill('economic-longitude', '181');
     expect(submit.disabled).toBe(true);
     expect(map.proposedStop()).toBeNull();
@@ -131,6 +141,84 @@ describe('Operator workspace', () => {
     harness.detectChanges();
     expect(page.querySelector<HTMLInputElement>('#economic-name')!.value).toBe('');
     expect(submit.textContent).toContain('Invia proposta');
+  });
+
+  it('sends zero for Free and requires a positive amount when revising the same offer to Paid', async () => {
+    const http = TestBed.inject(HttpTestingController);
+    const harness = await openOperator(http);
+    const mine = '/api/economic-stops/mine';
+    const load = (proposals: unknown[]) => {
+      http.expectOne('/api/economic-stops/open').flush([collaboration]);
+      http.expectOne(mine).flush(proposals);
+      harness.detectChanges();
+    };
+    http.expectOne('/api/economic-stops/notifications').flush({
+      caps: [],
+      notifications: [],
+      notificationsEnabled: true,
+    });
+    load([]);
+    const page = harness.routeNativeElement!;
+    const fill = (field: string, value: string) => {
+      const element = page.querySelector<HTMLInputElement | HTMLSelectElement>(
+        '#economic-' + field,
+      )!;
+      element.value = value;
+      element.dispatchEvent(
+        new Event(element.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }),
+      );
+      harness.detectChanges();
+    };
+    const choose = (type: 'Free' | 'Paid') => {
+      page.querySelector<HTMLInputElement>(`.pricing-options [value="${type}"]`)!.click();
+      harness.detectChanges();
+    };
+    page.querySelector<HTMLButtonElement>('.new-experience')!.click();
+    harness.detectChanges();
+    fill('itinerary', collaboration.id);
+    http.expectOne('/api/itineraries/public/trip').flush(collaboration);
+    harness.detectChanges();
+    fill('segment', '1');
+    fill('name', experience.name);
+    fill('description', experience.description);
+    fill('latitude', String(experience.latitude));
+    fill('longitude', String(experience.longitude));
+    const submit = page.querySelector<HTMLButtonElement>('#operator-compose button[type=submit]')!;
+    expect(submit.disabled).toBe(true);
+    choose('Paid');
+    fill('price', '25');
+    choose('Free');
+    expect(page.querySelector('#economic-price')).toBeNull();
+    expect(submit.disabled).toBe(false);
+    submit.click();
+    const request = http.expectOne({ method: 'POST', url: '/api/economic-stops' });
+    expect(request.request.body).toMatchObject({ pricingType: 'Free', price: 0 });
+    request.flush({ id: experience.id, status: 'pending' }, { status: 201, statusText: 'Created' });
+    const free = { ...pendingExperience, stop: { ...experience, pricingType: 'Free', price: 0 } };
+    load([free]);
+    expect(submit.disabled).toBe(true);
+    expect(page.querySelector('.proposal-table .numeric')?.textContent).toContain('Gratuita');
+
+    page
+      .querySelector<HTMLButtonElement>('.workspace-nav [aria-controls="operator-proposals"]')!
+      .click();
+    harness.detectChanges();
+    page.querySelector<HTMLButtonElement>('button[aria-label="Modifica Degustazione"]')!.click();
+    http.expectOne('/api/itineraries/public/trip').flush(collaboration);
+    harness.detectChanges();
+    expect(page.querySelector<HTMLInputElement>('.pricing-options :checked')?.value).toBe('Free');
+    choose('Paid');
+    expect(submit.disabled).toBe(true);
+    fill('price', '0');
+    expect(submit.disabled).toBe(true);
+    fill('price', '12.50');
+    expect(submit.disabled).toBe(false);
+    submit.click();
+    const update = http.expectOne({ method: 'PUT', url: mine + '/' + experience.id });
+    expect(update.request.body).toMatchObject({ pricingType: 'Paid', price: 12.5, revision: 1 });
+    update.flush(null, { status: 204, statusText: 'No Content' });
+    load([pendingExperience]);
+    expect(page.querySelector('.proposal-table .numeric')?.textContent).toContain('A pagamento');
   });
 
   it('hides withdrawal on experiences removed from the itinerary', async () => {

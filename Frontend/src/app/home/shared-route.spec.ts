@@ -12,7 +12,13 @@ const expiresAt = new Date(Date.now() + 86400000).toISOString();
 const address = '/riepilogo/' + reference;
 const createUrl = '/api/itineraries/public/trip/shares';
 const openUrl = '/api/itineraries/shared/' + reference;
-const walk = { ...experience, id: 'walk', name: 'Passeggiata', price: 0 };
+const walk = {
+  ...experience,
+  id: 'walk',
+  name: 'Passeggiata',
+  pricingType: 'Free' as const,
+  price: 0,
+};
 const lunch = { ...experience, id: 'lunch', name: 'Pranzo', price: 32 };
 const itinerary = { ...collaboration, variants: [experience, lunch, walk] };
 const selection = [walk.id, experience.id];

@@ -37,9 +37,11 @@ internal static class AuditStore
         command.Parameters.AddWithValue("actor", actor);
         await using var reader = await command.ExecuteReaderAsync(ct);
         var history = new List<EconomicStopProposalHistoryEntry>();
+        const int offset = VariantColumnCount;
         while (await reader.ReadAsync(ct))
-            history.Add(new(ReadVariant(reader), reader.GetString(10), reader.GetString(11), reader.GetString(12),
-                reader.GetInt32(13), reader.GetDateTime(14), ReadText(reader, 15)));
+            history.Add(new(ReadVariant(reader), reader.GetString(offset), reader.GetString(offset + 1),
+                reader.GetString(offset + 2), reader.GetInt32(offset + 3), reader.GetDateTime(offset + 4),
+                ReadText(reader, offset + 5)));
         return history.Count == 0 ? null : history;
     }
 

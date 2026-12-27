@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using FYI.Controllers;
 using GYI.src.dataModels;
+using GYI.src.enumerations;
 
 namespace FYI.IntegrationTests;
 
@@ -76,7 +77,7 @@ public sealed class EconomicLifecycleTests : ApiTest
         Assert.AreEqual("pending", pending.Status);
         Assert.AreEqual(2, pending.Revision);
         Assert.AreEqual(new EconomicStopVariant(proposal, stops[1], stops[2], revised.Name!, revised.Description!,
-            revised.Latitude!.Value, revised.Longitude!.Value, revised.Price!.Value), pending.Stop);
+            revised.Latitude!.Value, revised.Longitude!.Value, revised.Price!.Value, PricingType.Paid), pending.Stop);
         Assert.AreEqual("Tappa 2", pending.DepartureName);
         Assert.AreEqual("Tappa 3", pending.ArrivalName);
         Assert.HasCount(0, (await GetAsync<ItineraryDetail>(NewClient(), $"{Public}/{id}")).Variants);

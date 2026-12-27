@@ -1,4 +1,5 @@
 using GYI.src.dataModels;
+using GYI.src.enumerations;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using System.Globalization;
 
@@ -33,8 +34,7 @@ internal static class StopInputValidation
         ValidateText(state, "name", input.Name);
         ValidateText(state, "description", input.Description);
         ValidateCoordinates(state, input.Latitude, input.Longitude);
-        if (!IsValidPrice(input.Price) || input.Price > MaximumProposalPrice)
-            state.AddModelError("price", "Inserisci un prezzo da 0 a 9.999.999,99 € con al massimo due decimali.");
+        var (pricingType, price) = ReadPricing(state, input);
         if (input.ItineraryId == Guid.Empty)
             state.AddModelError("itineraryId", "Scegli un itinerario.");
         if (input.DepartureStopId == Guid.Empty || input.ArrivalStopId == Guid.Empty || input.DepartureStopId == input.ArrivalStopId)
@@ -46,7 +46,27 @@ internal static class StopInputValidation
 
         return state.IsValid ? new(input.ItineraryId, input.DepartureStopId, input.ArrivalStopId,
             input.Name!.Trim(), input.Description!.Trim(), input.Latitude!.Value, input.Longitude!.Value,
-            input.Price!.Value, availability, input.DurationMinutes) : null;
+            price, pricingType, availability, input.DurationMinutes) : null;
+    }
+
+    private static (PricingType Type, decimal Price) ReadPricing(ModelStateDictionary state, ProposeEconomicStop input)
+    {
+        // Earlier clients send only a price. Never reinterpret an explicit Paid request as free.
+        var type = input.PricingType ?? (input.Price == 0 ? nameof(PricingType.Free) : nameof(PricingType.Paid));
+        if (type == nameof(PricingType.Free))
+        {
+            if (input.Price is not (null or 0))
+                state.AddModelError("price", "Per un’esperienza gratuita il prezzo deve essere zero.");
+            return (PricingType.Free, 0m);
+        }
+        if (type != nameof(PricingType.Paid))
+        {
+            state.AddModelError("pricingType", "Scegli una tariffa valida tra Gratuita e A pagamento.");
+            return default;
+        }
+        if (!IsValidPrice(input.Price) || input.Price is 0 or > MaximumProposalPrice)
+            state.AddModelError("price", "Inserisci un prezzo da 0,01 a 9.999.999,99 € a persona con al massimo due decimali.");
+        return (PricingType.Paid, input.Price.GetValueOrDefault());
     }
 
     private static EconomicStopTimeRange[]? ReadAvailability(ModelStateDictionary state, EconomicStopTimeRange?[]? input)

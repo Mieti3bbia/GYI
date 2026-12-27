@@ -57,7 +57,7 @@
               @for (variant of leg.selected; track variant.id) {
                 <li>
                   <span>{{ variant.name }}</span>
-                  <small>{{ experiencePrice(variant.price) }}</small>
+                  <small>{{ experiencePrice(variant) }}</small>
                   <app-experience-timing [timing]="variant" />
                 </li>
               }
@@ -74,7 +74,7 @@
       @for (visit of plan.economicStops(); track visit.id) {
         <div class="expense">
           <div class="row">
-            <strong>{{ visit.name }}</strong><span>{{ experiencePrice(visit.price) }}</span>
+            <strong>{{ visit.name }}</strong><span>{{ experiencePrice(visit) }}</span>
           </div>
           @if (visit.price > 0 && costs.total > 0) {
             <div class="bar" aria-hidden="true">
@@ -99,7 +99,7 @@
           @for (option of leg.variants; track option.id) {
             @if (!leg.selected.includes(option)) {
               <div class="expense">
-                <strong>{{ option.name }}</strong> · {{ experiencePrice(option.price)
+                <strong>{{ option.name }}</strong> · {{ experiencePrice(option)
                 }}<small>{{ leg.stop.name }} → {{ leg.next.name }}</small>
                 <app-experience-timing [timing]="option" />
               </div>

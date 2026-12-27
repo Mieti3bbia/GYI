@@ -19,6 +19,7 @@ import type {
   EconomicStopInput,
   EconomicStopProposal,
   EconomicStopTimeRange,
+  ExperiencePricing,
   ItineraryDetail,
   ItinerarySummary,
 } from '../api/itinerary';
@@ -81,9 +82,13 @@ export class ProposalComposer {
       Validators.min(-180),
       Validators.max(180),
     ]),
-    price: this.builder.control<number | null>(null, [
+    pricingType: this.builder.control<ExperiencePricing['pricingType'] | null>(
+      null,
+      Validators.required,
+    ),
+    price: this.builder.control<number | null>({ value: null, disabled: true }, [
       amount,
-      Validators.min(0),
+      Validators.min(0.01),
       Validators.max(9999999.99),
     ]),
     durationMinutes: this.builder.control<number | null>(null, [
@@ -194,7 +199,7 @@ export class ProposalComposer {
     const current = this.editing()?.stop;
     const segment = this.selectedSegment();
     if (!current || this.resubmitting() || !segment) return false;
-    const { name, description, latitude, longitude, price, durationMinutes } =
+    const { name, description, latitude, longitude, pricingType, price, durationMinutes } =
       this.form.getRawValue();
     return (
       segment.departureStopId === current.departureStopId &&
@@ -203,7 +208,8 @@ export class ProposalComposer {
       description.trim() === current.description &&
       latitude === current.latitude &&
       longitude === current.longitude &&
-      price === current.price &&
+      pricingType === current.pricingType &&
+      (pricingType === 'Free' || price === current.price) &&
       durationMinutes === (current.durationMinutes ?? null) &&
       JSON.stringify(this.availability()) === JSON.stringify(current.availability ?? null)
     );
@@ -216,6 +222,12 @@ export class ProposalComposer {
   private readonly performWrite = bindRequest(this.saving);
 
   constructor() {
+    const { pricingType, price } = this.form.controls;
+    pricingType.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((type) => {
+      if (type === 'Paid') price.enable({ emitEvent: false });
+      else price.disable({ emitEvent: false });
+    });
+
     this.detailRequests
       .pipe(
         switchMap(({ id, segment }) =>
@@ -261,8 +273,16 @@ export class ProposalComposer {
     this.editing.set(proposal);
     this.saved.set(null);
     this.saveError.set(null);
-    const { name, description, latitude, longitude, price, durationMinutes, availability } =
-      proposal.stop;
+    const {
+      name,
+      description,
+      latitude,
+      longitude,
+      pricingType,
+      price,
+      durationMinutes,
+      availability,
+    } = proposal.stop;
     this.form.controls.availability.clear();
     for (const range of availability ?? [])
       this.form.controls.availability.push(this.createRange(range));
@@ -271,7 +291,8 @@ export class ProposalComposer {
       description,
       latitude,
       longitude,
-      price,
+      pricingType,
+      price: pricingType === 'Paid' ? price : null,
       durationMinutes: durationMinutes ?? null,
       availabilitySpecified: availability != null,
       availability: availability ?? [],
@@ -297,8 +318,9 @@ export class ProposalComposer {
   protected submit(): void {
     const segment = this.selectedSegment();
     const editing = this.editing();
-    const { name, description, latitude, longitude, price, durationMinutes } =
+    const { name, description, latitude, longitude, pricingType, price, durationMinutes } =
       this.form.getRawValue();
+    const amountPerPerson = pricingType === 'Free' ? 0 : price;
     if (
       this.saving() ||
       this.loading() ||
@@ -309,7 +331,8 @@ export class ProposalComposer {
       this.availabilityError() ||
       latitude === null ||
       longitude === null ||
-      price === null
+      pricingType === null ||
+      amountPerPerson === null
     )
       return;
 
@@ -323,7 +346,8 @@ export class ProposalComposer {
       description: description.trim(),
       latitude,
       longitude,
-      price,
+      pricingType,
+      price: amountPerPerson,
       ...(this.availability() !== null ? { availability: this.availability() } : {}),
       ...(durationMinutes !== null ? { durationMinutes } : {}),
     };

@@ -171,6 +171,9 @@
                     </td>
                     <td class="numeric">
                       {{ formatPrice(proposal.stop.price) }}
+                      @if (proposal.stop.pricingType === 'Paid') {
+                        <small>A pagamento</small>
+                      }
                     </td>
                     <td>
                       <time [attr.datetime]="proposal.updatedAt">{{
@@ -357,7 +360,7 @@
   <app-experience-timing [timing]="entry.stop" />
   <p>Latitudine {{ entry.stop.latitude }}, longitudine {{ entry.stop.longitude }}</p>
   @if (!hidePrice) {
-    <p>{{ experiencePrice(entry.stop.price) }}</p>
+    <p>{{ experiencePrice(entry.stop) }}</p>
   }
   @if (entry.rejectionReason; as reason) {
     <p class="review-message"><strong>Motivazione del rifiuto</strong> {{ reason }}</p>

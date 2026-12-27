@@ -119,10 +119,10 @@ internal sealed class RouteService(NpgsqlTransaction transaction, Guid editor, G
             ), saved AS (
                 INSERT INTO fyi.stop
                     (id, draft_itinerary_id, name, description, coordinatex, coordinatey,
-                     municipality, province, source_url, cover_image_url, status, is_fixed, cap, price,
+                     municipality, province, source_url, cover_image_url, status, is_fixed, cap, price, week_schedule,
                      proposed_by, approved_by, created_at, approved_at)
                 SELECT copy_id, @id, name, description, coordinatex, coordinatey,
-                       municipality, province, source_url, cover_image_url, status, is_fixed, cap, price,
+                       municipality, province, source_url, cover_image_url, status, is_fixed, cap, price, week_schedule,
                        @editor, @editor, CURRENT_TIMESTAMP AT TIME ZONE 'UTC', CURRENT_TIMESTAMP AT TIME ZONE 'UTC'
                 FROM copies RETURNING id
             )

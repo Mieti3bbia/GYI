@@ -134,9 +134,7 @@
                         <label>
                           <input
                             type="checkbox"
-                            [attr.aria-label]="
-                              variant.name + ' · ' + experiencePrice(variant.price)
-                            "
+                            [attr.aria-label]="variant.name + ' · ' + experiencePrice(variant)"
                             #selection
                             [checked]="position >= 0"
                             (change)="toggleVariant(variant.id, selection.checked)"
@@ -152,7 +150,7 @@
                         </label>
                         <app-experience-timing [timing]="variant" />
                         <div class="variant-footer">
-                          <span class="variant-price">{{ experiencePrice(variant.price) }}</span>
+                          <span class="variant-price">{{ experiencePrice(variant) }}</span>
                           <app-stop-links [place]="variant" />
                         </div>
                         @if (leg.selected.length > 1 && position >= 0) {

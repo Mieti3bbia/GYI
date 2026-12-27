@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using GYI.src.dataModels;
 
 namespace FYI.Controllers;
@@ -11,14 +12,24 @@ namespace FYI.Controllers;
 /// <param name="Description">The description the editor reviews and visitors can read.</param>
 /// <param name="Latitude">The experience location's latitude.</param>
 /// <param name="Longitude">The experience location's longitude.</param>
-/// <param name="Price">The price per person in euros. Zero represents a free experience.</param>
+/// <param name="Price">Amount in euros per person. Only an explicitly free experience may omit it.</param>
 /// <param name="Revision">The version read by the operator, required when editing an existing proposal.</param>
 /// <param name="Availability">Weekly ranges, or null when unspecified; an empty array means closed all week.</param>
 /// <param name="DurationMinutes">The optional positive duration in minutes.</param>
 public sealed record ProposeEconomicStop(Guid ItineraryId, Guid DepartureStopId, Guid ArrivalStopId,
     string? Name, string? Description, decimal? Latitude, decimal? Longitude, decimal? Price,
     [Range(1, int.MaxValue)] int? Revision = null,
-    EconomicStopTimeRange?[]? Availability = null, int? DurationMinutes = null);
+    EconomicStopTimeRange?[]? Availability = null, int? DurationMinutes = null)
+{
+    /// <summary>Free or Paid. Only omission enables the price-only contract used by earlier clients.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PricingType
+    {
+        get;
+        // A supplied JSON null is invalid, just like an empty label. An absent property stays null.
+        init => field = value?.Trim() ?? string.Empty;
+    }
+}
 
 /// <summary>The editorial decision on a specific economic stop revision.</summary>
 /// <param name="Approve">True for approval and false for rejection.</param>

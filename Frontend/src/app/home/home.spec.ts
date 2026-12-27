@@ -320,7 +320,13 @@ describe('Home', () => {
     const harness = await RouterTestingHarness.create('/home');
     const http = TestBed.inject(HttpTestingController);
     http.expectOne('/api/itineraries/public').flush([collaboration]);
-    const free = { ...experience, id: 'free', name: 'Ingresso libero', price: 0 };
+    const free = {
+      ...experience,
+      id: 'free',
+      name: 'Ingresso libero',
+      pricingType: 'Free',
+      price: 0,
+    };
     const museum = {
       ...experience,
       id: 'museum',
@@ -426,6 +432,7 @@ describe('Home', () => {
       name: 'Passeggiata',
       departureStopId: 'b',
       arrivalStopId: 'c',
+      pricingType: 'Free',
       price: 0,
     };
     http.expectOne('/api/itineraries/public').flush([collaboration]);

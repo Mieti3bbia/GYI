@@ -2,6 +2,7 @@ using FYI.Application;
 using FYI.Controllers;
 using FYI.Managers.Database;
 using GYI.src.dataModels;
+using GYI.src.enumerations;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using System.Text.Json;
@@ -18,8 +19,8 @@ namespace tests.Controllers;
 public sealed class EconomicStopsControllerTests
 {
     private static ProposeEconomicStop Input => new(Route, Departure, Arrival, "  Museo ", " Visita  ", 43m, 13m, 7m);
-    private static EconomicStopInput Payload => new(Route, Departure, Arrival, "Museo", "Visita", 43m, 13m, 7m);
-    private static readonly EconomicStopVariant Variant = new(Proposal, Departure, Arrival, "Museo", "Visita", 43m, 13m, 7m);
+    private static EconomicStopInput Payload => new(Route, Departure, Arrival, "Museo", "Visita", 43m, 13m, 7m, PricingType.Paid);
+    private static readonly EconomicStopVariant Variant = new(Proposal, Departure, Arrival, "Museo", "Visita", 43m, 13m, 7m, PricingType.Paid);
 
     private static EconomicStopsController Controller(IEconomicStopStore store, bool editor = false, string method = "POST")
     {
@@ -86,6 +87,28 @@ public sealed class EconomicStopsControllerTests
         using var store = SingleCall<IEconomicStopStore>.NoCalls();
         decimal? amount = price is null ? null : decimal.Parse(price, System.Globalization.CultureInfo.InvariantCulture);
         Validation(await Controller(store.Object).Submit(Input with { Price = amount }, default), "price");
+    }
+
+    [TestMethod]
+    [DataRow("Paid", 0, "price")]
+    [DataRow("Free", 10, "price")]
+    [DataRow("Other", 10, "pricingType")]
+    [DataRow(null, 10, "pricingType")]
+    public async Task AnExplicitTariffCannotBeOverriddenByThePrice(string? type, int amount, string field)
+    {
+        using var store = SingleCall<IEconomicStopStore>.NoCalls();
+        var input = Input with { PricingType = type, Price = amount };
+        Validation(await Controller(store.Object).Submit(input, default), field);
+    }
+
+    [TestMethod]
+    public async Task AnExplicitlyFreeExperienceCanOmitThePrice()
+    {
+        using var store = SingleCall<IEconomicStopStore>.Expect(nameof(IEconomicStopStore.SubmitAsync),
+            Task.FromResult((ProposalWriteResult.Saved, (Guid?)Proposal)), Actor,
+            Payload with { PricingType = PricingType.Free, Price = 0m }, CancellationToken.None);
+        var input = Input with { PricingType = "Free", Price = null };
+        Status(await Controller(store.Object).Submit(input, default), 201);
     }
 
     [TestMethod]
@@ -156,7 +179,8 @@ public sealed class EconomicStopsControllerTests
         var amount = decimal.Parse(price, System.Globalization.CultureInfo.InvariantCulture);
         using var store = SingleCall<IEconomicStopStore>.Expect(nameof(IEconomicStopStore.SubmitAsync),
             Task.FromResult((ProposalWriteResult.Saved, (Guid?)Proposal)), Actor,
-            Payload with { Price = amount, Latitude = lat, Longitude = lon }, CancellationToken.None);
+            Payload with { Price = amount, PricingType = amount == 0 ? PricingType.Free : PricingType.Paid,
+                Latitude = lat, Longitude = lon }, CancellationToken.None);
         var response = await Controller(store.Object).Submit(Input with { Price = amount, Latitude = lat, Longitude = lon }, default);
         Status(response, 201);
         var body = JsonSerializer.SerializeToElement(((ObjectResult)response).Value);

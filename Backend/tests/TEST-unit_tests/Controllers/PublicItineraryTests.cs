@@ -87,8 +87,8 @@ public sealed class PublicItineraryTests
         var ids = itinerary.Stops.Select(stop => stop.Id).ToArray();
         IReadOnlyList<EconomicStopVariant> variants = new[]
         {
-            new EconomicStopVariant(Proposal, ids[0], ids[1], "Museo", "Visita", 43m, 13m, 0m),
-            new EconomicStopVariant(Arrival, ids[0], ids[1], "Mostra", "Ingresso", 44m, 14m, 5.25m)
+            new EconomicStopVariant(Proposal, ids[0], ids[1], "Museo", "Visita", 43m, 13m, 0m, PricingType.Free),
+            new EconomicStopVariant(Arrival, ids[0], ids[1], "Mostra", "Ingresso", 44m, 14m, 5.25m, PricingType.Paid)
         }.Take(variantCount).ToArray();
         using var store = SingleCall<IItineraryStore>.Expect(nameof(IItineraryStore.GetItineraryAsync),
             Task.FromResult<Itinerary?>(itinerary), null, Route, CancellationToken.None);
@@ -116,7 +116,7 @@ public sealed class PublicItineraryTests
     {
         var itinerary = TestSampleFactory.CreateSampleItinerary();
         itinerary.Id = Route;
-        var variant = new EconomicStopVariant(Proposal, Departure, Arrival, "Museo", "Visita", 43m, 13m, 8m);
+        var variant = new EconomicStopVariant(Proposal, Departure, Arrival, "Museo", "Visita", 43m, 13m, 8m, PricingType.Paid);
         IReadOnlyList<EconomicStopProposal> owned = [
             new(variant, Route, itinerary.Title, "A", "B", "pending", "Mario", null, 2, DateTime.UnixEpoch)
         ];

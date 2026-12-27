@@ -40,6 +40,7 @@ ALTER TABLE fyi.stop
     ADD COLUMN IF NOT EXISTS province varchar,
     ADD COLUMN IF NOT EXISTS source_url varchar,
     ADD COLUMN IF NOT EXISTS cover_image_url varchar,
+    ADD COLUMN IF NOT EXISTS week_schedule jsonb,
     DROP CONSTRAINT IF EXISTS stop_name_key,
     DROP CONSTRAINT IF EXISTS stop_coordinates_unique;
 
@@ -206,7 +207,12 @@ CREATE TABLE IF NOT EXISTS fyi.economic_stop_proposal (
     reviewed_at timestamptz
 );
 
+-- The schema initializer runs in one transaction. Backfilling older proposals must not
+-- create fictitious operator edits, advance updated_at or change an approval.
+DROP TRIGGER IF EXISTS archive_economic_stop_proposal ON fyi.economic_stop_proposal;
+
 ALTER TABLE fyi.economic_stop_proposal
+    ADD COLUMN IF NOT EXISTS pricing_type text,
     ADD COLUMN IF NOT EXISTS rejection_reason text,
     ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 1,
     ADD COLUMN IF NOT EXISTS updated_at timestamptz,
@@ -226,7 +232,15 @@ UPDATE fyi.economic_stop_proposal
 SET updated_at = greatest(created_at, reviewed_at)
 WHERE updated_at IS NULL;
 
+UPDATE fyi.economic_stop_proposal
+SET pricing_type = CASE WHEN price = 0 THEN 'Free' ELSE 'Paid' END
+WHERE pricing_type IS NULL;
+
 ALTER TABLE fyi.economic_stop_proposal
+    ALTER COLUMN pricing_type SET NOT NULL,
+    DROP CONSTRAINT IF EXISTS economic_stop_proposal_pricing_check,
+    ADD CONSTRAINT economic_stop_proposal_pricing_check
+        CHECK ((pricing_type = 'Free' AND price = 0) OR (pricing_type = 'Paid' AND price > 0)),
     ALTER COLUMN updated_at SET DEFAULT clock_timestamp(),
     ALTER COLUMN updated_at SET NOT NULL;
 
@@ -248,7 +262,6 @@ BEGIN
     RETURN NEW;
 END $$;
 
-DROP TRIGGER IF EXISTS archive_economic_stop_proposal ON fyi.economic_stop_proposal;
 CREATE TRIGGER archive_economic_stop_proposal
     BEFORE UPDATE ON fyi.economic_stop_proposal
     FOR EACH ROW WHEN (OLD.* IS DISTINCT FROM NEW.*)

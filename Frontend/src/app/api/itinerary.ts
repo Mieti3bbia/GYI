@@ -102,14 +102,19 @@ export interface EconomicStopTiming {
   durationMinutes?: number | null;
 }
 
-export interface EconomicStopInput extends StopPosition, EconomicStopSegment, EconomicStopTiming {
-  itineraryId: string;
+export interface ExperiencePricing {
+  pricingType: 'Free' | 'Paid';
   price: number;
 }
 
-export interface EconomicStop extends StopPosition, EconomicStopSegment, EconomicStopTiming {
+export interface EconomicStopInput
+  extends StopPosition, EconomicStopSegment, EconomicStopTiming, ExperiencePricing {
+  itineraryId: string;
+}
+
+export interface EconomicStop
+  extends StopPosition, EconomicStopSegment, EconomicStopTiming, ExperiencePricing {
   id: string;
-  price: number;
 }
 
 export const proposalStatus = {

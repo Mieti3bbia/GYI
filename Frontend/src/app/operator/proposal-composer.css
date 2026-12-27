@@ -153,6 +153,46 @@
   gap: 0.75rem;
 }
 
+.pricing {
+  gap: 0.6rem;
+}
+
+.pricing legend {
+  padding: 0;
+  margin-bottom: 0.4rem;
+  font-weight: 650;
+}
+
+.pricing-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.pricing-options label {
+  flex: 1 1 8rem;
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.65rem;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+  background: var(--ui-field);
+  cursor: pointer;
+}
+
+.pricing-options label:has(:checked) {
+  color: var(--ui-accent);
+  background: var(--ui-accent-soft);
+  border-color: currentColor;
+}
+
+.pricing-options input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+}
+
 .availability-range {
   display: flex;
   flex-wrap: wrap;

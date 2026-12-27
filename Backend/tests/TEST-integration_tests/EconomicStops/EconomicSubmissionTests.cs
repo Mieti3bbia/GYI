@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using FYI.Controllers;
 using GYI.src.dataModels;
+using GYI.src.enumerations;
 
 namespace FYI.IntegrationTests;
 
@@ -164,7 +165,8 @@ public sealed class EconomicSubmissionTests : ApiTest
 
         var detail = await GetAsync<ItineraryDetail>(NewClient(), $"{Public}/{id}");
         Assert.AreEqual(new EconomicStopVariant(proposal, stops[0], stops[1], input.Name!, input.Description!,
-            latitude, longitude, input.Price!.Value), detail.Variants.Single());
+            latitude, longitude, input.Price!.Value, price == "0" ? PricingType.Free : PricingType.Paid),
+            detail.Variants.Single());
     }
 
     /// <summary>
@@ -196,7 +198,7 @@ public sealed class EconomicSubmissionTests : ApiTest
         Assert.AreEqual(1, editorView.Revision);
         Assert.IsNull(editorView.RejectionReason);
         Assert.AreEqual(new EconomicStopVariant(proposalId, stops[1], stops[2], "Cantina storica",
-            "Visita ai vigneti", 43.5342m, 13.43025m, 19.99m), editorView.Stop);
+            "Visita ai vigneti", 43.5342m, 13.43025m, 19.99m, PricingType.Paid), editorView.Stop);
         Assert.HasCount(0, (await GetAsync<ItineraryDetail>(NewClient(), $"{Public}/{id}")).Variants);
     }
 }

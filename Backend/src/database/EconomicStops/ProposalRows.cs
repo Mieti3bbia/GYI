@@ -1,4 +1,5 @@
 using GYI.src.dataModels;
+using GYI.src.enumerations;
 using Npgsql;
 using System.Text.Json;
 using static FYI.Managers.Database.Postgres;
@@ -13,8 +14,9 @@ internal static class ProposalRows
 {
     internal const string VariantColumns = """
         p.id, p.departure_stop_id, p.arrival_stop_id, p.name, p.description, p.latitude, p.longitude, p.price,
-        p.availability, p.duration_minutes
+        p.pricing_type, p.availability, p.duration_minutes
         """;
+    internal const int VariantColumnCount = 11;
     internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private const string ProposalColumns = VariantColumns + """
         , p.itinerary_id, i.title, p.departure_name, p.arrival_name, p.status,
@@ -22,12 +24,19 @@ internal static class ProposalRows
           p.resubmitted_from_id
         """;
 
-    internal static EconomicStopVariant ReadVariant(NpgsqlDataReader reader) => new(
-        reader.GetGuid(0), reader.GetGuid(1), reader.GetGuid(2), reader.GetString(3), reader.GetString(4),
-        reader.GetDecimal(5), reader.GetDecimal(6), reader.GetDecimal(7),
-        reader.IsDBNull(8) ? null : JsonSerializer.Deserialize<EconomicStopTimeRange[]>(reader.GetString(8), JsonOptions)
-            ?? throw new JsonException("Invalid proposal availability."),
-        reader.IsDBNull(9) ? null : reader.GetInt32(9));
+    internal static EconomicStopVariant ReadVariant(NpgsqlDataReader reader)
+    {
+        var price = reader.GetDecimal(7);
+        // Historical JSON snapshots created before US07 have no pricing_type. Keep them immutable.
+        var pricingType = reader.IsDBNull(8)
+            ? (price == 0 ? PricingType.Free : PricingType.Paid)
+            : Enum.Parse<PricingType>(reader.GetString(8));
+        return new(reader.GetGuid(0), reader.GetGuid(1), reader.GetGuid(2), reader.GetString(3), reader.GetString(4),
+            reader.GetDecimal(5), reader.GetDecimal(6), price, pricingType,
+            reader.IsDBNull(9) ? null : JsonSerializer.Deserialize<EconomicStopTimeRange[]>(reader.GetString(9), JsonOptions)
+                ?? throw new JsonException("Invalid proposal availability."),
+            ReadNullable<int>(reader, 10));
+    }
 
     internal static async Task<IReadOnlyList<EconomicStopProposal>> GetByOperatorAsync(NpgsqlDataSource dataSource,
         Guid actor, CancellationToken ct)
@@ -72,8 +81,12 @@ internal static class ProposalRows
         return proposals;
     }
 
-    private static EconomicStopProposal ReadProposal(NpgsqlDataReader reader) => new(
-        ReadVariant(reader), reader.GetGuid(10), reader.GetString(11), reader.GetString(12), reader.GetString(13),
-        reader.GetString(14), reader.GetString(15), ReadText(reader, 16), reader.GetInt32(17), reader.GetDateTime(18),
-        ReadNullable<Guid>(reader, 19));
+    private static EconomicStopProposal ReadProposal(NpgsqlDataReader reader)
+    {
+        const int offset = VariantColumnCount;
+        return new(ReadVariant(reader), reader.GetGuid(offset), reader.GetString(offset + 1),
+            reader.GetString(offset + 2), reader.GetString(offset + 3), reader.GetString(offset + 4),
+            reader.GetString(offset + 5), ReadText(reader, offset + 6), reader.GetInt32(offset + 7),
+            reader.GetDateTime(offset + 8), ReadNullable<Guid>(reader, offset + 9));
+    }
 }

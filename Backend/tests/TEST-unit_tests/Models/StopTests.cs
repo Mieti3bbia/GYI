@@ -147,7 +147,7 @@ public sealed class StopTests
         Assert.AreEqual(0M, stop.Price);
 
 
-        Dictionary<DayOfWeek, GYI.src.dataModels.Stop.TimeLapse> newSchedule = null;
+        Dictionary<DayOfWeek, GYI.src.dataModels.Stop.TimeLapse>? newSchedule = null;
 
         // A missing schedule is normalized to a usable, non-null schedule.
         stop.WeekSchedule = newSchedule;

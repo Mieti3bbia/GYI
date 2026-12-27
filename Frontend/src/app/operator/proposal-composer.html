@@ -190,23 +190,46 @@
             }
           </div>
         </div>
-        <div class="field">
-          <label for="economic-price">Prezzo (€ a persona)</label>
-          <input
-            id="economic-price"
-            formControlName="price"
-            type="number"
-            min="0"
-            max="9999999.99"
-            step="0.01"
-            required
-            aria-describedby="economic-price-help"
-          />
-          <p id="economic-price-help">Inserisci 0 se l’esperienza è gratuita.</p>
-          @if (form.controls.price.touched && form.controls.price.invalid) {
-            <p class="error">Inserisci un prezzo valido con al massimo due decimali.</p>
+        <fieldset class="pricing">
+          <legend>Tariffa dell’esperienza</legend>
+          <div class="pricing-options">
+            <label>
+              <input type="radio" formControlName="pricingType" value="Free" required />
+              Gratuita
+            </label>
+            <label>
+              <input type="radio" formControlName="pricingType" value="Paid" required />
+              A pagamento
+            </label>
+          </div>
+          @if (form.controls.pricingType.value === 'Paid') {
+            @let price = form.controls.price;
+            @let invalid = price.invalid && (price.dirty || price.touched);
+            <div class="field">
+              <label for="economic-price">Prezzo a persona (€)</label>
+              <input
+                id="economic-price"
+                formControlName="price"
+                type="number"
+                inputmode="decimal"
+                min="0.01"
+                max="9999999.99"
+                step="0.01"
+                placeholder="Es. 12,50"
+                required
+                [attr.aria-invalid]="invalid ? 'true' : null"
+                [attr.aria-describedby]="invalid ? 'economic-price-error' : null"
+              />
+              @if (invalid) {
+                <p id="economic-price-error" class="error" role="alert">
+                  Inserisci un prezzo da 0,01 a 9.999.999,99 € con al massimo due decimali.
+                </p>
+              }
+            </div>
+          } @else if (form.controls.pricingType.value === 'Free') {
+            <p id="economic-price-help" role="status">Costo a persona di 0,00 €.</p>
           }
-        </div>
+        </fieldset>
         <div class="field">
           <label for="economic-duration">Durata (minuti, facoltativa)</label>
           <input

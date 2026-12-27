@@ -16,7 +16,7 @@ internal static class StopRows
     // Keep this projection in the same order as ReadStop. The database stores X as longitude and Y as latitude.
     internal const string StopColumns = """
         s.id, s.name, s.description, s.coordinatey, s.coordinatex, s.municipality, s.province,
-        s.source_url, s.status, s.is_fixed, s.cap, s.price, s.proposed_by, s.created_at,
+        s.source_url, s.status, s.is_fixed, s.cap, s.price, s.week_schedule, s.proposed_by, s.created_at,
         s.updated_at, s.approved_by, s.approved_at, s.cover_image_url
         """;
     internal const string ValidFixedStop = """
@@ -78,10 +78,10 @@ internal static class StopRows
             INSERT INTO fyi.stop AS s
                 (id, draft_itinerary_id, name, description, coordinatex, coordinatey,
                  municipality, province, source_url, cover_image_url,
-                 status, is_fixed, cap, price, proposed_by, approved_by, created_at, approved_at)
+                 status, is_fixed, cap, price, week_schedule, proposed_by, approved_by, created_at, approved_at)
             VALUES (@stopId, @id, @name, @description, @longitude, @latitude,
                     @municipality, @province, @sourceUrl, @coverImageUrl,
-                    @accepted, true, @cap, @price, @editor, @editor,
+                    @accepted, true, @cap, @price, @weekSchedule, @editor, @editor,
                     CURRENT_TIMESTAMP AT TIME ZONE 'UTC', CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
             RETURNING {StopColumns}
             """, connection, transaction);
@@ -93,7 +93,8 @@ internal static class StopRows
         command.Parameters.AddWithValue("latitude", details.Latitude!.Value);
         command.Parameters.AddWithValue("cap", decimal.Parse(details.Cap!, CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("price", details.Price!.Value);
-        command.Parameters.AddWithValue("WeekSchedule", details.WeekSchedule);
+        command.Parameters.AddWithValue("weekSchedule", NpgsqlDbType.Jsonb,
+            details.WeekSchedule is null ? DBNull.Value : JsonSerializer.Serialize(details.WeekSchedule));
         command.Parameters.AddWithValue("municipality", details.Municipality!.Trim());
         command.Parameters.AddWithValue("province", details.Province!.Trim());
         command.Parameters.AddWithValue("sourceUrl", NpgsqlDbType.Varchar,
@@ -107,26 +108,11 @@ internal static class StopRows
         return ReadStop(reader);
     }
 
-    // Private Methods
-
-
     private static object OptionalUrl(string? value) =>
         string.IsNullOrWhiteSpace(value) ? DBNull.Value : value.Trim();
 
-    
-    /// <summary>Private method containing the implementation to read a the 'WeekSchedule' read and deserialization</summary>
-    private static Dictionary<DayOfWeek, Stop.TimeLapse>? ReadWeekSchedule(
-        NpgsqlDataReader reader,
-        int ordinal)
-    {
-        if (reader.IsDBNull(ordinal))
-        {
-            return null;  // Stop constructor initialize a default populated Dictionary if 'null' value is provided
-        }
-
-        var json = reader.GetString(ordinal);
-
-        return JsonSerializer.Deserialize<Dictionary<DayOfWeek, Stop.TimeLapse>>(json)
-            ?? null;
-    }
+    // Missing schedules use the default opening hours provided by Stop.
+    private static Dictionary<DayOfWeek, Stop.TimeLapse>? ReadWeekSchedule(NpgsqlDataReader reader, int ordinal) =>
+        reader.IsDBNull(ordinal) ? null :
+            JsonSerializer.Deserialize<Dictionary<DayOfWeek, Stop.TimeLapse>>(reader.GetString(ordinal));
 }
