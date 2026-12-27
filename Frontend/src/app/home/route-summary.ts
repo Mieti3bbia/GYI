@@ -1,4 +1,5 @@
 import { Component, input } from '@angular/core';
+import type { EconomicStop, ExperiencePackage } from '../api/itinerary';
 import { euros, experiencePrice, formatPrice } from '../ui/format';
 import { UiIcon } from '../ui/ui-icon';
 import type { VisitPlan } from './visit-plan';
@@ -17,4 +18,10 @@ export class RouteSummary {
   protected readonly euros = euros;
   protected readonly experiencePrice = experiencePrice;
   protected readonly formatPrice = formatPrice;
+
+  protected chargeLabel(item: EconomicStop | ExperiencePackage): string {
+    return 'pricingType' in item
+      ? experiencePrice(item)
+      : 'Pacchetto · ' + euros.format(item.price);
+  }
 }

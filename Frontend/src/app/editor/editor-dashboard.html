@@ -396,6 +396,17 @@
             />
           </section>
         </div>
+        @if (itinerary.status !== 'pending' && itinerary.packages?.length) {
+          <section class="panel" aria-labelledby="editor-packages-heading">
+            <app-package-review
+              [packages]="itinerary.packages ?? []"
+              [open]="itinerary.status === 'confirmed' && itinerary.acceptsEconomicStops"
+              [readOnly]="itinerary.status === 'withdrawn'"
+              [(saving)]="saving"
+              (changed)="retryDetail()"
+            />
+          </section>
+        }
         @if (itinerary.status !== 'pending' && itinerary.proposals?.length) {
           <section class="panel" aria-labelledby="editor-proposals-heading">
             <app-proposal-review
@@ -406,6 +417,7 @@
               [initialProposals]="itinerary.proposals ?? []"
               [(preview)]="proposalPreview"
               (mapRequested)="revealProposalOnMap(savedMap)"
+              (removed)="invalidatePackages($event)"
             />
           </section>
         }

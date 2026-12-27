@@ -42,6 +42,9 @@ export interface SharedRouteSummary {
   itinerary: ItineraryDetail;
   selectedExperienceIds: string[];
   unavailableExperiences: string[];
+  selectedPackageIds?: string[];
+  unavailablePackages?: string[];
+  totalPrice?: number;
   expiresAt: string;
 }
 
@@ -115,6 +118,33 @@ export interface EconomicStopInput
 export interface EconomicStop
   extends StopPosition, EconomicStopSegment, EconomicStopTiming, ExperiencePricing {
   id: string;
+}
+
+export const packageStatus = {
+  pending: 'In attesa di approvazione',
+  approved: 'Approvato',
+  rejected: 'Rifiutato',
+  unavailable: 'Da aggiornare',
+};
+
+export interface PackageInput {
+  name: string;
+  price: number;
+  experienceIds: string[];
+}
+
+export interface ExperiencePackage extends PackageInput, EconomicStopSegment {
+  id: string;
+  status: keyof typeof packageStatus;
+  revision: number;
+  itineraryId: string;
+  itineraryTitle: string;
+  departureName: string;
+  arrivalName: string;
+  experiences: Pick<EconomicStop, 'id' | 'name' | 'price'>[];
+  individualTotal: number;
+  operatorName?: string;
+  rejectionReason?: string;
 }
 
 export const proposalStatus = {
@@ -201,6 +231,7 @@ export interface ItineraryDetail extends ItinerarySummary {
   segments: Segment[];
   acceptsEconomicStops: boolean;
   variants?: EconomicStop[];
+  packages?: ExperiencePackage[];
   proposals?: EconomicStopProposal[];
   publicationHistory?: PublicationDecision[];
 }

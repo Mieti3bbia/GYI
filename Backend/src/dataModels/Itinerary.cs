@@ -39,6 +39,10 @@ public class Itinerary : IDataModel
     [JsonIgnore]
     public List<PublicationDecision> PublicationHistory { get; } = [];
 
+    /// <summary>Operator packages loaded in the same visibility scope as the itinerary.</summary>
+    [JsonIgnore]
+    public IReadOnlyList<ExperiencePackage> Packages { get; internal set; } = [];
+
     /// <summary>Whether economic operators can propose optional experiences.</summary>
     public bool AcceptsEconomicStops { get; set; }
 

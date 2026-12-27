@@ -163,3 +163,37 @@
   background-color: var(--ui-experience-fill);
   color: white;
 }
+
+.package-option {
+  padding: 0.8rem;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-accent);
+  border-radius: 0.8rem;
+  cursor: pointer;
+  line-height: 1.45;
+}
+.package-option.chosen,
+.package-option:hover {
+  background: var(--ui-accent-soft);
+}
+.package-option input {
+  margin: 0.2rem 0.15rem 0 0;
+  accent-color: var(--ui-accent);
+}
+.package-option small:first-child,
+.package-option b {
+  color: var(--ui-accent);
+  font-weight: 700;
+}
+.package-option span > span {
+  display: block;
+  margin-top: 0.35rem;
+}
+.package-option:has(:disabled),
+.variant-card input:disabled {
+  cursor: default;
+}
+.package-option:has(:disabled) {
+  border-color: var(--ui-line);
+  color: var(--ui-muted);
+}

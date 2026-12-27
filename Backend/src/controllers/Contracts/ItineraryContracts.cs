@@ -81,9 +81,21 @@ public sealed record ItineraryDetail(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<EconomicStopProposal>? Proposals = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PublicationDecision>? PublicationHistory = null)
 {
+    public IReadOnlyList<ExperiencePackage> Packages { get; init; } = [];
+
     // Keep moderation data out of anonymous responses, including an empty proposals array.
-    internal static ItineraryDetail ForVisitor(Itinerary route, IReadOnlyList<EconomicStopVariant> variants) =>
-        From(route, variants, null);
+    internal static ItineraryDetail ForVisitor(Itinerary route, IReadOnlyList<EconomicStopVariant> variants)
+    {
+        var detail = From(route, variants, null);
+        if (detail.Packages.Count == 0) return detail;
+
+        // A withdrawal can commit between the catalog and variant reads on the public detail endpoint.
+        var available = variants.Select(item => item.Id).ToHashSet();
+        return detail with
+        {
+            Packages = detail.Packages.Where(offer => offer.ExperienceIds.All(available.Contains)).ToArray()
+        };
+    }
 
     internal static ItineraryDetail ForEditor(Itinerary route, IReadOnlyList<EconomicStopProposal> proposals) =>
         From(route, [], proposals, route.PublicationHistory);
@@ -91,5 +103,6 @@ public sealed record ItineraryDetail(
     private static ItineraryDetail From(Itinerary route, IReadOnlyList<EconomicStopVariant> variants,
         IReadOnlyList<EconomicStopProposal>? proposals, IReadOnlyList<PublicationDecision>? history = null) =>
         new(route.Id, route.Title, route.Theme, route.Description, route.GeographicArea,
-            route.Status, route.Stops, route.GetSegments(), route.AcceptsEconomicStops, variants, proposals, history);
+            route.Status, route.Stops, route.GetSegments(), route.AcceptsEconomicStops, variants, proposals, history)
+        { Packages = route.Packages };
 }

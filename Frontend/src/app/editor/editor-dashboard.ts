@@ -31,6 +31,7 @@ import { Navbar } from '../ui/navbar';
 import { UiIcon } from '../ui/ui-icon';
 import { ItineraryForm } from './itinerary-form';
 import { ProposalReview } from './proposal-review';
+import { PackageReview } from './package-review';
 import { PublicationDialog } from './publication-dialog';
 import { StopForm, type StopPreview } from './stop-form';
 
@@ -43,6 +44,7 @@ import { StopForm, type StopPreview } from './stop-form';
     StopForm,
     RouteMap,
     ProposalReview,
+    PackageReview,
     PublicationDialog,
     Navbar,
     UiIcon,
@@ -324,6 +326,12 @@ export class EditorDashboard {
 
   protected retryDetail(): void {
     this.reloadDetail.next();
+  }
+
+  protected invalidatePackages(experienceId: string): void {
+    if (this.detail()?.packages?.some((offer) => offer.experienceIds.includes(experienceId))) {
+      this.reloadDetail.next();
+    }
   }
 
   protected revealProposalOnMap(map: HTMLElement): void {

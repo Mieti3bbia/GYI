@@ -15,19 +15,32 @@ public sealed class SharedRoutesController(ISharedRouteStore store) : Controller
     [HttpPost("public/{id:guid}/shares")]
     public async Task<ActionResult<RouteReference>> Create(Guid id, CreateSharedRoute input, CancellationToken ct)
     {
-        var ids = input.ExperienceIds;
-        if (ids.Contains(Guid.Empty) || ids.Distinct().Count() != ids.Length)
-        {
-            ModelState.AddModelError("experienceIds", "Seleziona esperienze valide e distinte.");
-            return ValidationProblem(ModelState);
-        }
-
-        var link = await store.CreateAsync(id, ids, ct);
-        if (link is null)
-            return Problem(statusCode: StatusCodes.Status409Conflict,
-                detail: "Il percorso o le esperienze sono cambiati. Aggiorna l’itinerario e riprova.");
+        if (!Valid(input)) return ValidationProblem(ModelState);
+        var link = await store.CreateAsync(id, input.ExperienceIds ?? [], input.PackageIds ?? [], ct);
+        if (link is null) return InvalidSelection();
         return CreatedAtAction(nameof(Open), new { reference = link.Reference }, link);
     }
+
+    [HttpPost("public/{id:guid}/summary")]
+    public async Task<ActionResult<VisitSelection>> Preview(Guid id, CreateSharedRoute input, CancellationToken ct)
+    {
+        if (!Valid(input)) return ValidationProblem(ModelState);
+        var selection = await store.PreviewAsync(id, input.ExperienceIds ?? [], input.PackageIds ?? [], ct);
+        return selection is null ? InvalidSelection() : Ok(selection);
+    }
+
+    private bool Valid(CreateSharedRoute input)
+    {
+        static bool Invalid(Guid[] ids) => ids.Contains(Guid.Empty) || ids.Distinct().Count() != ids.Length;
+        if ((input.ExperienceIds is null && input.PackageIds is null) || Invalid(input.ExperienceIds ?? []))
+            ModelState.AddModelError("experienceIds", "Seleziona esperienze valide e distinte.");
+        if (Invalid(input.PackageIds ?? []))
+            ModelState.AddModelError("packageIds", "Seleziona pacchetti validi e distinti.");
+        return ModelState.IsValid;
+    }
+
+    private ObjectResult InvalidSelection() => Problem(statusCode: StatusCodes.Status409Conflict,
+        detail: "Verifica che il percorso e le offerte siano disponibili. Non puoi scegliere la stessa esperienza più volte, anche in un pacchetto.");
 
     [HttpGet("shared/{reference?}")]
     public async Task<ActionResult<SharedRouteSummary>> Open(string? reference, CancellationToken ct)
@@ -38,8 +51,11 @@ public sealed class SharedRoutesController(ISharedRouteStore store) : Controller
         return status switch
         {
             SharedRouteStatus.Available when route is not null => Ok(new SharedRouteSummary(
-                ItineraryDetail.ForVisitor(route.Itinerary, route.Variants), route.SelectedExperienceIds,
-                route.UnavailableExperiences, route.ExpiresAt)),
+                ItineraryDetail.ForVisitor(route.Itinerary, route.Variants),
+                route.Selection.Experiences.Select(item => item.Id).ToArray(),
+                route.Selection.UnavailableExperiences, route.ExpiresAt,
+                route.Selection.Packages.Select(item => item.Id).ToArray(),
+                route.Selection.UnavailablePackages, route.Selection.TotalPrice)),
             SharedRouteStatus.Withdrawn => Problem(statusCode: StatusCodes.Status410Gone,
                 detail: "L’itinerario è stato ritirato dalla pubblicazione. Il riepilogo non è più disponibile."),
             SharedRouteStatus.Unpublished => Problem(statusCode: StatusCodes.Status410Gone,

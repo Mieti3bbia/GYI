@@ -99,6 +99,11 @@ CREATE TABLE IF NOT EXISTS fyi.shared_route (
 CREATE INDEX IF NOT EXISTS shared_route_expiry ON fyi.shared_route (expires_at);
 CREATE INDEX IF NOT EXISTS shared_route_itinerary ON fyi.shared_route (itinerary_id);
 
+-- Existing references continue to represent a selection of individual experiences only.
+ALTER TABLE fyi.shared_route
+    ADD COLUMN IF NOT EXISTS package_ids uuid[] NOT NULL DEFAULT '{}',
+    ADD COLUMN IF NOT EXISTS package_names text[] NOT NULL DEFAULT '{}';
+
 UPDATE fyi.itinerary SET status = 'pending' WHERE status IN ('Draft', 'draft');
 
 -- Older installations could hide an itinerary without resetting its participation flag.
@@ -275,6 +280,52 @@ CREATE INDEX IF NOT EXISTS economic_stop_proposal_resubmitted_from
     ON fyi.economic_stop_proposal (resubmitted_from_id) WHERE resubmitted_from_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS economic_stop_proposal_copied_from
     ON fyi.economic_stop_proposal (copied_from_id) WHERE copied_from_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS fyi.experience_package (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    itinerary_id uuid NOT NULL REFERENCES fyi.itinerary (id) ON DELETE CASCADE,
+    operator_id uuid NOT NULL REFERENCES fyi.users (id),
+    departure_stop_id uuid NOT NULL,
+    arrival_stop_id uuid NOT NULL,
+    departure_name text NOT NULL,
+    arrival_name text NOT NULL,
+    name text NOT NULL CHECK (btrim(name) <> ''),
+    price numeric NOT NULL CHECK (price > 0 AND price = round(price, 2)),
+    status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'unavailable')),
+    revision integer NOT NULL DEFAULT 1,
+    rejection_reason text,
+    reviewed_by uuid REFERENCES fyi.users (id),
+    reviewed_at timestamptz,
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS experience_package_owner ON fyi.experience_package (operator_id);
+CREATE INDEX IF NOT EXISTS experience_package_route ON fyi.experience_package (itinerary_id);
+
+CREATE TABLE IF NOT EXISTS fyi.experience_package_item (
+    package_id uuid NOT NULL REFERENCES fyi.experience_package (id) ON DELETE CASCADE,
+    proposal_id uuid NOT NULL REFERENCES fyi.economic_stop_proposal (id) ON DELETE CASCADE,
+    position integer NOT NULL CHECK (position > 0),
+    PRIMARY KEY (package_id, proposal_id),
+    UNIQUE (package_id, position)
+);
+CREATE INDEX IF NOT EXISTS experience_package_member ON fyi.experience_package_item (proposal_id);
+
+-- Re-approving a revised experience must never silently reactivate the old package.
+-- All withdrawal, revision, removal and segment changes pass through this transition.
+CREATE OR REPLACE FUNCTION fyi.invalidate_experience_packages()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE fyi.experience_package b SET status = 'unavailable', updated_at = clock_timestamp()
+    FROM fyi.experience_package_item m
+    WHERE m.proposal_id = OLD.id AND b.id = m.package_id AND b.status IN ('pending', 'approved');
+    RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS invalidate_experience_packages ON fyi.economic_stop_proposal;
+CREATE TRIGGER invalidate_experience_packages
+    AFTER UPDATE ON fyi.economic_stop_proposal FOR EACH ROW
+    WHEN (OLD.status = 'approved' AND (NEW.status <> 'approved' OR NEW.revision <> OLD.revision))
+    EXECUTE FUNCTION fyi.invalidate_experience_packages();
 
 CREATE TABLE IF NOT EXISTS fyi.economic_operator_cap (
     operator_id uuid NOT NULL REFERENCES fyi.users (id) ON DELETE CASCADE,

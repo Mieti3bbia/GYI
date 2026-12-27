@@ -9,7 +9,16 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { catchError, of, Subject, switchMap, timer } from 'rxjs';
+import {
+  catchError,
+  fromEvent,
+  merge,
+  of,
+  Subject,
+  switchMap,
+  timer,
+  type Subscription,
+} from 'rxjs';
 import { ItinerariesApi } from '../api/itineraries-api';
 import type { CatalogFilters, PublishedItinerary } from '../api/itinerary';
 import { LoginDialog } from '../auth/login-dialog';
@@ -54,6 +63,9 @@ export class Home {
   private readonly injector = inject(Injector);
   private readonly timelineBody = viewChild<ElementRef<HTMLElement>>('timelineBody');
   private readonly detailRequests = new Subject<string>();
+  private readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('summaryDialog');
+  private readonly sharing = viewChild(RouteShare);
+  private availability?: Subscription;
   protected readonly plan = new VisitPlan();
   protected readonly euros = euros;
   protected readonly experiencePrice = experiencePrice;
@@ -67,8 +79,17 @@ export class Home {
   protected readonly catalogError = signal(false);
   protected readonly loadingDetail = signal(false);
   protected readonly detailError = signal(false);
+  protected readonly availabilityError = signal(false);
 
   constructor() {
+    merge(fromEvent(window, 'focus'), timer(30000, 30000))
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        if (document.hidden || (this.availability && !this.availability.closed)) return;
+        if (this.plan.itinerary()?.packages?.length || this.plan.unavailablePackages().length)
+          this.checkPackages();
+      });
+
     this.detailRequests
       .pipe(
         switchMap((id) => this.api.publicDetail(id).pipe(catchError(() => of(null)))),
@@ -115,6 +136,8 @@ export class Home {
     if ((!retry && id === this.selectedId()) || !this.itineraries().some((item) => item.id === id))
       return;
     this.selectedId.set(id);
+    this.availability?.unsubscribe();
+    this.availabilityError.set(false);
     this.plan.reset();
     this.activeStopId.set(null);
     this.closeStopCard();
@@ -162,6 +185,50 @@ export class Home {
     } else if (row.bottom > viewport.bottom) {
       list.scrollTop += row.bottom - viewport.bottom + 8;
     }
+  }
+
+  protected openSummary(): void {
+    this.dialog()?.nativeElement.showModal();
+    if (this.plan.selectedPackages().length) this.checkPackages(true);
+    else this.sharing()?.prepare();
+  }
+
+  /** Recheck a live selection on return to the tab and before a link is created. */
+  private checkPackages(opening = false): void {
+    this.availability?.unsubscribe();
+    this.availability = this.api
+      .publicDetail(this.selectedId())
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (detail) => {
+          this.availabilityError.set(false);
+          const previous = this.plan.itinerary();
+          this.plan.refresh(detail);
+          if (previous !== this.plan.itinerary()) {
+            if (!this.plan.mappedStops().some((stop) => stop.id === this.activeStopId()))
+              this.activeStopId.set(null);
+            afterNextRender(
+              () => {
+                if (this.dialog()?.nativeElement.open) this.sharing()?.prepare();
+              },
+              { injector: this.injector },
+            );
+          } else if (opening && this.dialog()?.nativeElement.open) this.sharing()?.prepare();
+        },
+        error: (error) => {
+          if (error.status === 404 || error.status === 410) {
+            this.plan.reset();
+            this.detailError.set(true);
+          } else this.availabilityError.set(this.plan.selectedPackages().length > 0);
+        },
+      });
+  }
+
+  protected togglePackage(id: string, checked: boolean): void {
+    this.plan.selectPackage(id, checked);
+    this.activeStopId.set(null);
+    this.closeStopCard();
+    if (!this.plan.selectedPackages().length) this.availabilityError.set(false);
   }
 
   protected toggleVariant(id: string, checked: boolean): void {

@@ -13,6 +13,8 @@ import type {
   EconomicStopInput,
   EconomicStopProposalHistoryEntry,
   EconomicStopProposal,
+  ExperiencePackage,
+  PackageInput,
   OperatorInbox,
   ActivityArea,
   Opportunity,
@@ -33,6 +35,7 @@ export class ItinerariesApi {
   private readonly http = inject(HttpClient);
   private readonly path = '/api/itineraries';
   private readonly proposalsPath = '/api/economic-stops';
+  private readonly packagesPath = '/api/packages';
 
   mine(): Observable<ItinerarySummary[]> {
     return this.http.get<ItinerarySummary[]>(`${this.path}/mine`);
@@ -59,8 +62,15 @@ export class ItinerariesApi {
     return this.http.get<ItineraryDetail>(`${this.path}/public/${id}`).pipe(map(withCatalogTheme));
   }
 
-  share(id: string, experienceIds: string[]): Observable<RouteReference> {
-    return this.http.post<RouteReference>(`${this.path}/public/${id}/shares`, { experienceIds });
+  share(
+    id: string,
+    experienceIds: string[],
+    packageIds: string[] = [],
+  ): Observable<RouteReference> {
+    return this.http.post<RouteReference>(`${this.path}/public/${id}/shares`, {
+      experienceIds,
+      ...(packageIds.length ? { packageIds } : {}),
+    });
   }
 
   sharedSummary(reference: string): Observable<SharedRouteSummary> {
@@ -118,6 +128,33 @@ export class ItinerariesApi {
 
   operatorProposals() {
     return this.http.get<EconomicStopProposal[]>(`${this.proposalsPath}/mine`);
+  }
+
+  operatorPackages() {
+    return this.http.get<ExperiencePackage[]>(`${this.packagesPath}/mine`);
+  }
+
+  savePackage(input: PackageInput, existing?: ExperiencePackage) {
+    return existing
+      ? this.http.put<void>(`${this.packagesPath}/mine/${existing.id}`, {
+          ...input,
+          revision: existing.revision,
+        })
+      : this.http.post<void>(this.packagesPath, input);
+  }
+
+  deletePackage(id: string) {
+    return this.http.delete<void>(`${this.packagesPath}/mine/${id}`);
+  }
+
+  reviewPackage(
+    offer: ExperiencePackage,
+    decision: { approve: true } | { approve: false; reason: string },
+  ) {
+    return this.http.put<void>(`${this.packagesPath}/itinerary/${offer.itineraryId}/${offer.id}`, {
+      ...decision,
+      revision: offer.revision,
+    });
   }
 
   operatorProposalHistory(id: string) {

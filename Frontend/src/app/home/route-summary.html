@@ -25,10 +25,26 @@
   </p>
   @if (costs.average) {
     <small class="average"
-      >Media delle esperienze a pagamento · {{ euros.format(costs.average) }}</small
+      >{{
+        plan.selectedPackages().length
+          ? 'Media per offerta a pagamento'
+          : 'Media delle esperienze a pagamento'
+      }}
+      · {{ euros.format(costs.average) }}</small
     >
   }
 </div>
+@if (plan.unavailablePackages().length) {
+  <section class="unavailable" aria-label="Pacchetti non più disponibili" role="status">
+    <strong>Pacchetti non più disponibili</strong>
+    <p>Questi pacchetti sono esclusi dal percorso e dal totale.</p>
+    <ul>
+      @for (name of plan.unavailablePackages(); track $index) {
+        <li>{{ name }}</li>
+      }
+    </ul>
+  </section>
+}
 @if (unavailable().length) {
   <section class="unavailable" aria-label="Esperienze non più disponibili">
     <strong>Esperienze non più disponibili</strong>
@@ -51,9 +67,24 @@
           @if (leg.stop.municipality) {
             <small>{{ leg.stop.municipality }}</small>
           }
-          @if (leg.selected.length) {
+          @if (leg.selected.length || leg.chosenPackages.length) {
             <p class="summary-segment">Esperienze verso {{ leg.next.name }}</p>
             <ol class="summary-experiences">
+              @for (offer of leg.chosenPackages; track offer.id) {
+                <li class="summary-package">
+                  <strong>Pacchetto · {{ offer.name }}</strong>
+                  @for (item of leg.included; track item.id) {
+                    @if (offer.experienceIds.includes(item.id)) {
+                      <span>{{ item.name }}</span>
+                      <app-experience-timing [timing]="item" />
+                    }
+                  }
+                  <small
+                    >Risparmio di {{ euros.format(offer.individualTotal - offer.price) }} a
+                    persona</small
+                  >
+                </li>
+              }
               @for (variant of leg.selected; track variant.id) {
                 <li>
                   <span>{{ variant.name }}</span>
@@ -71,10 +102,10 @@
     <h3><app-ui-icon name="layers" /> Tappe economiche ({{ extras }})</h3>
     @if (extras) {
       <p>Quota del totale a persona</p>
-      @for (visit of plan.economicStops(); track visit.id) {
+      @for (visit of plan.charges(); track visit.id) {
         <div class="expense">
           <div class="row">
-            <strong>{{ visit.name }}</strong><span>{{ experiencePrice(visit) }}</span>
+            <strong>{{ visit.name }}</strong><span>{{ chargeLabel(visit) }}</span>
           </div>
           @if (visit.price > 0 && costs.total > 0) {
             <div class="bar" aria-hidden="true">
@@ -86,7 +117,7 @@
     } @else {
       <p>
         {{
-          unavailable().length
+          unavailable().length || plan.unavailablePackages().length
             ? 'Nessuna delle esperienze scelte è ancora disponibile.'
             : 'Nessuna tappa economica selezionata.'
         }}
@@ -97,7 +128,7 @@
         <summary>Non incluse ({{ (detail?.variants?.length ?? 0) - extras }})</summary>
         @for (leg of plan.route(); track leg.stop.id) {
           @for (option of leg.variants; track option.id) {
-            @if (!leg.selected.includes(option)) {
+            @if (!leg.selected.includes(option) && !plan.includedIds().has(option.id)) {
               <div class="expense">
                 <strong>{{ option.name }}</strong> · {{ experiencePrice(option)
                 }}<small>{{ leg.stop.name }} → {{ leg.next.name }}</small>

@@ -146,9 +146,16 @@ export class SharedRoute {
     }
     return this.api.sharedSummary(segments[0].path).pipe(
       map(
-        ({ itinerary, selectedExperienceIds, unavailableExperiences, expiresAt }): SummaryView => {
+        ({
+          itinerary,
+          selectedExperienceIds,
+          selectedPackageIds,
+          unavailablePackages,
+          unavailableExperiences,
+          expiresAt,
+        }): SummaryView => {
           const plan = new VisitPlan();
-          plan.restore(itinerary, selectedExperienceIds);
+          plan.restore(itinerary, selectedExperienceIds, selectedPackageIds, unavailablePackages);
           return {
             state: 'ready',
             plan,

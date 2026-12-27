@@ -146,6 +146,7 @@
 .summary-experiences li {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.4rem;
@@ -155,6 +156,19 @@
   border-radius: 0.6rem;
   margin-top: 0.3rem;
   font-weight: 650;
+}
+.summary-experiences .summary-package {
+  display: grid;
+  justify-content: stretch;
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+  font-weight: 400;
+}
+.summary-experiences app-experience-timing {
+  flex-basis: 100%;
+  font-weight: 400;
+  font-size: 0.82rem;
+  color: var(--ui-muted);
 }
 .summary-experiences li::before {
   content: '';

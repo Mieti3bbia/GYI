@@ -48,6 +48,16 @@
       >
         <app-ui-icon name="list" /> Le mie proposte
       </button>
+      <button
+        type="button"
+        class="workspace-nav-item"
+        aria-controls="operator-packages"
+        [disabled]="saving()"
+        [attr.aria-pressed]="workspaceView() === 'packages'"
+        (click)="showWorkspace('packages')"
+      >
+        <app-ui-icon name="layers" /> I miei pacchetti
+      </button>
     </nav>
 
     <main class="workspace-main operator-main" id="main-content" tabindex="-1">
@@ -58,6 +68,13 @@
         <p class="workspace-notice error" role="alert">
           Impossibile aggiornare itinerari e proposte.
         </p>
+      }
+      @if (workspaceView() === 'packages') {
+        <app-operator-packages
+          id="operator-packages"
+          (createExperience)="newExperience()"
+          [(saving)]="saving"
+        />
       }
       <section
         class="proposal-workspace"

@@ -31,6 +31,9 @@ import { UiIcon } from '../ui/ui-icon';
 import { InboxDialog } from './inbox';
 import { ProposalComposer, type ProposalEdit } from './proposal-composer';
 import { ExperienceTiming } from '../stops/experience-timing';
+import { OperatorPackages } from './operator-packages';
+
+type Workspace = 'compose' | 'proposals' | 'packages';
 
 /** Manages the operator's opportunities, experience proposals, geographic preview, and inbox. */
 @Component({
@@ -43,6 +46,7 @@ import { ExperienceTiming } from '../stops/experience-timing';
     ProposalComposer,
     NgTemplateOutlet,
     OperatorSettings,
+    OperatorPackages,
     Navbar,
     UiIcon,
     ProposalColumnHeader,
@@ -59,7 +63,7 @@ export class OperatorDashboard {
     viewChild.required<ElementRef<HTMLElement>>('proposalsHeading');
   protected readonly itineraries = signal<{ id: string; title: string }[]>([]);
   protected readonly proposals = signal<EconomicStopProposal[]>([]);
-  protected readonly workspaceView = signal<'compose' | 'proposals'>('proposals');
+  protected readonly workspaceView = signal<Workspace>('proposals');
   protected readonly table = new ProposalTable(this.proposals, 'itinerary');
   protected readonly statusOptions = Object.entries(proposalStatus);
   protected readonly editing = signal<ProposalEdit | null>(null);
@@ -241,14 +245,14 @@ export class OperatorDashboard {
     this.showWorkspace('compose');
   }
 
-  protected showWorkspace(view: 'compose' | 'proposals'): void {
-    if (view === 'proposals' && this.editing()) this.composer().cancelEdit();
+  protected showWorkspace(view: Workspace): void {
+    if (view !== 'compose' && this.editing()) this.composer().cancelEdit();
     this.workspaceView.set(view);
     afterNextRender(
       () => {
         if (this.workspaceView() !== view) return;
         if (view === 'compose') this.composer().focus();
-        else this.proposalsHeading().nativeElement.focus();
+        else if (view === 'proposals') this.proposalsHeading().nativeElement.focus();
       },
       { injector: this.injector },
     );

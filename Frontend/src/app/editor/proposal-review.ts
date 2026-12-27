@@ -31,6 +31,7 @@ export class ProposalReview {
   readonly initialProposals = input.required<readonly EconomicStopProposal[]>();
   readonly preview = model<EconomicStop | null>(null);
   readonly mapRequested = output<void>();
+  readonly removed = output<string>();
 
   private readonly api = inject(ItinerariesApi);
   // Follow the parent itinerary's loaded data and allow the list to refresh after a decision.
@@ -138,6 +139,7 @@ export class ProposalReview {
       () => {
         this.removalNotice.set(`«${proposal.stop.name}» rimossa dalle varianti.`);
         dialog.close();
+        this.removed.emit(proposal.stop.id);
       },
     );
   }

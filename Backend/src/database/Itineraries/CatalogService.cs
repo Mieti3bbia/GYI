@@ -96,7 +96,7 @@ internal static class CatalogService
         JOIN fyi.itinerary i ON i.id = h.itinerary_id
         JOIN fyi.users u ON u.id = h.editor_id
         WHERE i.id = @id AND i.created_by = @editor
-        ORDER BY h.id DESC
+        ORDER BY h.id DESC;
         """;
 
     /// <summary>Reads the same ordered route for the catalog and a consistent shared summary snapshot.</summary>
@@ -114,6 +114,7 @@ internal static class CatalogService
             WHERE i.id = @id AND {VisibleItinerary}
             ORDER BY links."order", links.id;
             {(editor.HasValue ? EditorHistory : "")}
+            {PackageRows.ForItinerary}
             """, connection, transaction);
         AddEditorScope(command, editor);
         command.Parameters.AddWithValue("id", id);
@@ -153,6 +154,8 @@ internal static class CatalogService
                     reader.GetString(2), reader.GetDateTime(3)));
         }
 
+        if (await reader.NextResultAsync(ct))
+            itinerary.Packages = await PackageRows.ReadAsync(reader, ct);
         return itinerary;
     }
 }

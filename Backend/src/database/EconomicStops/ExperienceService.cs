@@ -26,19 +26,4 @@ internal static class ExperienceService
         while (await reader.ReadAsync(ct)) variants.Add(ReadVariant(reader));
         return variants;
     }
-
-    /// <summary>Preserve the saved visit order. Unavailable items retain only their previously public name.</summary>
-    internal static (List<Guid> Selected, List<string> Unavailable) ResolveSelection(
-        IReadOnlyList<EconomicStopVariant> variants, IReadOnlyList<Guid> ids, IReadOnlyList<string> names)
-    {
-        var available = variants.Select(variant => variant.Id).ToHashSet();
-        var selected = new List<Guid>();
-        var unavailable = new List<string>();
-        for (var index = 0; index < ids.Count; index++)
-        {
-            if (available.Contains(ids[index])) selected.Add(ids[index]);
-            else unavailable.Add(names[index]);
-        }
-        return (selected, unavailable);
-    }
 }

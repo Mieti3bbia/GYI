@@ -1,0 +1,57 @@
+:host {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+header {
+  align-items: end;
+}
+.segment-name,
+.segment-caption {
+  color: var(--ui-accent);
+  overflow-wrap: anywhere;
+}
+@media (min-width: 700px) {
+  .segment-caption {
+    display: none;
+  }
+}
+form,
+.field {
+  grid-template-columns: minmax(0, 1fr);
+}
+fieldset {
+  gap: 0.5rem;
+}
+legend {
+  padding: 0 0 0.45rem;
+  font-weight: 650;
+}
+.choice {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.75rem;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+  padding: 0.8rem;
+  cursor: pointer;
+}
+.choice:has(:checked) {
+  background: var(--ui-accent-soft);
+  border-color: var(--ui-accent);
+}
+.choice input {
+  margin: 0;
+  width: 1.1rem;
+  height: 1.1rem;
+}
+.pricing {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+  align-items: start;
+  border-top: 1px solid var(--ui-line);
+  padding-top: 1rem;
+}

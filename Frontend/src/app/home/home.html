@@ -87,6 +87,12 @@
         </div>
       }
       <div class="timeline-body" #timelineBody>
+        @if (plan.unavailablePackages().length) {
+          <p class="route-feedback" role="status">
+            Pacchetti non più disponibili ed esclusi dal totale ·
+            {{ plan.unavailablePackages().join(', ') }}
+          </p>
+        }
         @if (stopCount) {
           <ol class="stops" aria-label="Tappe in ordine di visita">
             @for (leg of plan.route(); track leg.stop.id; let index = $index) {
@@ -123,18 +129,59 @@
                 @if (leg.variants.length) {
                   <fieldset class="route-variants">
                     <legend>Esperienze facoltative verso {{ leg.next.name }}</legend>
+                    @for (offer of leg.packages; track offer.id) {
+                      @let chosen = leg.chosenPackages.includes(offer);
+                      @let blocked = plan.packageBlocked(offer);
+                      <label class="package-option" [class.chosen]="chosen">
+                        <input
+                          type="checkbox"
+                          #bundle
+                          [checked]="chosen"
+                          [disabled]="blocked"
+                          (change)="togglePackage(offer.id, bundle.checked)"
+                        />
+                        <span>
+                          <small
+                            ><app-ui-icon name="layers" /> Pacchetto ·
+                            {{ offer.experiences.length }} esperienze</small
+                          >
+                          <strong>{{ offer.name }}</strong>
+                          <small>
+                            @for (item of offer.experiences; track item.id; let last = $last) {
+                              {{ item.name }}{{ last ? '' : ' + ' }}
+                            }
+                          </small>
+                          <span
+                            ><b>{{ euros.format(offer.price) }}</b> a persona
+                            <s>{{ euros.format(offer.individualTotal) }}</s></span
+                          >
+                          <small
+                            >Risparmi {{ euros.format(offer.individualTotal - offer.price) }}</small
+                          >
+                          @if (blocked) {
+                            <small>Deseleziona prima le esperienze o i pacchetti in comune.</small>
+                          }
+                        </span>
+                      </label>
+                    }
                     @for (variant of leg.variants; track variant.id) {
                       @let position = leg.selected.indexOf(variant);
+                      @let bundled = plan.includedIds().has(variant.id);
                       <div
                         class="variant-card"
-                        [class.selected]="position >= 0"
+                        [class.selected]="position >= 0 || bundled"
                         [class.focused]="activeStopId() === variant.id"
                         [attr.data-stop-id]="variant.id"
                       >
                         <label>
                           <input
                             type="checkbox"
-                            [attr.aria-label]="variant.name + ' · ' + experiencePrice(variant)"
+                            [attr.aria-label]="
+                              variant.name +
+                              ' · ' +
+                              (bundled ? 'Inclusa nel pacchetto' : experiencePrice(variant))
+                            "
+                            [disabled]="bundled"
                             #selection
                             [checked]="position >= 0"
                             (change)="toggleVariant(variant.id, selection.checked)"
@@ -144,13 +191,15 @@
                             <small>{{ variant.description }}</small>
                           </span>
                           <span class="variant-state">
-                            <app-ui-icon [name]="position >= 0 ? 'check' : 'plus'" />
-                            {{ position >= 0 ? 'Inclusa' : 'Aggiungi' }}
+                            <app-ui-icon [name]="position >= 0 || bundled ? 'check' : 'plus'" />
+                            {{ bundled ? 'Nel pacchetto' : position >= 0 ? 'Inclusa' : 'Aggiungi' }}
                           </span>
                         </label>
                         <app-experience-timing [timing]="variant" />
                         <div class="variant-footer">
-                          <span class="variant-price">{{ experiencePrice(variant) }}</span>
+                          <span class="variant-price">{{
+                            bundled ? 'Inclusa nel prezzo del pacchetto' : experiencePrice(variant)
+                          }}</span>
                           <app-stop-links [place]="variant" />
                         </div>
                         @if (leg.selected.length > 1 && position >= 0) {
@@ -196,10 +245,19 @@
 
       @if (detail && stopCount) {
         <div class="timeline-summary">
+          @if (availabilityError()) {
+            <p role="alert" class="error">
+              Disponibilità dei pacchetti da verificare. Riapri il riepilogo per riprovare.
+            </p>
+          }
           @if (detail?.variants?.length) {
             <p class="average-price" role="status">
               @if (costs.average !== null) {
-                Prezzo medio delle tappe economiche selezionate
+                {{
+                  plan.selectedPackages().length
+                    ? 'Media per offerta a pagamento'
+                    : 'Prezzo medio delle tappe economiche selezionate'
+                }}
                 <strong>{{ euros.format(costs.average) }} a persona</strong>
               } @else {
                 Seleziona un’esperienza opzionale per calcolare il prezzo medio.
@@ -215,7 +273,7 @@
             type="button"
             aria-haspopup="dialog"
             aria-controls="route-summary"
-            (click)="summaryDialog.showModal(); sharePanel.prepare()"
+            (click)="openSummary()"
           >
             <app-ui-icon name="route" /> Riepilogo itinerario
           </button>
@@ -232,10 +290,15 @@
             <button appDialogClose (click)="summaryDialog.close()"></button>
           </header>
           <app-route-share
-            #sharePanel
             [itineraryId]="detail.id"
             [experiences]="plan.economicStops()"
+            [packages]="plan.selectedPackages()"
           />
+          @if (availabilityError()) {
+            <p role="alert" class="error">
+              Impossibile verificare i pacchetti. Riapri il riepilogo per riprovare.
+            </p>
+          }
           <app-route-summary [visitPlan]="plan" />
         </dialog>
       }
