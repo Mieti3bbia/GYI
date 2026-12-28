@@ -1,0 +1,52 @@
+:host {
+  position: relative;
+  z-index: 1;
+  cursor: default;
+  display: grid;
+  gap: 0.45rem;
+  margin: 0 0.65rem 0.6rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid light-dark(#dacced, #6e598f);
+  font-size: 0.82rem;
+}
+form {
+  min-width: 0;
+  gap: 0.3rem;
+}
+label,
+button,
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+label {
+  color: var(--ui-experience);
+}
+.controls {
+  flex-wrap: wrap;
+}
+.controls input {
+  flex: 1 1 10.6rem;
+  min-height: 2.45rem;
+  padding: 0.35rem;
+  font-variant-numeric: tabular-nums;
+}
+button {
+  justify-content: center;
+  flex: 1 0 auto;
+  font-size: 0.78rem;
+  min-height: 2.35rem;
+  padding: 0.35rem 0.45rem;
+}
+button.apply {
+  min-width: 2.45rem;
+  min-height: 2.45rem;
+  font-size: 1rem;
+  border-color: var(--ui-experience-fill);
+  background: var(--ui-experience-fill);
+}
+small {
+  color: var(--ui-muted);
+  font-size: 0.75rem;
+}

@@ -1,9 +1,14 @@
+using System.Text.Json.Serialization;
 using GYI.src.dataModels;
 
 namespace FYI.Controllers;
 
-/// <summary>Optional original revisions follow package ID order. Clients never supply prices.</summary>
-public sealed record CreateSharedRoute(Guid[]? ExperienceIds, Guid[]? PackageIds = null, int[]? PackageRevisions = null);
+/// <summary>Only the live summary reads planned visits. A share stores the selection and revisions alone.</summary>
+public sealed record CreateSharedRoute(Guid[]? ExperienceIds, Guid[]? PackageIds = null, int[]? PackageRevisions = null,
+    PlannedVisitInput?[]? PlannedVisits = null);
+
+/// <summary>ISO date and time at the venue, or an instant with an explicit offset. Null clears the date.</summary>
+public sealed record PlannedVisitInput(Guid ExperienceId, [property: JsonRequired] string? PlannedAt);
 
 /// <summary>The public visitor projection plus the selections needed to reconstruct the visit and costs.</summary>
 public sealed record SharedRouteSummary(ItineraryDetail Itinerary, IReadOnlyList<Guid> SelectedExperienceIds,

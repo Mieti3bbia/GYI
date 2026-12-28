@@ -16,5 +16,9 @@ public sealed record VisitSelection(IReadOnlyList<EconomicStopVariant> Experienc
     IReadOnlyList<string> UnavailablePackages)
 {
     public IReadOnlyList<PackageChange> ModifiedPackages { get; init; } = [];
+    // Keep the approved weekly slots for validation without exposing another copy of each package member.
+    internal IReadOnlyList<EconomicStopVariant> BundledExperiences { get; init; } = [];
+    public DateTimeOffset? EvaluatedAt { get; init; }
+    public IReadOnlyList<PlannedVisit> PlannedVisits { get; init; } = [];
     public decimal TotalPrice => Experiences.Sum(item => item.Price) + Packages.Sum(item => item.Price);
 }

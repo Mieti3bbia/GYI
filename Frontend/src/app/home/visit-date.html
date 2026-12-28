@@ -1,0 +1,64 @@
+@let item = experience();
+@let confirmed = visit();
+@if (confirmed) {
+  <app-visit-status [visit]="confirmed" aria-live="polite" />
+}
+@if (item.availability?.length === 0) {
+  <p>Nessun orario disponibile per pianificare la visita.</p>
+} @else if (!confirmed || editing()) {
+  <form (submit)="$event.preventDefault(); apply(when.value)">
+    <label [for]="'visit-' + item.id">
+      <app-ui-icon name="calendar" /> Data e ora della visita
+    </label>
+    <div class="controls">
+      <input
+        #when
+        type="datetime-local"
+        required
+        autocomplete="off"
+        [id]="'visit-' + item.id"
+        [attr.aria-label]="'Data e ora della visita per ' + item.name"
+        [attr.aria-describedby]="'visit-hint-' + item.id"
+        [attr.aria-invalid]="!!error()"
+        [value]="confirmed?.plannedAt?.slice(0, 16) ?? ''"
+        [disabled]="busy()"
+        (input)="error.set('')"
+      />
+      <button
+        class="apply"
+        type="submit"
+        [disabled]="busy()"
+        [attr.aria-label]="'Conferma data per ' + item.name"
+        title="Conferma data"
+      >
+        <app-ui-icon name="check" />
+      </button>
+    </div>
+    <small [id]="'visit-hint-' + item.id">Facoltativa · Ora italiana</small>
+    @if (confirmed) {
+      <button type="button" class="secondary" [disabled]="busy()" (click)="cancelEdit()">
+        Annulla modifica
+      </button>
+    }
+  </form>
+} @else {
+  <div class="controls">
+    <button class="secondary" type="button" (click)="editing.set(true)" [disabled]="busy()">
+      <app-ui-icon name="edit" /> Modifica data
+    </button>
+    <button class="secondary" type="button" (click)="remove()">
+      <app-ui-icon name="close" /> Rimuovi data
+    </button>
+  </div>
+}
+@if (busy()) {
+  <p role="status">Verifica dell’orario…</p>
+}
+@if (error()) {
+  <p role="alert" class="error">{{ error() }}</p>
+  @if (confirmed && confirmed.plannedAt && confirmed.cancellationStatus === null && !editing()) {
+    <button class="secondary retry" type="button" (click)="apply(confirmed.plannedAt, true)">
+      Riprova
+    </button>
+  }
+}

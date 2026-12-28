@@ -13,12 +13,27 @@ import type {
   ItineraryDetail,
   RouteReference,
   SharedRouteSummary,
+  VisitPreview,
+  VisitTime,
   ParticipationInput,
   DraftSubmission,
 } from './itinerary';
 
 function withCatalogTheme<T extends ItineraryDetail | PublishedItinerary>(item: T): T {
   return { ...item, theme: itineraryTheme(item.theme) };
+}
+
+// Explicitly whitelist fields that may also be sent to the persistent share endpoint.
+function publicSelection(
+  experienceIds: string[],
+  packageIds: string[],
+  packageRevisions: number[],
+) {
+  return {
+    experienceIds,
+    ...(packageIds.length ? { packageIds } : {}),
+    ...(packageRevisions.length ? { packageRevisions } : {}),
+  };
 }
 
 /** Uses the same-origin API so the browser sends its session cookie with reserved requests. */
@@ -52,17 +67,28 @@ export class ItinerariesApi {
     return this.http.get<ItineraryDetail>(`${this.path}/public/${id}`).pipe(map(withCatalogTheme));
   }
 
+  preview(
+    id: string,
+    selection: { experienceIds: string[]; packageIds: string[]; originalRevisions: number[] },
+    plannedVisits: VisitTime[],
+  ): Observable<VisitPreview> {
+    const { experienceIds, packageIds, originalRevisions } = selection;
+    return this.http.post<VisitPreview>(`${this.path}/public/${id}/summary`, {
+      ...publicSelection(experienceIds, packageIds, originalRevisions),
+      plannedVisits,
+    });
+  }
+
   share(
     id: string,
     experienceIds: string[],
     packageIds: string[] = [],
     packageRevisions: number[] = [],
   ): Observable<RouteReference> {
-    return this.http.post<RouteReference>(`${this.path}/public/${id}/shares`, {
-      experienceIds,
-      ...(packageIds.length ? { packageIds } : {}),
-      ...(packageRevisions.length ? { packageRevisions } : {}),
-    });
+    return this.http.post<RouteReference>(
+      `${this.path}/public/${id}/shares`,
+      publicSelection(experienceIds, packageIds, packageRevisions),
+    );
   }
 
   sharedSummary(reference: string): Observable<SharedRouteSummary> {

@@ -28,7 +28,9 @@ public sealed class SharedRoutesController(ISharedRouteStore store) : Controller
         if (!SharedRouteInputValidation.IsValid(ModelState, input)) return ValidationProblem(ModelState);
         var selection = await store.PreviewAsync(id, input.ExperienceIds ?? [], input.PackageIds ?? [],
             input.PackageRevisions, ct);
-        return selection is null ? InvalidSelection() : Ok(selection);
+        if (selection is null) return InvalidSelection();
+        var summary = VisitScheduleValidation.Preview(ModelState, selection, input.PlannedVisits, DateTimeOffset.UtcNow);
+        return ModelState.IsValid ? Ok(summary) : ValidationProblem(ModelState);
     }
 
     private ObjectResult InvalidSelection() => Problem(statusCode: StatusCodes.Status409Conflict,

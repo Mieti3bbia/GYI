@@ -142,7 +142,7 @@
                           #bundle
                           [checked]="chosen"
                           [disabled]="blocked"
-                          (change)="togglePackage(offer.id, bundle.checked)"
+                          (change)="togglePackage(offer, bundle.checked)"
                         />
                         <span>
                           <small
@@ -194,7 +194,7 @@
                             [disabled]="bundled"
                             #selection
                             [checked]="position >= 0"
-                            (change)="toggleVariant(variant.id, selection.checked)"
+                            (change)="toggleVariant(variant, selection.checked)"
                           />
                           <span class="variant-copy">
                             <strong>{{ variant.name }}</strong>
@@ -212,6 +212,13 @@
                           }}</span>
                           <app-stop-links [place]="variant" />
                         </div>
+                        @if (position >= 0 || bundled) {
+                          <app-visit-date
+                            [experience]="variant"
+                            [plan]="plan"
+                            [schedule]="schedule"
+                          />
+                        }
                         @if (leg.selected.length > 1 && position >= 0) {
                           <div class="variant-order">
                             <small>Posizione {{ position + 1 }}</small>
@@ -255,6 +262,9 @@
 
       @if (detail && stopCount) {
         <div class="timeline-summary">
+          @if (schedule.notice(); as notice) {
+            <p class="expiry-notice" role="status"><app-ui-icon name="clock" /> {{ notice }}</p>
+          }
           @if (catalog.availabilityError()) {
             <p role="alert" class="error">
               Disponibilità e termini di cancellazione da verificare. Riapri il riepilogo per
@@ -307,7 +317,7 @@
               riepilogo per riprovare.
             </p>
           }
-          <app-route-summary [visitPlan]="plan" />
+          <app-route-summary [visitPlan]="plan" [schedule]="schedule" />
         </dialog>
       }
     </section>

@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { fromEvent, merge, timer } from 'rxjs';
+import type { EconomicStop, ExperiencePackage } from '../api/itinerary';
 import { LoginDialog } from '../auth/login-dialog';
 import { RouteMap } from '../map/route-map';
 import { StopLinks } from '../stops/stop-links';
@@ -21,7 +22,9 @@ import { ItineraryCatalog } from './itinerary-catalog';
 import { PublicCatalog } from './public-catalog';
 import { RouteShare } from './route-share';
 import { RouteSummary } from './route-summary';
+import { VisitDate } from './visit-date';
 import { VisitPlan } from './visit-plan';
+import { VisitSchedule } from './visit-schedule';
 
 /** Displays confirmed itineraries and keeps experience selection in the visitor's current view. */
 @Component({
@@ -36,6 +39,7 @@ import { VisitPlan } from './visit-plan';
     RouteSummary,
     StopLinks,
     UiIcon,
+    VisitDate,
   ],
   templateUrl: './home.html',
   styleUrls: [
@@ -52,6 +56,7 @@ export class Home {
   private readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('summaryDialog');
   private readonly sharing = viewChild(RouteShare);
   protected readonly plan = new VisitPlan();
+  protected readonly schedule = new VisitSchedule();
   protected readonly euros = euros;
   protected readonly experiencePrice = experiencePrice;
   protected readonly formatPrice = formatPrice;
@@ -72,6 +77,7 @@ export class Home {
   }
 
   private resetSelection(): void {
+    this.schedule.reset();
     this.activeStopId.set(null);
     this.closeStopCard();
   }
@@ -139,14 +145,17 @@ export class Home {
     if (this.dialog()?.nativeElement.open) this.sharing()?.prepare();
   }
 
-  protected togglePackage(id: string, checked: boolean): void {
-    this.plan.selectPackage(id, checked);
+  protected togglePackage(offer: ExperiencePackage, checked: boolean): void {
+    this.schedule.selectionChanged(checked ? [] : offer.experiences);
+    this.plan.selectPackage(offer.id, checked);
     this.activeStopId.set(null);
     this.closeStopCard();
     if (!this.plan.experienceCount()) this.catalog.availabilityError.set(false);
   }
 
-  protected toggleVariant(id: string, checked: boolean): void {
+  protected toggleVariant(variant: EconomicStop, checked: boolean): void {
+    const id = variant.id;
+    this.schedule.selectionChanged(checked ? [] : [variant]);
     this.plan.select(id, checked);
     if (!this.plan.experienceCount()) this.catalog.availabilityError.set(false);
     if (checked) {

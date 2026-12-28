@@ -47,6 +47,23 @@ export interface RouteReference {
   expiresAt: string;
 }
 
+export interface VisitTime {
+  experienceId: string;
+  plannedAt: string | null;
+}
+
+export interface PlannedVisit extends VisitTime {
+  cancellationExpiry: string | null;
+  cancellationExpiryUnixMilliseconds?: number;
+  cancellationStatus: 'Cancellation still possible' | 'Cancellation deadline expired' | null;
+}
+
+/** Anonymous preview. Scheduled times never go into the persistent share request. */
+export interface VisitPreview {
+  evaluatedAt: string;
+  plannedVisits: PlannedVisit[];
+}
+
 export interface SharedRouteSummary {
   itinerary: ItineraryDetail;
   selectedExperienceIds: string[];

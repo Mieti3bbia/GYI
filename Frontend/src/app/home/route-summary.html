@@ -34,6 +34,12 @@
     >
   }
 </div>
+@if (schedule() && extras) {
+  <small
+    >Gli orari sono espressi nell’ora italiana. Le date restano in questa pagina e sono escluse dal
+    link condiviso.</small
+  >
+}
 @if (plan.unavailablePackages().length) {
   <section class="unavailable" aria-label="Pacchetti non più disponibili" role="status">
     <strong>Pacchetti non più disponibili</strong>
@@ -86,6 +92,9 @@
                     @if (offer.experienceIds.includes(item.id)) {
                       <span>{{ item.name }}</span>
                       <app-experience-timing [timing]="item" />
+                      @if (schedule(); as dates) {
+                        <app-visit-status [visit]="dates.get(item.id)" />
+                      }
                     }
                   }
                   <small
@@ -99,6 +108,9 @@
                   <span>{{ variant.name }}</span>
                   <small>{{ experiencePrice(variant) }}</small>
                   <app-experience-timing [timing]="variant" />
+                  @if (schedule(); as dates) {
+                    <app-visit-status [visit]="dates.get(variant.id)" />
+                  }
                 </li>
               }
             </ol>

@@ -27,7 +27,17 @@ internal sealed record VisitOptions(Itinerary Itinerary, IReadOnlyList<EconomicS
             else if (saved is not null) missing.Add(saved.ExperienceNames[index]);
             else return null;
         }
-        return new(selected, packages.Ordered, missing, packages.Missing) { ModifiedPackages = packages.Changes };
+        var offers = packages.Ordered;
+        var bundled = new List<EconomicStopVariant>();
+        foreach (var id in offers.SelectMany(offer => offer.ExperienceIds))
+        {
+            if (!available.TryGetValue(id, out var item)) return null;
+            bundled.Add(item);
+        }
+        return new(selected, offers, missing, packages.Missing)
+        {
+            ModifiedPackages = packages.Changes, BundledExperiences = bundled
+        };
     }
 
     private PackageSelection? SelectPackages(Guid[] ids, string[]? savedNames)

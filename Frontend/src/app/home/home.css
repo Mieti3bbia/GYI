@@ -11,6 +11,15 @@
   box-shadow: 0 5px 14px #244ed332;
 }
 
+.expiry-notice {
+  color: var(--ui-warning);
+  background: var(--ui-warning-soft);
+  font-size: 0.82rem;
+  padding: 0.5rem 0.7rem;
+  border-radius: var(--ui-radius);
+  overflow-wrap: anywhere;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .planner-selector,
   .atlas,
