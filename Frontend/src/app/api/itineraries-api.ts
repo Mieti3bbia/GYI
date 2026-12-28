@@ -56,10 +56,12 @@ export class ItinerariesApi {
     id: string,
     experienceIds: string[],
     packageIds: string[] = [],
+    packageRevisions: number[] = [],
   ): Observable<RouteReference> {
     return this.http.post<RouteReference>(`${this.path}/public/${id}/shares`, {
       experienceIds,
       ...(packageIds.length ? { packageIds } : {}),
+      ...(packageRevisions.length ? { packageRevisions } : {}),
     });
   }
 

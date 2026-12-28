@@ -122,8 +122,12 @@
         }
       </div>
     </div>
-    @if (draft.editing()?.status === 'approved') {
-      <p>Il pacchetto modificato tornerà disponibile dopo la nuova approvazione dell’editor.</p>
+    @if (draft.editing()?.status === 'approved' || draft.editing()?.activeVersion) {
+      <p>
+        La versione approvata resta disponibile ai turisti fino all’approvazione della modifica.
+      </p>
+    } @else if (draft.editing()?.status === 'unavailable') {
+      <p>Il pacchetto tornerà disponibile dopo l’approvazione della nuova versione.</p>
     }
     @if (draft.segment()?.open === false) {
       <p>
@@ -164,6 +168,7 @@
   }
   @for (offer of items(); track offer.id) {
     <app-package-card [item]="offer">
+      <app-package-history [id]="offer.id" />
       @if (deleting() === offer.id) {
         <p>Eliminare il pacchetto? Le esperienze singole resteranno disponibili.</p>
         <div class="actions">
@@ -198,7 +203,12 @@
             <app-ui-icon name="trash" /> Elimina
           </button>
         </div>
-        @if (!draft.canEdit(offer)) {
+        @if (draft.awaitingDecision(offer)) {
+          <small
+            >Hai già inviato una modifica. Attendi la decisione dell’editor prima di inviarne
+            un’altra.</small
+          >
+        } @else if (!draft.canEdit(offer)) {
           <small
             >Per modificare il pacchetto servono almeno due esperienze approvate sullo stesso
             segmento.</small

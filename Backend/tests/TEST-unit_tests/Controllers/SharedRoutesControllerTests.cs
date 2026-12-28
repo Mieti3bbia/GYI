@@ -49,13 +49,25 @@ public sealed class SharedRoutesControllerTests
     }
 
     [TestMethod]
+    public async Task OriginalPackageRevisionsMustBePositiveAndMatchTheNumberOfPackages()
+    {
+        using var store = SingleCall<ISharedRouteStore>.NoCalls();
+        foreach (var versions in new int[][] { [], [0], [-1], [1, 2] })
+        {
+            var input = new CreateSharedRoute([], [Proposal], versions);
+            Validation((await Controller(store.Object).Preview(Route, input, default)).Result, "packageRevisions");
+            Validation((await Controller(store.Object).Create(Route, input, default)).Result, "packageRevisions");
+        }
+    }
+
+    [TestMethod]
     public async Task OnlyOrderedIdsAndCancellationAreSentToTheStore()
     {
         using var cancellation = new CancellationTokenSource();
         var link = new RouteReference(Guid.NewGuid(), DateTime.UtcNow.AddDays(1));
         Guid[] ids = [Proposal, Arrival];
         using var store = SingleCall<ISharedRouteStore>.Expect(nameof(ISharedRouteStore.CreateAsync),
-            Task.FromResult<RouteReference?>(link), Route, ids, Array.Empty<Guid>(), cancellation.Token);
+            Task.FromResult<RouteReference?>(link), Route, ids, Array.Empty<Guid>(), null, cancellation.Token);
         var response = await Controller(store.Object).Create(Route, new CreateSharedRoute([.. ids]), cancellation.Token);
         var created = (CreatedAtActionResult)response.Result!;
         Assert.AreEqual(nameof(SharedRoutesController.Open), created.ActionName);

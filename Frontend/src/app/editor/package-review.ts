@@ -17,7 +17,7 @@ import { PackageCard } from '../ui/package-card';
     @if (!open() && !readOnly()) {
       <p>Riapri la partecipazione per approvare nuovi pacchetti.</p>
     }
-    @for (offer of packages(); track offer.id) {
+    @for (offer of packages(); track offer.id + ':' + offer.revision) {
       <app-package-card [item]="offer" [review]="true">
         @if (offer.status === 'pending' && !readOnly()) {
           @if (rejecting() === offer.id) {
@@ -56,7 +56,7 @@ import { PackageCard } from '../ui/package-card';
                 [disabled]="!open() || saving()"
                 (click)="decide(offer, true)"
               >
-                Approva pacchetto
+                {{ offer.revision > 1 ? 'Approva modifica' : 'Approva pacchetto' }}
               </button>
               <button
                 type="button"
@@ -97,7 +97,11 @@ export class PackageReview {
       approve ? { approve: true } : { approve: false, reason: this.message() },
     );
     this.perform(request, {
-      next: () => this.changed.emit(),
+      next: () => {
+        this.rejecting.set(null);
+        this.message.set('');
+        this.changed.emit();
+      },
       error: (response) =>
         this.error.set({
           id: offer.id,

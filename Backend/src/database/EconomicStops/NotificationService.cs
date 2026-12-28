@@ -27,6 +27,22 @@ internal sealed class NotificationService(NpgsqlDataSource dataSource)
         await notify.ExecuteNonQueryAsync(ct);
     }
 
+    internal static async Task NotifyPackageDecisionAsync(NpgsqlTransaction transaction, Guid packageId, int revision,
+        CancellationToken ct)
+    {
+        await using var notify = transaction.Command("""
+            INSERT INTO fyi.itinerary_notification
+                (operator_id, itinerary_id, package_version_id, outcome, proposal_name,
+                 departure_name, arrival_name, rejection_reason, matching_caps)
+            SELECT operator_id, itinerary_id, id, status, name, departure_name, arrival_name,
+                   rejection_reason, ARRAY[]::integer[]
+            FROM fyi.experience_package WHERE package_id = @package AND revision = @revision
+            """);
+        notify.Parameters.AddWithValue("package", packageId);
+        notify.Parameters.AddWithValue("revision", revision);
+        await notify.ExecuteNonQueryAsync(ct);
+    }
+
     internal async Task SetActivityAreaAsync(Guid actor, ActivityArea? area, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand(area is null
@@ -53,9 +69,10 @@ internal sealed class NotificationService(NpgsqlDataSource dataSource)
             SELECT n.id, n.itinerary_id, i.title, n.matching_caps, n.created_at, n.read_at IS NOT NULL,
                    EXISTS (SELECT 1 FROM fyi.open_segments s WHERE s.itinerary_id = i.id),
                    n.proposal_name, n.rejection_reason, n.proposal_id, n.outcome, n.departure_name, n.arrival_name,
-                   n.matched_area
+                   n.matched_area, b.package_id, b.revision
             FROM fyi.itinerary_notification n
             JOIN fyi.itinerary i ON i.id = n.itinerary_id
+            LEFT JOIN fyi.experience_package b ON b.id = n.package_version_id
             WHERE n.operator_id = @actor
             ORDER BY n.created_at DESC, n.id
             """);
@@ -81,7 +98,7 @@ internal sealed class NotificationService(NpgsqlDataSource dataSource)
             reader.GetFieldValue<int[]>(3).Select(FormatCap).ToArray(), reader.GetDateTime(4),
             reader.GetBoolean(5), reader.GetBoolean(6), ReadText(reader, 7), ReadText(reader, 8),
             ReadNullable<Guid>(reader, 9), ReadText(reader, 10), ReadText(reader, 11),
-            ReadText(reader, 12), reader.GetBoolean(13));
+            ReadText(reader, 12), reader.GetBoolean(13), ReadNullable<Guid>(reader, 14), ReadNullable<int>(reader, 15));
 
     internal async Task SetActivityCapAsync(Guid actor, int cap, bool active, CancellationToken ct)
     {

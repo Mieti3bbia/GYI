@@ -50,7 +50,7 @@ public sealed class EndpointAuthorizationTests
             yield return [typeof(EconomicStopsController), action, SecurityManager.OperatorRole];
 
         foreach (var action in new[] { nameof(PackagesController.Mine), nameof(PackagesController.Create),
-                     nameof(PackagesController.Update), nameof(PackagesController.Delete) })
+                     nameof(PackagesController.Update), nameof(PackagesController.Delete), nameof(PackagesController.History) })
             yield return [typeof(PackagesController), action, SecurityManager.OperatorRole];
         yield return [typeof(PackagesController), nameof(PackagesController.Review), SecurityManager.EditorRole];
     }

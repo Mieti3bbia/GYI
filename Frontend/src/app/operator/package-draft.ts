@@ -87,7 +87,14 @@ export class PackageDraft {
   }
 
   canEdit(offer: ExperiencePackage): boolean {
-    return this.groups().some((group) => group.itineraryId === offer.itineraryId);
+    return (
+      !this.awaitingDecision(offer) &&
+      this.groups().some((group) => group.itineraryId === offer.itineraryId)
+    );
+  }
+
+  awaitingDecision(offer: ExperiencePackage): boolean {
+    return offer.status === 'pending' && offer.revision > 1;
   }
 
   start(offer?: ExperiencePackage): void {

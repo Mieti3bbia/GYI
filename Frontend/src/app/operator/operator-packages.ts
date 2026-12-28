@@ -19,10 +19,11 @@ import { euros, formatPrice } from '../ui/format';
 import { PackageCard } from '../ui/package-card';
 import { UiIcon } from '../ui/ui-icon';
 import { PackageDraft } from './package-draft';
+import { PackageHistory } from './package-history';
 
 @Component({
   selector: 'app-operator-packages',
-  imports: [FormsModule, PackageCard, UiIcon],
+  imports: [FormsModule, PackageCard, PackageHistory, UiIcon],
   templateUrl: './operator-packages.html',
   styleUrl: './operator-packages.css',
 })
@@ -71,6 +72,7 @@ export class OperatorPackages {
   }
 
   protected start(offer?: ExperiencePackage): void {
+    if (offer && !this.draft.canEdit(offer)) return;
     this.deleting.set(null);
     this.draft.start(offer);
     this.error.set('');

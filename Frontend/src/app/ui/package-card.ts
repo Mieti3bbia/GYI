@@ -6,6 +6,26 @@ import { euros, formatPrice } from './format';
   selector: 'app-package-card',
   template: `
     @let offer = item();
+    @if (offer.activeVersion; as live) {
+      <section class="live" aria-label="Versione attiva">
+        <div class="row">
+          <strong>Versione {{ live.revision }} · Attiva</strong>
+          <strong>{{ euros.format(live.price) }} a persona</strong>
+        </div>
+        <span>{{ live.name }} · {{ live.departureName }} → {{ live.arrivalName }}</span>
+        <small>
+          @for (item of live.experiences; track item.id; let last = $last) {
+            {{ item.name }}{{ last ? '' : ' + ' }}
+          }
+        </small>
+      </section>
+    }
+    @if (offer.revision > 1) {
+      <small class="version">
+        {{ offer.status === 'approved' ? 'Versione attiva' : 'Modifica' }} · Versione
+        {{ offer.revision }}
+      </small>
+    }
     <div class="row">
       <h3>{{ offer.name }}</h3>
       <span class="status-tag" [attr.data-status]="offer.status">{{ status[offer.status] }}</span>
@@ -32,8 +52,8 @@ import { euros, formatPrice } from './format';
     </div>
     @if (offer.status === 'unavailable') {
       <p class="error">
-        Una delle esperienze è cambiata o è stata ritirata. Il pacchetto richiede un aggiornamento e
-        una nuova approvazione.
+        Una delle esperienze è cambiata o è stata ritirata. Questa versione richiede un
+        aggiornamento e una nuova approvazione.
       </p>
     }
     @if (offer.rejectionReason) {
@@ -53,6 +73,21 @@ import { euros, formatPrice } from './format';
       border: 1px solid var(--ui-line);
       background: var(--ui-surface);
       padding: 1.15rem;
+    }
+    .live {
+      display: grid;
+      gap: 0.3rem;
+      padding: 0.8rem;
+      border-radius: var(--ui-radius);
+      border: 1px solid var(--ui-line);
+    }
+    .version,
+    .live small {
+      color: var(--ui-muted);
+      font-weight: 600;
+    }
+    .live strong {
+      color: var(--ui-accent);
     }
     ul {
       list-style: none;

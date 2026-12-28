@@ -14,6 +14,15 @@ public sealed class PackageStore(NpgsqlDataSource dataSource) : IPackageStore
         return await PackageRows.ReadAsync(reader, ct);
     }
 
+    public async Task<IReadOnlyList<PackageHistoryEntry>> HistoryAsync(Guid actor, Guid id, CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand(PackageRows.ForHistory);
+        command.Parameters.AddWithValue("actor", actor);
+        command.Parameters.AddWithValue("id", id);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        return await PackageRows.ReadHistoryAsync(reader, ct);
+    }
+
     public Task<PackageResult> SaveAsync(Guid actor, Guid? id, PackageInput input, CancellationToken ct) =>
         dataSource.WriteAsync(tx => SaveAsync(tx, actor, id, input, ct),
             result => result.Outcome == PackageOutcome.Saved, ct);
@@ -33,24 +42,33 @@ public sealed class PackageStore(NpgsqlDataSource dataSource) : IPackageStore
         // As with single experiences, closing participation stops new submissions, not corrections.
         if (!id.HasValue && participation == Participation.Closed) return new(PackageOutcome.Closed);
 
+        var revision = 1;
+        if (id.HasValue)
+        {
+            var next = await write.NextRevisionAsync(actor, id.Value, input.Revision, ct);
+            if (next.Outcome != PackageOutcome.Saved) return new(next.Outcome);
+            revision = next.Revision;
+        }
+
         // Use the same lock order as proposal revision: itinerary, proposals, package.
         if (await write.LockMembersAsync(actor, route, input.ExperienceIds, ct) is not decimal total)
             return new(PackageOutcome.InvalidExperiences);
         if (input.Price is not decimal price || price <= 0 || price >= total || decimal.Round(price, 2) != price)
             return new(PackageOutcome.InvalidPrice, MaximumPrice: Math.Max(0, total - 0.01m));
 
-        var saved = await write.SavePendingAsync(actor, id, input, price, ct);
-        return saved.HasValue ? new(PackageOutcome.Saved, saved) : new(PackageOutcome.Changed);
+        var saved = await write.SavePendingAsync(actor, id, revision, input, price, ct);
+        return new(PackageOutcome.Saved, saved);
     }
 
-    public async Task<bool> DeleteAsync(Guid actor, Guid id, CancellationToken ct)
-    {
-        await using var delete = dataSource.CreateCommand(
-            "DELETE FROM fyi.experience_package WHERE id = @id AND operator_id = @actor");
-        delete.Parameters.AddWithValue("id", id);
-        delete.Parameters.AddWithValue("actor", actor);
-        return await delete.ExecuteNonQueryAsync(ct) == 1;
-    }
+    public Task<bool> DeleteAsync(Guid actor, Guid id, CancellationToken ct) =>
+        dataSource.WriteAsync(async tx =>
+        {
+            var write = new PackageWrite(tx);
+            if (await write.FindRouteAsync(actor, id, Guid.Empty, ct) is not Guid route) return false;
+            if (await ItineraryService.LockParticipationAsync(tx, route, null, ct) == Participation.NotFound)
+                return false;
+            return await write.DeleteAsync(actor, id, ct);
+        }, deleted => deleted, ct);
 
     public Task<PackageOutcome> ReviewAsync(Guid editor, Guid itineraryId, Guid id, int revision,
         bool approve, string? reason, CancellationToken ct) =>
@@ -61,6 +79,8 @@ public sealed class PackageStore(NpgsqlDataSource dataSource) : IPackageStore
             if (approve && participation == Participation.Closed) return PackageOutcome.Closed;
 
             var decided = await new PackageWrite(tx).DecideAsync(editor, itineraryId, id, revision, approve, reason, ct);
-            return decided ? PackageOutcome.Saved : PackageOutcome.Changed;
+            if (!decided) return PackageOutcome.Changed;
+            if (revision > 1) await NotificationService.NotifyPackageDecisionAsync(tx, id, revision, ct);
+            return PackageOutcome.Saved;
         }, result => result == PackageOutcome.Saved, ct);
 }

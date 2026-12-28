@@ -3,7 +3,7 @@ import { Component, DestroyRef, DOCUMENT, inject, input, OnChanges, signal } fro
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import type { Subscription } from 'rxjs';
 import { ItinerariesApi } from '../api/itineraries-api';
-import type { EconomicStop, ExperiencePackage } from '../api/itinerary';
+import type { EconomicStop, ExperiencePackage, PackageChange } from '../api/itinerary';
 import { timestampFormatter } from '../ui/format';
 import { UiIcon } from '../ui/ui-icon';
 
@@ -17,6 +17,7 @@ export class RouteShare implements OnChanges {
   readonly itineraryId = input.required<string>();
   readonly experiences = input.required<readonly EconomicStop[]>();
   readonly packages = input<readonly ExperiencePackage[]>([]);
+  readonly changes = input<ReadonlyMap<string, PackageChange>>(new Map());
   private readonly api = inject(ItinerariesApi);
   private readonly destroyRef = inject(DestroyRef);
   private readonly document = inject(DOCUMENT);
@@ -54,6 +55,11 @@ export class RouteShare implements OnChanges {
         this.itineraryId(),
         ids,
         this.packages().map(({ id }) => id),
+        this.changes().size
+          ? this.packages().map(
+              ({ id, revision }) => this.changes().get(id)?.previousRevision ?? revision,
+            )
+          : [],
       )
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({

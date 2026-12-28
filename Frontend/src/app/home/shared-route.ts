@@ -151,11 +151,18 @@ export class SharedRoute {
           selectedExperienceIds,
           selectedPackageIds,
           unavailablePackages,
+          modifiedPackages,
           unavailableExperiences,
           expiresAt,
         }): SummaryView => {
           const plan = new VisitPlan();
-          plan.restore(itinerary, selectedExperienceIds, selectedPackageIds, unavailablePackages);
+          plan.restore(
+            itinerary,
+            selectedExperienceIds,
+            selectedPackageIds,
+            unavailablePackages,
+            modifiedPackages,
+          );
           return {
             state: 'ready',
             plan,

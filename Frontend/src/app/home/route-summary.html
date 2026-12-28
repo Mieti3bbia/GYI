@@ -73,6 +73,15 @@
               @for (offer of leg.chosenPackages; track offer.id) {
                 <li class="summary-package">
                   <strong>Pacchetto · {{ offer.name }}</strong>
+                  @if (plan.modifiedPackages().get(offer.id); as change) {
+                    <div class="modified-package" role="status">
+                      <strong>Pacchetto modificato</strong>
+                      <span
+                        >Prima {{ euros.format(change.previousPrice) }} · Ora
+                        {{ euros.format(change.newPrice) }}</span
+                      >
+                    </div>
+                  }
                   @for (item of leg.included; track item.id) {
                     @if (offer.experienceIds.includes(item.id)) {
                       <span>{{ item.name }}</span>

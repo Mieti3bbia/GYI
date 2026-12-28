@@ -16,7 +16,7 @@ public sealed class SharedRoutesController(ISharedRouteStore store) : Controller
     public async Task<ActionResult<RouteReference>> Create(Guid id, CreateSharedRoute input, CancellationToken ct)
     {
         if (!Valid(input)) return ValidationProblem(ModelState);
-        var link = await store.CreateAsync(id, input.ExperienceIds ?? [], input.PackageIds ?? [], ct);
+        var link = await store.CreateAsync(id, input.ExperienceIds ?? [], input.PackageIds ?? [], input.PackageRevisions, ct);
         if (link is null) return InvalidSelection();
         return CreatedAtAction(nameof(Open), new { reference = link.Reference }, link);
     }
@@ -25,7 +25,7 @@ public sealed class SharedRoutesController(ISharedRouteStore store) : Controller
     public async Task<ActionResult<VisitSelection>> Preview(Guid id, CreateSharedRoute input, CancellationToken ct)
     {
         if (!Valid(input)) return ValidationProblem(ModelState);
-        var selection = await store.PreviewAsync(id, input.ExperienceIds ?? [], input.PackageIds ?? [], ct);
+        var selection = await store.PreviewAsync(id, input.ExperienceIds ?? [], input.PackageIds ?? [], input.PackageRevisions, ct);
         return selection is null ? InvalidSelection() : Ok(selection);
     }
 
@@ -36,6 +36,9 @@ public sealed class SharedRoutesController(ISharedRouteStore store) : Controller
             ModelState.AddModelError("experienceIds", "Seleziona esperienze valide e distinte.");
         if (Invalid(input.PackageIds ?? []))
             ModelState.AddModelError("packageIds", "Seleziona pacchetti validi e distinti.");
+        if (input.PackageRevisions is { } versions &&
+            (versions.Length != (input.PackageIds?.Length ?? 0) || versions.Any(revision => revision < 1)))
+            ModelState.AddModelError("packageRevisions", "Indica una versione valida per ciascun pacchetto selezionato.");
         return ModelState.IsValid;
     }
 
@@ -55,7 +58,7 @@ public sealed class SharedRoutesController(ISharedRouteStore store) : Controller
                 route.Selection.Experiences.Select(item => item.Id).ToArray(),
                 route.Selection.UnavailableExperiences, route.ExpiresAt,
                 route.Selection.Packages.Select(item => item.Id).ToArray(),
-                route.Selection.UnavailablePackages, route.Selection.TotalPrice)),
+                route.Selection.UnavailablePackages, route.Selection.TotalPrice, route.Selection.ModifiedPackages)),
             SharedRouteStatus.Withdrawn => Problem(statusCode: StatusCodes.Status410Gone,
                 detail: "L’itinerario è stato ritirato dalla pubblicazione. Il riepilogo non è più disponibile."),
             SharedRouteStatus.Unpublished => Problem(statusCode: StatusCodes.Status410Gone,

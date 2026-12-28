@@ -34,6 +34,7 @@ export const packageStatus = {
   approved: 'Approvato',
   rejected: 'Rifiutato',
   unavailable: 'Da aggiornare',
+  archived: 'Archiviato',
 };
 
 export interface PackageInput {
@@ -54,6 +55,28 @@ export interface ExperiencePackage extends PackageInput, EconomicStopSegment {
   individualTotal: number;
   operatorName?: string;
   rejectionReason?: string;
+  activeVersion?: ExperiencePackage;
+}
+
+export interface PackageHistoryEntry {
+  package: ExperiencePackage;
+  authorId: string;
+  authorName: string;
+  createdAt: string;
+  outcome: keyof typeof packageStatus;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  archivedAt?: string;
+  deletedAt?: string;
+}
+
+export interface PackageChange {
+  id: string;
+  name: string;
+  previousRevision: number;
+  revision: number;
+  previousPrice: number;
+  newPrice: number;
 }
 
 export const proposalStatus = {

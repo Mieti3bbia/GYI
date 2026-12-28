@@ -1,6 +1,11 @@
 import type { ItineraryTheme } from './itinerary-theme';
 import type { DraftStopChange, FixedStop, Segment } from './stops';
-import type { EconomicStop, EconomicStopProposal, ExperiencePackage } from './experiences';
+import type {
+  EconomicStop,
+  EconomicStopProposal,
+  ExperiencePackage,
+  PackageChange,
+} from './experiences';
 
 // Existing callers can still import the complete itinerary contract from this module.
 export type * from './stops';
@@ -51,6 +56,7 @@ export interface SharedRouteSummary {
   unavailableExperiences: string[];
   selectedPackageIds?: string[];
   unavailablePackages?: string[];
+  modifiedPackages?: PackageChange[];
   totalPrice?: number;
   expiresAt: string;
 }

@@ -1,12 +1,13 @@
 import { Component, computed, ElementRef, inject, input, output, signal } from '@angular/core';
 import type { ItineraryNotification } from '../api/itinerary';
 import { InboxState } from './inbox-state';
+import { PackageHistory } from './package-history';
 import { timestampFormatter } from '../ui/format';
 import { DialogClose } from '../ui/dialog-close';
 
 @Component({
   selector: 'dialog[appOperatorInbox]',
-  imports: [DialogClose],
+  imports: [DialogClose, PackageHistory],
   templateUrl: './inbox.html',
   styleUrls: ['./inbox.css', './proposal-list.css'],
 })

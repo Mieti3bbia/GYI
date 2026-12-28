@@ -310,6 +310,42 @@ CREATE TABLE IF NOT EXISTS fyi.experience_package_item (
 );
 CREATE INDEX IF NOT EXISTS experience_package_member ON fyi.experience_package_item (proposal_id);
 
+-- A package keeps one public id while every submission owns a separate row and member list.
+-- Existing ids (including those stored in anonymous links) remain valid after the upgrade.
+ALTER TABLE fyi.experience_package
+    ADD COLUMN IF NOT EXISTS package_id uuid,
+    ADD COLUMN IF NOT EXISTS created_at timestamptz,
+    ADD COLUMN IF NOT EXISTS archived_at timestamptz,
+    ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
+UPDATE fyi.experience_package SET package_id = id, created_at = updated_at WHERE package_id IS NULL;
+ALTER TABLE fyi.experience_package
+    ALTER COLUMN package_id SET NOT NULL,
+    ALTER COLUMN created_at SET NOT NULL,
+    ALTER COLUMN created_at SET DEFAULT now();
+CREATE UNIQUE INDEX IF NOT EXISTS package_revision ON fyi.experience_package (package_id, revision);
+CREATE UNIQUE INDEX IF NOT EXISTS package_one_pending ON fyi.experience_package (package_id)
+    WHERE status = 'pending' AND archived_at IS NULL AND deleted_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS package_one_approved ON fyi.experience_package (package_id)
+    WHERE status = 'approved' AND archived_at IS NULL AND deleted_at IS NULL;
+
+-- A later revision of a proposal must not rewrite the contents of a past package version.
+ALTER TABLE fyi.experience_package_item
+    ADD COLUMN IF NOT EXISTS name text,
+    ADD COLUMN IF NOT EXISTS price numeric;
+UPDATE fyi.experience_package_item m SET name = p.name, price = p.price
+FROM fyi.economic_stop_proposal p WHERE p.id = m.proposal_id AND m.name IS NULL;
+ALTER TABLE fyi.experience_package_item ALTER COLUMN name SET NOT NULL, ALTER COLUMN price SET NOT NULL;
+
+-- Remember which approved versions the visitor saw. Prices are always read from our versions.
+ALTER TABLE fyi.shared_route ADD COLUMN IF NOT EXISTS package_revisions integer[];
+UPDATE fyi.shared_route s SET package_revisions = ARRAY(
+    SELECT COALESCE(b.revision, 0) FROM unnest(s.package_ids) WITH ORDINALITY AS item(id, pos)
+    LEFT JOIN fyi.experience_package b ON b.id = item.id AND b.status = 'approved'
+    ORDER BY pos
+) WHERE s.package_revisions IS NULL;
+ALTER TABLE fyi.shared_route ALTER COLUMN package_revisions SET NOT NULL,
+    ALTER COLUMN package_revisions SET DEFAULT '{}';
+
 -- Re-approving a revised experience must never silently reactivate the old package.
 -- All withdrawal, revision, removal and segment changes pass through this transition.
 CREATE OR REPLACE FUNCTION fyi.invalidate_experience_packages()
@@ -317,7 +353,8 @@ RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     UPDATE fyi.experience_package b SET status = 'unavailable', updated_at = clock_timestamp()
     FROM fyi.experience_package_item m
-    WHERE m.proposal_id = OLD.id AND b.id = m.package_id AND b.status IN ('pending', 'approved');
+    WHERE m.proposal_id = OLD.id AND b.id = m.package_id AND b.status IN ('pending', 'approved')
+      AND b.archived_at IS NULL AND b.deleted_at IS NULL;
     RETURN NEW;
 END $$;
 
@@ -400,6 +437,7 @@ CREATE TABLE IF NOT EXISTS fyi.itinerary_notification (
 ALTER TABLE fyi.itinerary_notification
     ADD COLUMN IF NOT EXISTS matched_area boolean NOT NULL DEFAULT false,
     ADD COLUMN IF NOT EXISTS proposal_id uuid REFERENCES fyi.economic_stop_proposal (id) ON DELETE CASCADE,
+    ADD COLUMN IF NOT EXISTS package_version_id uuid REFERENCES fyi.experience_package (id) ON DELETE CASCADE,
     ADD COLUMN IF NOT EXISTS proposal_revision integer,
     ADD COLUMN IF NOT EXISTS outcome text,
     ADD COLUMN IF NOT EXISTS proposal_name text,
@@ -416,6 +454,8 @@ WHERE n.proposal_id = p.id AND n.proposal_revision IS NULL;
 
 CREATE UNIQUE INDEX IF NOT EXISTS itinerary_notification_proposal_revision
     ON fyi.itinerary_notification (proposal_id, proposal_revision) WHERE proposal_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS itinerary_notification_package_version
+    ON fyi.itinerary_notification (package_version_id) WHERE package_version_id IS NOT NULL;
 DROP INDEX IF EXISTS fyi.itinerary_notification_proposal;
 CREATE INDEX IF NOT EXISTS itinerary_notification_inbox
     ON fyi.itinerary_notification (operator_id, created_at DESC, id);

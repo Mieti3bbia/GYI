@@ -15,6 +15,14 @@ public sealed class PackagesController(SecurityManager security, IPackageStore p
     public async Task<IActionResult> Mine(CancellationToken ct) =>
         Ok(await packages.MineAsync(security.AuthorizeOperator(), ct));
 
+    [HttpGet("mine/{id:guid}/history")]
+    [Authorize(Roles = SecurityManager.OperatorRole)]
+    public async Task<IActionResult> History(Guid id, CancellationToken ct)
+    {
+        var versions = await packages.HistoryAsync(security.AuthorizeOperator(), id, ct);
+        return versions.Count == 0 ? NotFound() : Ok(versions);
+    }
+
     [HttpPost]
     [Authorize(Roles = SecurityManager.OperatorRole)]
     public Task<IActionResult> Create(PackageRequest input, CancellationToken ct) => Save(null, input, ct);
@@ -74,6 +82,8 @@ public sealed class PackagesController(SecurityManager security, IPackageStore p
     private IActionResult ConflictOrMissing(PackageOutcome outcome) => outcome switch
     {
         PackageOutcome.Closed => Problem(statusCode: 409, detail: "La partecipazione a questo itinerario è chiusa."),
+        PackageOutcome.AlreadyPending => Problem(statusCode: 409,
+            detail: "C’è già una modifica in attesa di approvazione per questo pacchetto. Attendi la decisione dell’editor."),
         PackageOutcome.Changed => Problem(statusCode: 409,
             detail: "Il pacchetto è cambiato o non è più disponibile. Aggiorna l’elenco."),
         _ => NotFound()

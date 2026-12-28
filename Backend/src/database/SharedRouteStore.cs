@@ -9,17 +9,18 @@ public sealed class SharedRouteStore(NpgsqlDataSource dataSource) : ISharedRoute
 {
     /// <inheritdoc />
     public Task<VisitSelection?> PreviewAsync(Guid itineraryId, Guid[] experienceIds, Guid[] packageIds,
-        CancellationToken ct) =>
-        InSnapshotAsync(tx => ShareService.PreviewAsync(tx, itineraryId, experienceIds, packageIds, ct), ct);
+        int[]? packageRevisions, CancellationToken ct) =>
+        InSnapshotAsync(tx => ShareService.PreviewAsync(tx, itineraryId, experienceIds, packageIds, packageRevisions, ct), ct);
 
     /// <inheritdoc />
     public Task<RouteReference?> CreateAsync(Guid itineraryId, Guid[] experienceIds, Guid[] packageIds,
-        CancellationToken ct) =>
+        int[]? packageRevisions, CancellationToken ct) =>
         InSnapshotAsync<RouteReference?>(async tx =>
         {
-            var selection = await ShareService.PreviewAsync(tx, itineraryId, experienceIds, packageIds, ct);
+            var selection = await ShareService.PreviewAsync(tx, itineraryId, experienceIds, packageIds, packageRevisions, ct);
             if (selection is null) return null;
-            return await SharedRouteRows.InsertAsync(tx, itineraryId, experienceIds, packageIds, selection, ct);
+            var revisions = packageRevisions ?? selection.Packages.Select(item => item.Revision).ToArray();
+            return await SharedRouteRows.InsertAsync(tx, itineraryId, selection, revisions, ct);
         }, ct, commit: link => link is not null);
 
     /// <inheritdoc />

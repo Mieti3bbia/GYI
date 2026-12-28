@@ -10,7 +10,10 @@ internal sealed class PackageWrite(NpgsqlTransaction tx)
     {
         // Derive the itinerary from an owned record. An edit cannot move an offer to someone else's route.
         await using var lookup = tx.Command(id.HasValue
-            ? "SELECT itinerary_id FROM fyi.experience_package WHERE id = @id AND operator_id = @actor"
+            ? """
+              SELECT itinerary_id FROM fyi.experience_package
+              WHERE package_id = @id AND operator_id = @actor AND deleted_at IS NULL LIMIT 1
+              """
             : "SELECT itinerary_id FROM fyi.economic_stop_proposal WHERE id = @id AND operator_id = @actor");
         lookup.Parameters.AddWithValue("actor", actor);
         lookup.Parameters.AddWithValue("id", id ?? firstProposal);
@@ -47,56 +50,94 @@ internal sealed class PackageWrite(NpgsqlTransaction tx)
         return count == ids.Length ? total : null;
     }
 
-    internal async Task<Guid?> SavePendingAsync(Guid actor, Guid? id, PackageInput input, decimal price,
+    /// <summary>The itinerary lock serializes submissions, reviews and owner deletion.</summary>
+    internal async Task<(PackageOutcome Outcome, int Revision)> NextRevisionAsync(Guid actor, Guid id,
+        int? expected, CancellationToken ct)
+    {
+        await using var read = tx.Command("""
+            SELECT revision, status FROM fyi.experience_package
+            WHERE package_id = @id AND operator_id = @actor AND deleted_at IS NULL
+            ORDER BY revision DESC LIMIT 1
+            """);
+        read.Parameters.AddWithValue("id", id);
+        read.Parameters.AddWithValue("actor", actor);
+        await using var reader = await read.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct)) return (PackageOutcome.NotFound, 0);
+        var revision = reader.GetInt32(0);
+        // US09 permits correcting the initial submission before its first review.
+        if (revision > 1 && reader.GetString(1) == "pending") return (PackageOutcome.AlreadyPending, 0);
+        if (expected.HasValue && expected != revision) return (PackageOutcome.Changed, 0);
+        return (PackageOutcome.Saved, revision + 1);
+    }
+
+    internal async Task<Guid> SavePendingAsync(Guid actor, Guid? id, int revision, PackageInput input, decimal price,
         CancellationToken ct)
     {
-        await using var save = tx.Command(id.HasValue ? """
-            UPDATE fyi.experience_package b
-            SET name = @name, price = @price, status = 'pending', revision = b.revision + 1,
-                departure_stop_id = p.departure_stop_id, arrival_stop_id = p.arrival_stop_id,
-                departure_name = p.departure_name, arrival_name = p.arrival_name,
-                reviewed_by = NULL, reviewed_at = NULL, rejection_reason = NULL, updated_at = clock_timestamp()
-            FROM fyi.economic_stop_proposal p
-            WHERE p.id = @first AND b.id = @id AND b.operator_id = @actor AND b.itinerary_id = p.itinerary_id
-              AND (@revision IS NULL OR b.revision = @revision)
-            RETURNING b.id
-            """ : """
-            INSERT INTO fyi.experience_package (itinerary_id, operator_id, name, price,
+        var versionId = Guid.NewGuid();
+        var packageId = id ?? versionId;
+        if (id.HasValue)
+        {
+            // Only a pending first submission can be superseded here. Approved offers stay live.
+            await ArchiveAsync(packageId, "pending", ct);
+        }
+
+        await using var save = tx.Command("""
+            INSERT INTO fyi.experience_package (id, package_id, revision, itinerary_id, operator_id, name, price,
                 departure_stop_id, arrival_stop_id, departure_name, arrival_name)
-            SELECT itinerary_id, operator_id, @name, @price, departure_stop_id, arrival_stop_id, departure_name, arrival_name
-            FROM fyi.economic_stop_proposal WHERE id = @first AND operator_id = @actor
-            RETURNING id
+            SELECT @version, @package, @revision, itinerary_id, operator_id, @name, @price,
+                departure_stop_id, arrival_stop_id, departure_name, arrival_name
+            FROM fyi.economic_stop_proposal WHERE id = @first AND operator_id = @actor;
+
+            INSERT INTO fyi.experience_package_item (package_id, proposal_id, position, name, price)
+            SELECT @version, p.id, items.position, p.name, p.price
+            FROM unnest(@ids::uuid[]) WITH ORDINALITY AS items(item, position)
+            JOIN fyi.economic_stop_proposal p ON p.id = items.item;
             """);
+        save.Parameters.AddWithValue("package", packageId);
+        save.Parameters.AddWithValue("version", versionId);
+        save.Parameters.AddWithValue("revision", revision);
         save.Parameters.AddWithValue("name", input.Name);
         save.Parameters.AddWithValue("price", price);
         save.Parameters.AddWithValue("first", input.ExperienceIds[0]);
+        save.Parameters.AddWithValue("ids", input.ExperienceIds);
         save.Parameters.AddWithValue("actor", actor);
-        if (id.HasValue)
-        {
-            save.Parameters.AddWithValue("id", id.Value);
-            save.Parameters.AddWithValue("revision", NpgsqlTypes.NpgsqlDbType.Integer, (object?)input.Revision ?? DBNull.Value);
-        }
-        if (await save.ExecuteScalarAsync(ct) is not Guid packageId) return null;
-
-        await using var replace = tx.Command("""
-            DELETE FROM fyi.experience_package_item WHERE package_id = @package;
-            INSERT INTO fyi.experience_package_item (package_id, proposal_id, position)
-            SELECT @package, item, position FROM unnest(@ids::uuid[]) WITH ORDINALITY AS items(item, position);
-            """);
-        replace.Parameters.AddWithValue("package", packageId);
-        replace.Parameters.AddWithValue("ids", input.ExperienceIds);
-        await replace.ExecuteNonQueryAsync(ct);
+        await save.ExecuteNonQueryAsync(ct);
         return packageId;
+    }
+
+    private async Task ArchiveAsync(Guid id, string status, CancellationToken ct)
+    {
+        await using var archive = tx.Command("""
+            UPDATE fyi.experience_package SET archived_at = clock_timestamp()
+            WHERE package_id = @id AND status = @status AND archived_at IS NULL AND deleted_at IS NULL
+            """);
+        archive.Parameters.AddWithValue("id", id);
+        archive.Parameters.AddWithValue("status", status);
+        await archive.ExecuteNonQueryAsync(ct);
+    }
+
+    internal async Task<bool> DeleteAsync(Guid actor, Guid id, CancellationToken ct)
+    {
+        await using var delete = tx.Command("""
+            UPDATE fyi.experience_package SET deleted_at = clock_timestamp()
+            WHERE package_id = @id AND operator_id = @actor AND deleted_at IS NULL
+            """);
+        delete.Parameters.AddWithValue("id", id);
+        delete.Parameters.AddWithValue("actor", actor);
+        return await delete.ExecuteNonQueryAsync(ct) > 0;
     }
 
     internal async Task<bool> DecideAsync(Guid editor, Guid itineraryId, Guid id, int revision,
         bool approve, string? reason, CancellationToken ct)
     {
+        // A stale or invalidated decision rolls back the archive in the very same transaction.
+        if (approve) await ArchiveAsync(id, "approved", ct);
         await using var decision = tx.Command("""
             UPDATE fyi.experience_package
             SET status = @status, reviewed_by = @editor, reviewed_at = now(),
                 rejection_reason = @reason, updated_at = clock_timestamp()
-            WHERE id = @id AND itinerary_id = @route AND status = 'pending' AND revision = @revision
+            WHERE package_id = @id AND itinerary_id = @route AND status = 'pending' AND revision = @revision
+                AND archived_at IS NULL AND deleted_at IS NULL
             """);
         decision.Parameters.AddWithValue("status", approve ? "approved" : "rejected");
         decision.Parameters.AddWithValue("editor", editor);

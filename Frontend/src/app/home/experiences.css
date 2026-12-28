@@ -181,6 +181,7 @@
   accent-color: var(--ui-accent);
 }
 .package-option small:first-child,
+.package-option .modified-price,
 .package-option b {
   color: var(--ui-accent);
   font-weight: 700;

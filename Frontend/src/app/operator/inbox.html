@@ -52,10 +52,17 @@
             @if (notification.outcome; as outcome) {
               <p>
                 <span class="status-tag" [attr.data-status]="outcome">
-                  {{ outcome === 'approved' ? 'Proposta approvata' : 'Proposta rifiutata' }}
+                  @if (notification.packageId) {
+                    {{ outcome === 'approved' ? 'Modifica approvata' : 'Modifica rifiutata' }}
+                  } @else {
+                    {{ outcome === 'approved' ? 'Proposta approvata' : 'Proposta rifiutata' }}
+                  }
                 </span>
                 <strong>{{ notification.proposalName }}</strong>
               </p>
+              @if (notification.packageId) {
+                <p>Pacchetto · Versione {{ notification.packageRevision }}</p>
+              }
               <p>{{ notification.departureName }} → {{ notification.arrivalName }}</p>
               @if (outcome === 'rejected' && notification.rejectionReason) {
                 <p class="review-message">
@@ -78,7 +85,9 @@
               </p>
             }
             <div class="actions">
-              @if (notification.proposalId) {
+              @if (notification.packageId) {
+                <app-package-history [id]="notification.packageId" />
+              } @else if (notification.proposalId) {
                 @if (notification.outcome === 'rejected') {
                   <button
                     type="button"

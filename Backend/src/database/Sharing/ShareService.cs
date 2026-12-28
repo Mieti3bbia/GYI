@@ -5,19 +5,19 @@ namespace FYI.Managers.Database;
 
 /// <summary>Identifiers and names are paired by position when a selection is saved.</summary>
 internal sealed record SavedSelection(Guid ItineraryId, string Status, Guid[] Ids, string[] Names,
-    Guid[] PackageIds, string[] PackageNames, DateTime ExpiresAt);
+    Guid[] PackageIds, string[] PackageNames, int[] PackageRevisions, DateTime ExpiresAt);
 
 /// <summary>Resolves a valid reference using the same public catalog and approved experiences as browsing.</summary>
 internal static class ShareService
 {
     internal static async Task<VisitSelection?> PreviewAsync(NpgsqlTransaction tx, Guid id, Guid[] ids,
-        Guid[] packageIds, CancellationToken ct)
+        Guid[] packageIds, int[]? revisions, CancellationToken ct)
     {
         var options = await LoadAsync(tx, id, ct);
         if (options is null) return null;
-        var selection = options.Select(ids, packageIds);
-        return selection.Experiences.Count == ids.Length && selection.Packages.Count == packageIds.Length
-            ? selection : null;
+        var baselines = await SharedRouteRows.ReadBaselinesAsync(tx, id, packageIds, revisions, ct);
+        if (revisions is not null && baselines.Count != packageIds.Length) return null;
+        return options.Select(ids, packageIds, baselines);
     }
 
     internal static async Task<(SharedRouteStatus Status, SharedRoute? Route)> ResolveAsync(
@@ -29,7 +29,9 @@ internal static class ShareService
 
         var options = await LoadAsync(transaction, selection.ItineraryId, ct);
         if (options is null) return (SharedRouteStatus.Invalid, null);
-        var choices = options.Select(selection.Ids, selection.PackageIds, selection);
+        var baselines = await SharedRouteRows.ReadBaselinesAsync(transaction, selection.ItineraryId,
+            selection.PackageIds, selection.PackageRevisions, ct);
+        var choices = options.Select(selection.Ids, selection.PackageIds, baselines, selection)!;
         return (SharedRouteStatus.Available, new(options.Itinerary, options.Variants, choices, selection.ExpiresAt));
     }
 

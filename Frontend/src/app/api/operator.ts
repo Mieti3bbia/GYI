@@ -35,6 +35,8 @@ export interface ItineraryNotification {
   proposalName?: string | null;
   rejectionReason?: string | null;
   proposalId?: string | null;
+  packageId?: string | null;
+  packageRevision?: number | null;
   outcome?: 'approved' | 'rejected' | null;
   departureName?: string | null;
   arrivalName?: string | null;

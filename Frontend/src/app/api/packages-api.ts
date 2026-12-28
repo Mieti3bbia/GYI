@@ -1,6 +1,11 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type { ExperiencePackage, PackageInput, ReviewDecision } from './experiences';
+import type {
+  ExperiencePackage,
+  PackageHistoryEntry,
+  PackageInput,
+  ReviewDecision,
+} from './experiences';
 
 @Injectable({ providedIn: 'root' })
 export class PackagesApi {
@@ -9,6 +14,10 @@ export class PackagesApi {
 
   operatorPackages() {
     return this.http.get<ExperiencePackage[]>(`${this.path}/mine`);
+  }
+
+  history(id: string) {
+    return this.http.get<PackageHistoryEntry[]>(`${this.path}/mine/${id}/history`);
   }
 
   savePackage(input: PackageInput, existing?: ExperiencePackage) {

@@ -162,6 +162,12 @@
                           <small
                             >Risparmi {{ euros.format(offer.individualTotal - offer.price) }}</small
                           >
+                          @if (plan.modifiedPackages().get(offer.id); as change) {
+                            <small class="modified-price"
+                              >Pacchetto modificato · da {{ euros.format(change.previousPrice) }} a
+                              {{ euros.format(change.newPrice) }}</small
+                            >
+                          }
                           @if (blocked) {
                             <small>Deseleziona prima le esperienze o i pacchetti in comune.</small>
                           }
@@ -297,6 +303,7 @@
             [itineraryId]="detail.id"
             [experiences]="plan.economicStops()"
             [packages]="plan.selectedPackages()"
+            [changes]="plan.modifiedPackages()"
           />
           @if (availabilityError()) {
             <p role="alert" class="error">

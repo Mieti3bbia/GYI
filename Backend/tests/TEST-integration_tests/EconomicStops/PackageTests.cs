@@ -7,7 +7,7 @@ namespace FYI.IntegrationTests;
 
 /// <summary>US09. Use separate sessions for the owner, moderator, other operators and anonymous visitors.</summary>
 [TestClass]
-public sealed class PackageTests : ApiTest
+public sealed partial class PackageTests : ApiTest
 {
     private const string Packages = "/api/packages";
     private const string Mine = Packages + "/mine";

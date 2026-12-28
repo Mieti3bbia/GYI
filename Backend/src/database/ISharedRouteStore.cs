@@ -8,9 +8,11 @@ public enum SharedRouteStatus { Available, Invalid, Withdrawn, Unpublished }
 public interface ISharedRouteStore
 {
     /// <summary>Returns null if the itinerary or any requested experience is no longer selectable.</summary>
-    Task<RouteReference?> CreateAsync(Guid itineraryId, Guid[] experienceIds, Guid[] packageIds, CancellationToken ct);
+    Task<RouteReference?> CreateAsync(Guid itineraryId, Guid[] experienceIds, Guid[] packageIds,
+        int[]? packageRevisions, CancellationToken ct);
 
-    Task<VisitSelection?> PreviewAsync(Guid itineraryId, Guid[] experienceIds, Guid[] packageIds, CancellationToken ct);
+    Task<VisitSelection?> PreviewAsync(Guid itineraryId, Guid[] experienceIds, Guid[] packageIds,
+        int[]? packageRevisions, CancellationToken ct);
 
     /// <summary>Expired and unknown references are indistinguishable and return no route data.</summary>
     Task<(SharedRouteStatus Status, SharedRoute? Route)> ResolveAsync(Guid reference, CancellationToken ct);
