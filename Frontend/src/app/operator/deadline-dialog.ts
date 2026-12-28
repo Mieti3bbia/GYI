@@ -11,30 +11,7 @@ import { DeadlineField, deadlineControl, deadlineHours } from './deadline-field'
   selector: 'dialog[appDeadlineDialog]',
   imports: [DeadlineField, DialogClose, FormsModule],
   host: { '(cancel)': 'saving() && $event.preventDefault()' },
-  template: `
-    <div class="row">
-      <h2 id="deadline-title">Termine di cancellazione</h2>
-      <button appDialogClose [disabled]="saving()" (click)="dialog.close()"></button>
-    </div>
-    <strong>{{ stop()?.name }}</strong>
-    <form (ngSubmit)="save()">
-      <fieldset [disabled]="saving()">
-        <app-deadline-field inputId="proposal-deadline" [control]="hours" />
-        <p>La modifica è solo informativa e mantiene lo stato della proposta.</p>
-        @if (error(); as message) {
-          <p role="alert" class="error">{{ message }}</p>
-        }
-        <div class="actions">
-          <button type="submit" [disabled]="!changed()">
-            {{ saving() ? 'Salvataggio…' : 'Salva termine' }}
-          </button>
-          <button type="button" class="secondary" [disabled]="!hours.value" (click)="hours.reset()">
-            Rimuovi termine
-          </button>
-        </div>
-      </fieldset>
-    </form>
-  `,
+  templateUrl: './deadline-dialog.html',
 })
 export class DeadlineDialog {
   readonly saving = model(false);

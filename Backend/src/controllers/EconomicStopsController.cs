@@ -80,9 +80,7 @@ public sealed partial class EconomicStopsController(SecurityManager security, IE
     public async Task<IActionResult> SetCancellationDeadline(Guid proposalId, CancellationDeadlineInput input,
         CancellationToken ct)
     {
-        if (!input.DeadlineSpecified)
-            ModelState.AddModelError("cancellationDeadlineHours", "Indica le ore o usa null per rimuovere il termine.");
-        ProposalInputValidation.ValidateDeadline(ModelState, input);
+        ProposalInputValidation.ValidateDeadline(ModelState, input, required: true);
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
         return await proposals.SetCancellationDeadlineAsync(security.AuthorizeOperator(), proposalId,
             input.CancellationDeadlineHours, ct) ? NoContent() : NotFound();

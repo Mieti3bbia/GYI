@@ -300,12 +300,7 @@
             <h2 id="route-summary-title">Riepilogo itinerario</h2>
             <button appDialogClose (click)="summaryDialog.close()"></button>
           </header>
-          <app-route-share
-            [itineraryId]="detail.id"
-            [experiences]="plan.economicStops()"
-            [packages]="plan.selectedPackages()"
-            [changes]="plan.modifiedPackages()"
-          />
+          <app-route-share [itineraryId]="detail.id" [selection]="plan.shareSelection()" />
           @if (catalog.availabilityError()) {
             <p role="alert" class="error">
               Impossibile verificare la disponibilità e i termini di cancellazione. Riapri il

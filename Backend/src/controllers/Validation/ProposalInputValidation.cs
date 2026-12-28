@@ -20,9 +20,11 @@ internal static class ProposalInputValidation
             state.AddModelError("segment", "Scegli un segmento del percorso.");
     }
 
-    internal static void ValidateDeadline(ModelStateDictionary state, CancellationDeadlineInput input)
+    internal static void ValidateDeadline(ModelStateDictionary state, CancellationDeadlineInput input, bool required)
     {
-        if (input.CancellationDeadlineHours is < 0)
+        if (required && !input.DeadlineSpecified)
+            state.AddModelError("cancellationDeadlineHours", "Indica le ore o usa null per rimuovere il termine.");
+        else if (input.CancellationDeadlineHours is < 0)
             state.AddModelError("cancellationDeadlineHours", "Inserisci un numero intero di ore maggiore o uguale a zero.");
     }
 
@@ -36,16 +38,18 @@ internal static class ProposalInputValidation
         ValidateDestination(state, input.ItineraryId, input.DepartureStopId, input.ArrivalStopId);
         if (input.DurationMinutes is <= 0)
             state.AddModelError("durationMinutes", "Inserisci una durata positiva in minuti interi.");
-        ValidateDeadline(state, input);
+        ValidateDeadline(state, input, required: false);
 
         var availability = ReadAvailability(state, input.Availability);
 
-        return state.IsValid ? new(input.ItineraryId, input.DepartureStopId, input.ArrivalStopId,
+        if (!state.IsValid) return null;
+        return new(input.ItineraryId, input.DepartureStopId, input.ArrivalStopId,
             input.Name!.Trim(), input.Description!.Trim(), input.Latitude!.Value, input.Longitude!.Value,
             price, pricingType, availability, input.DurationMinutes, input.CancellationDeadlineHours)
         {
-            ClearCancellationDeadline = input.Revision.HasValue && input.DeadlineSpecified && input.CancellationDeadlineHours is null
-        } : null;
+            ClearCancellationDeadline = input.Revision.HasValue && input.DeadlineSpecified &&
+                input.CancellationDeadlineHours is null
+        };
     }
 
     private static (PricingType Type, decimal Price) ReadPricing(ModelStateDictionary state, ProposeEconomicStop input)

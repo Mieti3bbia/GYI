@@ -22,7 +22,7 @@ import {
 } from '../api/itinerary';
 import { bindRequest } from '../api/request';
 import { LogoutButton } from '../auth/logout-button';
-import { timestampFormatter, formatPrice, experiencePrice } from '../ui/format';
+import { cancellationText, timestampFormatter, formatPrice, experiencePrice } from '../ui/format';
 import { Navbar } from '../ui/navbar';
 import { ProposalColumnHeader, ProposalTable } from '../ui/proposal-table';
 import { DialogClose } from '../ui/dialog-close';
@@ -79,6 +79,7 @@ export class OperatorDashboard {
   protected readonly status = proposalStatus;
   protected readonly formatPrice = formatPrice;
   protected readonly experiencePrice = experiencePrice;
+  protected readonly cancellationText = cancellationText;
   protected readonly formatTimestamp = timestampFormatter('medium');
   private readonly performWrite = bindRequest(this.saving);
 

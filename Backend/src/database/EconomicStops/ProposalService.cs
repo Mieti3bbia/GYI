@@ -55,7 +55,20 @@ internal sealed class ProposalService(NpgsqlTransaction transaction, Guid itiner
         if (participation == Participation.NotFound)
             return ProposalWriteResult.NotFound;
 
-        return await write.ReviseAsync(actor, proposalId, revision, input, ct);
+        var current = await write.LockRevisionAsync(actor, proposalId, ct);
+        if (current is null) return ProposalWriteResult.NotFound;
+        var (stop, status, version) = current.Value;
+        if (status is not ("pending" or "approved") || version != revision) return ProposalWriteResult.Changed;
+
+        var change = input.ForRevisionOf(stop);
+        if (!change.MatchesReviewedContent(stop))
+            return await write.ReplaceContentAsync(proposalId, change, ct)
+                ? ProposalWriteResult.Saved : ProposalWriteResult.InvalidSegment;
+
+        // A deadline edit must preserve the decision, content version and eligibility of existing packages.
+        if (change.CancellationDeadlineHours == stop.CancellationDeadlineHours) return ProposalWriteResult.Unchanged;
+        return await ProposalWrite.SetDeadlineAsync(transaction, actor, proposalId, change.CancellationDeadlineHours, ct)
+            ? ProposalWriteResult.Saved : ProposalWriteResult.NotFound;
     }
 
     internal async Task<ProposalWriteResult> ReviewAsync(Guid editor, Guid proposalId, int revision,

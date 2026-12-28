@@ -10,22 +10,17 @@ import {
   viewChild,
 } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
-import { map } from 'rxjs';
 import { EconomicStopsApi } from '../api/economic-stops-api';
-import type {
-  EconomicStopSegment,
-  EconomicStopInput,
-  EconomicStopProposal,
-  ItinerarySummary,
-} from '../api/itinerary';
+import type { EconomicStopSegment, EconomicStopProposal, ItinerarySummary } from '../api/itinerary';
 import { bindRequest } from '../api/request';
 import type { MapCoordinates } from '../map/map-stop';
 import { RouteMap } from '../map/route-map';
-import { weekdays } from '../stops/experience-timing';
+import { weekdays } from '../ui/format';
 import { UiIcon } from '../ui/ui-icon';
 import { DeadlineField } from './deadline-field';
 import { ProposalDestination, type ProposalEdit } from './proposal-destination';
 import { ProposalForm } from './proposal-form';
+import { saveProposal, type ProposalChange } from './proposal-submission';
 
 export type { ProposalEdit } from './proposal-destination';
 
@@ -69,7 +64,7 @@ export class ProposalComposer {
     return { name: name?.trim() || 'Nuova tappa', latitude, longitude };
   });
 
-  protected changeType(): 'content' | 'deadline' | 'unchanged' {
+  protected changeType(): ProposalChange {
     const editing = this.editing();
     const segment = this.destination.selectedSegment();
     if (
@@ -113,34 +108,6 @@ export class ProposalComposer {
     this.form.patchValue(position);
   }
 
-  private saveProposal(
-    editing: ProposalEdit | null,
-    input: EconomicStopInput,
-    deadlineOnly: boolean,
-  ) {
-    if (editing?.mode === 'edit') {
-      if (deadlineOnly) {
-        return this.api
-          .setCancellationDeadline(editing.stop.id, this.draft.deadline)
-          .pipe(map(() => ({ id: editing.stop.id, revision: editing.revision })));
-      }
-      // Another session can update the deadline without bumping the content revision.
-      const { cancellationDeadlineHours, ...content } = input;
-      const sameDeadline =
-        (cancellationDeadlineHours ?? null) === (editing.stop.cancellationDeadlineHours ?? null);
-      return this.api
-        .reviseProposal(editing.stop.id, sameDeadline ? content : input, editing.revision)
-        .pipe(map(() => ({ id: editing.stop.id, revision: editing.revision + 1 })));
-    }
-
-    const creation = !editing
-      ? this.api.submitProposal(input)
-      : editing.mode === 'copy'
-        ? this.api.copyProposal(editing.stop.id, input)
-        : this.api.resubmitProposal(editing.stop.id, input);
-    return creation.pipe(map(({ id }) => ({ id, revision: 1 })));
-  }
-
   /** Submits the chosen leg and map position, including the loaded revision when editing. */
   protected submit(): void {
     const segment = this.destination.selectedSegment();
@@ -160,33 +127,22 @@ export class ProposalComposer {
 
     this.saved.set(null);
     this.saveError.set(null);
-    const copying = editing?.mode === 'copy';
-    const revising = editing?.mode === 'edit';
-    const deadlineOnly = change === 'deadline';
-    this.performWrite(this.saveProposal(editing, input, deadlineOnly), {
-      next: ({ id, revision }) => {
-        // Keep the form bound to the saved row. Further changes use PUT even when the
-        // proposal list has not refreshed yet or the operator changes the segment.
+    this.performWrite(saveProposal(this.api, editing, input, change), {
+      next: ({ id, revision, notice }) => {
         this.editing.set({
           stop: { id, ...input },
           mode: 'edit',
           revision,
           itineraryId: input.itineraryId,
           itineraryTitle:
-            editing && !copying ? editing.itineraryTitle : this.destination.detail()!.title,
+            editing && editing.mode !== 'copy'
+              ? editing.itineraryTitle
+              : this.destination.detail()!.title,
           departureName: segment.departureName,
           arrivalName: segment.arrivalName,
         });
         this.form.markAsPristine();
-        this.saved.set(
-          deadlineOnly
-            ? 'Termine di cancellazione aggiornato. Lo stato della proposta è invariato.'
-            : copying
-              ? 'Copia inviata e in attesa di approvazione.'
-              : revising
-                ? 'Modifica inviata e in attesa di approvazione.'
-                : 'Proposta inviata e in attesa di approvazione.',
-        );
+        this.saved.set(notice);
         this.submitted.emit();
       },
       error: (error) => {
@@ -194,7 +150,9 @@ export class ProposalComposer {
         this.saveError.set(
           Object.values(fields ?? {})[0]?.[0] ??
             error.error?.detail ??
-            (revising ? 'Impossibile salvare la modifica.' : 'Impossibile inviare la proposta.'),
+            (editing?.mode === 'edit'
+              ? 'Impossibile salvare la modifica.'
+              : 'Impossibile inviare la proposta.'),
         );
       },
     });

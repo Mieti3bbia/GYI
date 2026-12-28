@@ -188,7 +188,6 @@
                           "
                         />
                       </details>
-                      @let hours = proposal.stop.cancellationDeadlineHours;
                       <button
                         type="button"
                         class="secondary icon-button deadline-trigger"
@@ -201,13 +200,7 @@
                       >
                         <app-ui-icon name="clock" />
                         Cancellazione ·
-                        {{
-                          hours == null
-                            ? 'Sempre'
-                            : hours === 0
-                              ? 'Fino all’inizio'
-                              : hours + ' h prima'
-                        }}
+                        {{ cancellationText(proposal.stop.cancellationDeadlineHours, 'short') }}
                       </button>
                     </th>
                     <td>{{ proposal.itineraryTitle }}</td>

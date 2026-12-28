@@ -23,19 +23,25 @@ public sealed record EconomicStopInput(Guid ItineraryId, Guid DepartureStopId, G
     string Name, string Description, decimal Latitude, decimal Longitude, decimal Price, PricingType PricingType,
     EconomicStopTimeRange[]? Availability = null, int? DurationMinutes = null, int? CancellationDeadlineHours = null)
 {
-    // Older clients omit the deadline on a revision. Only an explicit null clears the saved value.
+    // Omission means keep the saved deadline. Only an explicit null clears it.
     internal bool ClearCancellationDeadline { get; init; }
 
-    /// <summary>Only the terms of cancellation can change without a new moderation decision.</summary>
-    internal bool MatchesReviewedContent(EconomicStopVariant current)
-    {
-        var sameAvailability = current.Availability is null
-            ? Availability is null
-            : Availability is not null && current.Availability.SequenceEqual(Availability);
-        return sameAvailability && current == new EconomicStopVariant(current.Id, DepartureStopId, ArrivalStopId,
-            Name, Description, Latitude, Longitude, Price, PricingType, current.Availability, DurationMinutes,
-            current.CancellationDeadlineHours);
-    }
+    internal EconomicStopInput ForRevisionOf(EconomicStopVariant current) =>
+        CancellationDeadlineHours is null && !ClearCancellationDeadline
+            ? this with { CancellationDeadlineHours = current.CancellationDeadlineHours }
+            : this;
+
+    /// <summary>Compare the fields subject to editorial review. A deadline is independent of that decision.</summary>
+    internal bool MatchesReviewedContent(EconomicStopVariant current) =>
+        DepartureStopId == current.DepartureStopId && ArrivalStopId == current.ArrivalStopId &&
+        Name == current.Name && Description == current.Description &&
+        Latitude == current.Latitude && Longitude == current.Longitude &&
+        Price == current.Price && PricingType == current.PricingType &&
+        DurationMinutes == current.DurationMinutes && MatchesAvailability(current.Availability);
+
+    // Unspecified availability and an explicitly closed week have different meanings.
+    private bool MatchesAvailability(EconomicStopTimeRange[]? current) =>
+        Availability is null ? current is null : current is not null && Availability.SequenceEqual(current);
 }
 
 /// <summary>Experience details shared between proposal views and the public optional route choices.</summary>

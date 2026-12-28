@@ -1,22 +1,7 @@
 import { Component, input } from '@angular/core';
 import type { EconomicStopTiming } from '../api/itinerary';
+import { cancellationText, weekdays } from '../ui/format';
 import { UiIcon } from '../ui/ui-icon';
-
-export function cancellationText(hours: number | null | undefined): string {
-  if (hours == null) return 'Cancellazione possibile in qualsiasi momento.';
-  if (hours === 0) return 'Cancellazione possibile fino all’inizio dell’esperienza.';
-  return `Cancellazione possibile fino a ${hours} ${hours === 1 ? 'ora' : 'ore'} prima dell’inizio.`;
-}
-
-export const weekdays = [
-  'Lunedì',
-  'Martedì',
-  'Mercoledì',
-  'Giovedì',
-  'Venerdì',
-  'Sabato',
-  'Domenica',
-];
 
 @Component({
   selector: 'app-experience-timing',

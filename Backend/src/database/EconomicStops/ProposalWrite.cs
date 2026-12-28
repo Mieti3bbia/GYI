@@ -7,7 +7,7 @@ using static FYI.Managers.Database.ProposalRows;
 
 namespace FYI.Managers.Database;
 
-/// <summary>Persists submissions and revisions after ProposalService has locked the itinerary.</summary>
+/// <summary>SQL for submissions and revisions within the caller's transaction.</summary>
 internal sealed class ProposalWrite(NpgsqlTransaction transaction, Guid itineraryId)
 {
     // Use the same directed pair to validate the segment and capture both endpoint labels.
@@ -79,7 +79,7 @@ internal sealed class ProposalWrite(NpgsqlTransaction transaction, Guid itinerar
         return await insert.ExecuteScalarAsync(ct) as Guid?;
     }
 
-    // Keep revision, moderation data and package eligibility intact. The history trigger records real changes.
+    // Also used by the standalone owner action, regardless of proposal status.
     internal static async Task<bool> SetDeadlineAsync(NpgsqlTransaction tx, Guid actor, Guid proposalId,
         int? hours, CancellationToken ct)
     {
@@ -89,26 +89,13 @@ internal sealed class ProposalWrite(NpgsqlTransaction transaction, Guid itinerar
             """);
         update.Parameters.AddWithValue("proposal", proposalId);
         update.Parameters.AddWithValue("actor", actor);
-        update.Parameters.AddWithValue("deadline", NpgsqlDbType.Integer, (object?)hours ?? DBNull.Value);
+        AddDeadline(update, hours);
         return await update.ExecuteNonQueryAsync(ct) == 1;
     }
 
-    internal async Task<ProposalWriteResult> ReviseAsync(Guid actor, Guid proposalId, int revision,
-        EconomicStopInput input, CancellationToken ct)
+    /// <summary>Replaces the locked proposal in place and requests a new editorial decision.</summary>
+    internal async Task<bool> ReplaceContentAsync(Guid proposalId, EconomicStopInput input, CancellationToken ct)
     {
-        var current = await ReadRevisionAsync(actor, proposalId, ct);
-        if (current is null) return ProposalWriteResult.NotFound;
-        var (stop, status, version) = current.Value;
-        if (status is not ("pending" or "approved") || version != revision) return ProposalWriteResult.Changed;
-        if (input.CancellationDeadlineHours is null && !input.ClearCancellationDeadline)
-            input = input with { CancellationDeadlineHours = stop.CancellationDeadlineHours };
-        if (input.MatchesReviewedContent(stop))
-        {
-            if (input.CancellationDeadlineHours == stop.CancellationDeadlineHours) return ProposalWriteResult.Unchanged;
-            return await SetDeadlineAsync(transaction, actor, proposalId, input.CancellationDeadlineHours, ct)
-                ? ProposalWriteResult.Saved : ProposalWriteResult.NotFound;
-        }
-
         // The history trigger snapshots the old row. Keep the ID, bump the revision and clear any decision.
         await using var update = transaction.Command($"""
             UPDATE fyi.economic_stop_proposal p
@@ -124,12 +111,10 @@ internal sealed class ProposalWrite(NpgsqlTransaction transaction, Guid itinerar
             """);
         AddStopInput(update, input);
         update.Parameters.AddWithValue("proposal", proposalId);
-        return await update.ExecuteNonQueryAsync(ct) == 1
-            ? ProposalWriteResult.Saved
-            : ProposalWriteResult.InvalidSegment;
+        return await update.ExecuteNonQueryAsync(ct) == 1;
     }
 
-    private async Task<(EconomicStopVariant Stop, string Status, int Revision)?> ReadRevisionAsync(
+    internal async Task<(EconomicStopVariant Stop, string Status, int Revision)?> LockRevisionAsync(
         Guid actor, Guid proposalId, CancellationToken ct)
     {
         await using var current = transaction.Command($"""
@@ -161,6 +146,9 @@ internal sealed class ProposalWrite(NpgsqlTransaction transaction, Guid itinerar
         command.Parameters.AddWithValue("availability", NpgsqlDbType.Jsonb,
             input.Availability is null ? DBNull.Value : JsonSerializer.Serialize(input.Availability, JsonOptions));
         command.Parameters.AddWithValue("duration", NpgsqlDbType.Integer, (object?)input.DurationMinutes ?? DBNull.Value);
-        command.Parameters.AddWithValue("deadline", NpgsqlDbType.Integer, (object?)input.CancellationDeadlineHours ?? DBNull.Value);
+        AddDeadline(command, input.CancellationDeadlineHours);
     }
+
+    private static void AddDeadline(NpgsqlCommand command, int? hours) =>
+        command.Parameters.AddWithValue("deadline", NpgsqlDbType.Integer, (object?)hours ?? DBNull.Value);
 }

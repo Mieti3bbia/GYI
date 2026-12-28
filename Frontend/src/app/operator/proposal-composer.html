@@ -298,7 +298,7 @@
                   <button
                     type="button"
                     class="secondary"
-                    (click)="draft.removeRange(index)"
+                    (click)="draft.schedule.ranges.removeAt(index)"
                     [attr.aria-label]="'Rimuovi fascia ' + (index + 1)"
                   >
                     Rimuovi
@@ -306,10 +306,10 @@
                 </div>
               }
             </div>
-            <button type="button" class="secondary" (click)="draft.addRange()">
+            <button type="button" class="secondary" (click)="draft.schedule.add()">
               Aggiungi fascia
             </button>
-            @if (draft.availabilityError(); as error) {
+            @if (draft.schedule.error(); as error) {
               <p class="error" role="alert">{{ error }}</p>
             }
           }
@@ -328,7 +328,7 @@
               !destination.selectedSegment() ||
               destination.sameCopySegment() ||
               form.invalid ||
-              !!draft.availabilityError() ||
+              !!draft.schedule.error() ||
               change === 'unchanged'
             "
           >

@@ -15,6 +15,12 @@ internal static class PackageRows
                array_agg(p.id ORDER BY m.position), array_agg(m.name ORDER BY m.position),
                array_agg(m.price ORDER BY m.position), array_agg(p.cancellation_deadline_hours ORDER BY m.position),
         """;
+    // All projections share the offer, four ordered member arrays and two moderation fields.
+    // The history query appends the author and timestamps after that common prefix.
+    private const int Members = 11;
+    private const int Moderation = Members + 4;
+    private const int History = Moderation + 2;
+
     private const string Tables = """
         FROM fyi.experience_package b
         JOIN fyi.itinerary i ON i.id = b.itinerary_id
@@ -78,25 +84,28 @@ internal static class PackageRows
         while (await reader.ReadAsync(ct))
         {
             var offer = ReadPackage(reader);
-            var reviewedAt = ReadNullable<DateTime>(reader, 20);
+            var reviewedAt = ReadNullable<DateTime>(reader, History + 3);
             var outcome = offer.ReviewOutcome(reviewedAt);
-            entries.Add(new(offer, reader.GetGuid(17), offer.OperatorName!, reader.GetDateTime(18), outcome,
-                ReadNullable<Guid>(reader, 19), reviewedAt, ReadNullable<DateTime>(reader, 21),
-                ReadNullable<DateTime>(reader, 22)));
+            entries.Add(new(offer, reader.GetGuid(History), offer.OperatorName!, reader.GetDateTime(History + 1),
+                outcome, ReadNullable<Guid>(reader, History + 2), reviewedAt,
+                ReadNullable<DateTime>(reader, History + 4), ReadNullable<DateTime>(reader, History + 5)));
         }
         return entries;
     }
 
-    private static ExperiencePackage ReadPackage(NpgsqlDataReader reader)
-    {
-        var ids = reader.GetFieldValue<Guid[]>(11);
-        var names = reader.GetFieldValue<string[]>(12);
-        var prices = reader.GetFieldValue<decimal[]>(13);
-        // A deadline belongs to the individual experience and can change independently of the offer.
-        var deadlines = reader.GetFieldValue<int?[]>(14);
-        var items = ids.Select((id, index) => new PackageItem(id, names[index], prices[index], deadlines[index])).ToArray();
-        return new(reader.GetGuid(0), reader.GetString(1), reader.GetDecimal(2), reader.GetString(3),
+    private static ExperiencePackage ReadPackage(NpgsqlDataReader reader) =>
+        new(reader.GetGuid(0), reader.GetString(1), reader.GetDecimal(2), reader.GetString(3),
             reader.GetInt32(4), reader.GetGuid(5), reader.GetString(6), reader.GetGuid(7), reader.GetGuid(8),
-            reader.GetString(9), reader.GetString(10), items, ReadText(reader, 15), ReadText(reader, 16));
+            reader.GetString(9), reader.GetString(10), ReadMembers(reader),
+            ReadText(reader, Moderation), ReadText(reader, Moderation + 1));
+
+    private static PackageItem[] ReadMembers(NpgsqlDataReader reader)
+    {
+        var ids = reader.GetFieldValue<Guid[]>(Members);
+        var names = reader.GetFieldValue<string[]>(Members + 1);
+        var prices = reader.GetFieldValue<decimal[]>(Members + 2);
+        // A deadline belongs to the individual experience and can change independently of the offer.
+        var deadlines = reader.GetFieldValue<int?[]>(Members + 3);
+        return ids.Select((id, index) => new PackageItem(id, names[index], prices[index], deadlines[index])).ToArray();
     }
 }

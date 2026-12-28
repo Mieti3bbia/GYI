@@ -1,5 +1,45 @@
 import type { EconomicStop, ExperiencePackage, ItineraryDetail } from '../api/itinerary';
 
+/** Reuse the anonymous link while the visit order, package versions and comparison prices stay the same. */
+export interface ShareSelection {
+  experienceIds: string[];
+  packageIds: string[];
+  currentRevisions: number[];
+  originalRevisions: number[];
+}
+
+function sameOrder<T>(a: T[], b: T[]): boolean {
+  return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
+export function sameSelection(a: ShareSelection, b: ShareSelection): boolean {
+  return (
+    sameOrder(a.experienceIds, b.experienceIds) &&
+    sameOrder(a.packageIds, b.packageIds) &&
+    sameOrder(a.currentRevisions, b.currentRevisions) &&
+    sameOrder(a.originalRevisions, b.originalRevisions)
+  );
+}
+
+/** Deadlines can change independently of package revisions. Keep the tourist's visit order. */
+export function refreshDeadlines(
+  current: ItineraryDetail,
+  incoming: ItineraryDetail,
+): ItineraryDetail {
+  if (!current.variants?.length || !incoming.variants?.length) return current;
+  const deadlines = new Map(
+    incoming.variants.map((item) => [item.id, item.cancellationDeadlineHours ?? null]),
+  );
+  const variants = current.variants.map((item) => {
+    const hours = deadlines.get(item.id);
+    if (hours === undefined || hours === (item.cancellationDeadlineHours ?? null)) return item;
+    return { ...item, cancellationDeadlineHours: hours };
+  });
+  return sameOrder(variants, current.variants)
+    ? current
+    : { ...current, variants, packages: incoming.packages };
+}
+
 /** Match both endpoints of each directed segment, preserving catalog order. */
 export function routeLegs(detail: ItineraryDetail | null) {
   if (!detail) return [];

@@ -5,8 +5,15 @@ import type {
   ItineraryDetail,
   PackageChange,
 } from '../api/itinerary';
-import { reconcilePackages, type MissingPackage } from './visit-packages';
-import { routeLegs, selectLeg, visitCosts } from './visit-route';
+import { originalRevisions, reconcilePackages, type MissingPackage } from './visit-packages';
+import {
+  refreshDeadlines,
+  routeLegs,
+  sameSelection,
+  selectLeg,
+  visitCosts,
+  type ShareSelection,
+} from './visit-route';
 
 /** One visit order for the timeline, the map and the cost summary. */
 export class VisitPlan {
@@ -69,7 +76,11 @@ export class VisitPlan {
       unavailable: this.missingPackages(),
       modifications: this.modifiedPackages(),
     });
-    if (!update) return this.refreshDeadlines(current, detail);
+    if (!update) {
+      const refreshed = refreshDeadlines(current, detail);
+      this.itinerary.set(refreshed);
+      return refreshed !== current;
+    }
 
     this.missingPackages.set(update.missing);
     const singles = this.economicStops()
@@ -77,22 +88,6 @@ export class VisitPlan {
       .filter((id) => !update.included.has(id));
     this.restore(detail, singles, update.packageIds, undefined, update.changes);
     return true;
-  }
-
-  /** Terms can change without a new offer revision. Keep the tourist's visit order and choices. */
-  private refreshDeadlines(current: ItineraryDetail, incoming: ItineraryDetail): boolean {
-    const deadlines = new Map(
-      incoming.variants?.map((item) => [item.id, item.cancellationDeadlineHours ?? null]),
-    );
-    let changed = false;
-    const variants = current.variants?.map((item) => {
-      const hours = deadlines.get(item.id);
-      if (hours === undefined || hours === (item.cancellationDeadlineHours ?? null)) return item;
-      changed = true;
-      return { ...item, cancellationDeadlineHours: hours };
-    });
-    if (changed) this.itinerary.set({ ...current, variants, packages: incoming.packages });
-    return changed;
   }
 
   packageBlocked(offer: ExperiencePackage): boolean {
@@ -141,6 +136,18 @@ export class VisitPlan {
     ]),
   );
   readonly economicStops = computed(() => this.route().flatMap(({ selected }) => selected));
+  readonly shareSelection = computed<ShareSelection>(
+    () => {
+      const packages = this.selectedPackages();
+      return {
+        experienceIds: this.economicStops().map((item) => item.id),
+        packageIds: packages.map((offer) => offer.id),
+        currentRevisions: packages.map((offer) => offer.revision),
+        originalRevisions: originalRevisions(packages, this.modifiedPackages()),
+      };
+    },
+    { equal: sameSelection },
+  );
   readonly charges = computed(() => [...this.selectedPackages(), ...this.economicStops()]);
   readonly costs = computed(() => visitCosts(this.charges()));
 

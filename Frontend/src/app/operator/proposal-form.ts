@@ -5,12 +5,12 @@ import type {
   EconomicStop,
   EconomicStopInput,
   EconomicStopSegment,
-  EconomicStopTimeRange,
   ExperiencePricing,
 } from '../api/itinerary';
 import { sameSegment } from '../itineraries';
 import { requiredText, hasCentPrecision } from '../stops/validators';
 import { deadlineControl, deadlineHours } from './deadline-field';
+import { ProposalSchedule } from './proposal-schedule';
 
 function amount(control: AbstractControl<number | null>) {
   const price = control.value;
@@ -21,6 +21,7 @@ function amount(control: AbstractControl<number | null>) {
 export class ProposalForm {
   private readonly builder = inject(FormBuilder);
 
+  readonly schedule = new ProposalSchedule();
   readonly form = this.builder.group({
     name: this.builder.nonNullable.control('', requiredText),
     description: this.builder.nonNullable.control('', requiredText),
@@ -49,8 +50,8 @@ export class ProposalForm {
       Validators.max(2147483647),
     ]),
     cancellationDeadlineHours: deadlineControl(),
-    availabilitySpecified: this.builder.nonNullable.control(false),
-    availability: this.builder.array<ReturnType<ProposalForm['createRange']>>([]),
+    availabilitySpecified: this.schedule.specified,
+    availability: this.schedule.ranges,
   });
 
   // Only name and coordinate changes affect the experience marker.
@@ -70,48 +71,6 @@ export class ProposalForm {
     });
   }
 
-  private createRange(range?: EconomicStopTimeRange) {
-    return this.builder.group({
-      day: this.builder.nonNullable.control(range?.day ?? 1),
-      start: this.builder.nonNullable.control(range?.start ?? ''),
-      end: this.builder.nonNullable.control(range?.end ?? ''),
-    });
-  }
-
-  addRange(): void {
-    this.form.controls.availability.push(this.createRange());
-  }
-
-  removeRange(index: number): void {
-    this.form.controls.availability.removeAt(index);
-  }
-
-  private availability(): EconomicStopTimeRange[] | null {
-    if (!this.form.controls.availabilitySpecified.value) return null;
-    return this.form.controls.availability
-      .getRawValue()
-      .sort((a, b) => a.day - b.day || a.start.localeCompare(b.start));
-  }
-
-  availabilityError(ranges = this.availability()): string | null {
-    if (!ranges) return null;
-    for (let i = 0; i < ranges.length; i++) {
-      const { day, start, end } = ranges[i];
-      if (
-        !Number.isInteger(day) ||
-        day < 1 ||
-        day > 7 ||
-        !/^([01]\d|2[0-3]):[0-5]\d$/.test(start) ||
-        !/^([01]\d|2[0-3]):[0-5]\d$/.test(end) ||
-        start >= end
-      )
-        return 'Inserisci fasce valide nello stesso giorno, con inizio precedente alla fine.';
-      if (i > 0 && ranges[i - 1].day === day && ranges[i - 1].end > start)
-        return 'Le fasce dello stesso giorno non possono sovrapporsi.';
-    }
-    return null;
-  }
-
   load(stop: EconomicStop): void {
     const {
       name,
@@ -123,9 +82,7 @@ export class ProposalForm {
       durationMinutes,
       availability,
     } = stop;
-    this.form.controls.availability.clear();
-    for (const range of availability ?? [])
-      this.form.controls.availability.push(this.createRange(range));
+    this.schedule.load(availability);
     this.form.reset({
       name,
       description,
@@ -142,7 +99,7 @@ export class ProposalForm {
 
   reset(): void {
     this.form.reset();
-    this.form.controls.availability.clear();
+    this.schedule.ranges.clear();
   }
 
   get deadline(): number | null {
@@ -161,7 +118,7 @@ export class ProposalForm {
       pricingType === current.pricingType &&
       (pricingType === 'Free' || price === current.price) &&
       durationMinutes === (current.durationMinutes ?? null) &&
-      JSON.stringify(this.availability()) === JSON.stringify(current.availability ?? null)
+      this.schedule.matches(current.availability)
     );
   }
 
@@ -170,9 +127,9 @@ export class ProposalForm {
       this.form.getRawValue();
     if (this.form.invalid) return null;
     const amountPerPerson = pricingType === 'Free' ? 0 : price;
-    const availability = this.availability();
+    const availability = this.schedule.value();
     if (
-      this.availabilityError(availability) ||
+      this.schedule.error() ||
       latitude === null ||
       longitude === null ||
       pricingType === null ||
