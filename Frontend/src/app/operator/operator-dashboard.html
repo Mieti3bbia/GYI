@@ -122,7 +122,7 @@
             </button>
           </div>
         </header>
-        @if (withdrawalNotice(); as notice) {
+        @if (proposalNotice(); as notice) {
           <p class="workspace-notice success" role="status">{{ notice }}</p>
         }
         @if (!list.proposals().length && !list.loading() && !list.loadError()) {
@@ -188,6 +188,27 @@
                           "
                         />
                       </details>
+                      @let hours = proposal.stop.cancellationDeadlineHours;
+                      <button
+                        type="button"
+                        class="secondary icon-button deadline-trigger"
+                        aria-haspopup="dialog"
+                        aria-controls="deadline-dialog"
+                        [attr.aria-label]="'Termine di cancellazione per ' + proposal.stop.name"
+                        title="Modifica il termine di cancellazione"
+                        [disabled]="list.loading() || saving() || !!editing()"
+                        (click)="deadlineDialog.show(proposal.stop)"
+                      >
+                        <app-ui-icon name="clock" />
+                        Cancellazione ·
+                        {{
+                          hours == null
+                            ? 'Sempre'
+                            : hours === 0
+                              ? 'Fino all’inizio'
+                              : hours + ' h prima'
+                        }}
+                      </button>
                     </th>
                     <td>{{ proposal.itineraryTitle }}</td>
                     <td>{{ proposal.departureName }} → {{ proposal.arrivalName }}</td>
@@ -293,6 +314,15 @@
     </main>
   </div>
 
+  <dialog
+    appDeadlineDialog
+    #deadlineDialog
+    id="deadline-dialog"
+    class="modal-dialog operator-dialog"
+    aria-labelledby="deadline-title"
+    [(saving)]="saving"
+    (saved)="deadlineSaved($event)"
+  ></dialog>
   <dialog
     #withdrawDialog
     class="modal-dialog operator-dialog withdrawal-dialog"

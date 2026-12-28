@@ -32,6 +32,12 @@ export class EconomicStopsApi {
     return this.http.put<void>(`${this.path}/mine/${id}`, { ...input, revision });
   }
 
+  setCancellationDeadline(id: string, cancellationDeadlineHours: number | null) {
+    return this.http.put<void>(`${this.path}/mine/${id}/cancellation-deadline`, {
+      cancellationDeadlineHours,
+    });
+  }
+
   /** Sends corrected data as a new proposal linked to the rejected original. */
   resubmitProposal(id: string, input: EconomicStopInput) {
     return this.http.post<{ id: string; status: 'pending' }>(

@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace GYI.src.dataModels;
 
 /// <summary>Prices of the individual experiences are for comparison only.</summary>
-public sealed record PackageItem(Guid Id, string Name, decimal Price);
+public sealed record PackageItem(Guid Id, string Name, decimal Price, int? CancellationDeadlineHours = null);
 
 /// <summary>One offer for a directed segment. Moderation details are private.</summary>
 public sealed record ExperiencePackage(

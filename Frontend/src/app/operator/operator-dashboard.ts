@@ -28,6 +28,7 @@ import { ProposalColumnHeader, ProposalTable } from '../ui/proposal-table';
 import { DialogClose } from '../ui/dialog-close';
 import { UiIcon } from '../ui/ui-icon';
 import { InboxDialog } from './inbox';
+import { DeadlineDialog } from './deadline-dialog';
 import { ProposalComposer, type ProposalEdit } from './proposal-composer';
 import { ExperienceTiming } from '../stops/experience-timing';
 import { OperatorPackages } from './operator-packages';
@@ -38,6 +39,7 @@ type Workspace = 'compose' | 'proposals' | 'packages';
 @Component({
   providers: [InboxState],
   imports: [
+    DeadlineDialog,
     DialogClose,
     ExperienceTiming,
     LogoutButton,
@@ -68,7 +70,7 @@ export class OperatorDashboard {
   protected readonly saving = signal(false);
   protected readonly withdrawal = signal<EconomicStopProposal | null>(null);
   protected readonly withdrawalError = signal<string | null>(null);
-  protected readonly withdrawalNotice = signal<string | null>(null);
+  protected readonly proposalNotice = signal<string | null>(null);
   protected readonly history = signal<{
     title: string;
     entries: EconomicStopProposalHistoryEntry[] | null;
@@ -210,6 +212,11 @@ export class OperatorDashboard {
     );
   }
 
+  protected deadlineSaved(name: string): void {
+    this.proposalNotice.set(`Termine di cancellazione aggiornato per «${name}».`);
+    this.refresh();
+  }
+
   protected showWithdrawal(proposal: EconomicStopProposal, dialog: HTMLDialogElement): void {
     if (this.saving() || this.list.loading() || !this.list.canWithdraw(proposal)) return;
     this.withdrawalError.set(null);
@@ -222,11 +229,11 @@ export class OperatorDashboard {
     if (!proposal || !this.list.canWithdraw(proposal) || this.saving() || this.list.loading())
       return;
     this.withdrawalError.set(null);
-    this.withdrawalNotice.set(null);
+    this.proposalNotice.set(null);
     this.performWrite(this.api.withdrawProposal(proposal.stop.id), {
       next: () => {
         if (this.editing()?.stop.id === proposal.stop.id) this.composer().cancelEdit();
-        this.withdrawalNotice.set(`«${proposal.stop.name}» ritirata.`);
+        this.proposalNotice.set(`«${proposal.stop.name}» ritirata.`);
         dialog.close();
         this.refresh();
       },

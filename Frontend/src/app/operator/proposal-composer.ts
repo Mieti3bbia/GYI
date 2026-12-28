@@ -23,6 +23,7 @@ import type { MapCoordinates } from '../map/map-stop';
 import { RouteMap } from '../map/route-map';
 import { weekdays } from '../stops/experience-timing';
 import { UiIcon } from '../ui/ui-icon';
+import { DeadlineField } from './deadline-field';
 import { ProposalDestination, type ProposalEdit } from './proposal-destination';
 import { ProposalForm } from './proposal-form';
 
@@ -31,7 +32,7 @@ export type { ProposalEdit } from './proposal-destination';
 /** Edits a new or existing proposal, including its selected segment and map preview. */
 @Component({
   selector: 'section[appProposalComposer]',
-  imports: [ReactiveFormsModule, RouteMap, UiIcon],
+  imports: [DeadlineField, ReactiveFormsModule, RouteMap, UiIcon],
   templateUrl: './proposal-composer.html',
   styleUrl: './proposal-composer.css',
 })
@@ -68,10 +69,18 @@ export class ProposalComposer {
     return { name: name?.trim() || 'Nuova tappa', latitude, longitude };
   });
 
-  protected unchanged(): boolean {
+  protected changeType(): 'content' | 'deadline' | 'unchanged' {
     const editing = this.editing();
     const segment = this.destination.selectedSegment();
-    return editing?.mode === 'edit' && !!segment && this.draft.matches(editing.stop, segment);
+    if (
+      editing?.mode !== 'edit' ||
+      !segment ||
+      !this.draft.matchesReviewedContent(editing.stop, segment)
+    )
+      return 'content';
+    return this.draft.deadline === (editing.stop.cancellationDeadlineHours ?? null)
+      ? 'unchanged'
+      : 'deadline';
   }
 
   focus(): void {
@@ -104,10 +113,23 @@ export class ProposalComposer {
     this.form.patchValue(position);
   }
 
-  private saveProposal(editing: ProposalEdit | null, input: EconomicStopInput) {
+  private saveProposal(
+    editing: ProposalEdit | null,
+    input: EconomicStopInput,
+    deadlineOnly: boolean,
+  ) {
     if (editing?.mode === 'edit') {
+      if (deadlineOnly) {
+        return this.api
+          .setCancellationDeadline(editing.stop.id, this.draft.deadline)
+          .pipe(map(() => ({ id: editing.stop.id, revision: editing.revision })));
+      }
+      // Another session can update the deadline without bumping the content revision.
+      const { cancellationDeadlineHours, ...content } = input;
+      const sameDeadline =
+        (cancellationDeadlineHours ?? null) === (editing.stop.cancellationDeadlineHours ?? null);
       return this.api
-        .reviseProposal(editing.stop.id, input, editing.revision)
+        .reviseProposal(editing.stop.id, sameDeadline ? content : input, editing.revision)
         .pipe(map(() => ({ id: editing.stop.id, revision: editing.revision + 1 })));
     }
 
@@ -123,13 +145,14 @@ export class ProposalComposer {
   protected submit(): void {
     const segment = this.destination.selectedSegment();
     const editing = this.editing();
+    const change = this.changeType();
     if (
       this.saving() ||
       this.loading() ||
       this.destination.loadingDetail() ||
       !segment ||
       this.destination.sameCopySegment() ||
-      this.unchanged()
+      change === 'unchanged'
     )
       return;
     const input = this.draft.read(this.itineraryId(), segment);
@@ -139,7 +162,8 @@ export class ProposalComposer {
     this.saveError.set(null);
     const copying = editing?.mode === 'copy';
     const revising = editing?.mode === 'edit';
-    this.performWrite(this.saveProposal(editing, input), {
+    const deadlineOnly = change === 'deadline';
+    this.performWrite(this.saveProposal(editing, input, deadlineOnly), {
       next: ({ id, revision }) => {
         // Keep the form bound to the saved row. Further changes use PUT even when the
         // proposal list has not refreshed yet or the operator changes the segment.
@@ -155,11 +179,13 @@ export class ProposalComposer {
         });
         this.form.markAsPristine();
         this.saved.set(
-          copying
-            ? 'Copia inviata e in attesa di approvazione.'
-            : revising
-              ? 'Modifica inviata e in attesa di approvazione.'
-              : 'Proposta inviata e in attesa di approvazione.',
+          deadlineOnly
+            ? 'Termine di cancellazione aggiornato. Lo stato della proposta è invariato.'
+            : copying
+              ? 'Copia inviata e in attesa di approvazione.'
+              : revising
+                ? 'Modifica inviata e in attesa di approvazione.'
+                : 'Proposta inviata e in attesa di approvazione.',
         );
         this.submitted.emit();
       },

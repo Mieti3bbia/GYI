@@ -81,6 +81,12 @@
   cursor: pointer;
 }
 
+.variant-card app-experience-timing {
+  display: block;
+  padding: 0.1rem 0.65rem 0.45rem;
+  font-size: 0.8rem;
+}
+
 /* The native checkbox toggles the entire card, except for links and order controls. */
 .variant-card input {
   position: absolute;

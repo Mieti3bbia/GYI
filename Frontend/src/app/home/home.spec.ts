@@ -436,11 +436,12 @@ describe('Home', () => {
       price: 0,
     };
     http.expectOne('/api/itineraries/public').flush([collaboration]);
-    http.expectOne('/api/itineraries/public/trip').flush({
+    const itinerary = {
       ...collaboration,
       stops: [...routeStops, { id: 'c', name: 'Belvedere' }],
       variants: [experience, unselected, museum, walk],
-    });
+    };
+    http.expectOne('/api/itineraries/public/trip').flush(itinerary);
     harness.detectChanges();
 
     const page = harness.routeNativeElement!;
@@ -486,6 +487,7 @@ describe('Home', () => {
     const summary = dialogIn(page, '#route-summary');
     page.querySelector<HTMLButtonElement>('.summary-trigger')!.click();
     expect(summary.open).toBe(true);
+    http.expectOne('/api/itineraries/public/trip').flush(itinerary);
     http
       .expectOne('/api/itineraries/public/trip/shares')
       .flush({ reference: 'example', expiresAt: '2030-01-01T00:00:00Z' });

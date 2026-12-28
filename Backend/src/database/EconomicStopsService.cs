@@ -58,6 +58,10 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource) : IEconomi
             outcome => outcome.Result == ProposalWriteResult.Saved, ct);
 
     /// <inheritdoc />
+    public Task<bool> SetCancellationDeadlineAsync(Guid actor, Guid proposalId, int? hours, CancellationToken ct) =>
+        dataSource.WriteAsync(tx => ProposalWrite.SetDeadlineAsync(tx, actor, proposalId, hours, ct), saved => saved, ct);
+
+    /// <inheritdoc />
     public Task<ProposalWriteResult> ReviseAsync(Guid actor, Guid proposalId, int revision,
         EconomicStopInput input, CancellationToken ct) =>
         dataSource.WriteAsync(

@@ -4,6 +4,23 @@ using GYI.src.dataModels;
 
 namespace FYI.Controllers;
 
+/// <summary>Omission preserves an existing term. An explicit null removes it, while zero means until the start.</summary>
+public record CancellationDeadlineInput
+{
+    [JsonNumberHandling(JsonNumberHandling.Strict)]
+    public int? CancellationDeadlineHours
+    {
+        get;
+        init
+        {
+            field = value;
+            DeadlineSpecified = true;
+        }
+    }
+
+    internal bool DeadlineSpecified { get; private init; }
+}
+
 /// <summary>The HTTP payload for proposing or revising an experience on an itinerary segment.</summary>
 /// <param name="ItineraryId">The target itinerary.</param>
 /// <param name="DepartureStopId">The first fixed stop of the directed segment.</param>
@@ -19,7 +36,7 @@ namespace FYI.Controllers;
 public sealed record ProposeEconomicStop(Guid ItineraryId, Guid DepartureStopId, Guid ArrivalStopId,
     string? Name, string? Description, decimal? Latitude, decimal? Longitude, decimal? Price,
     [Range(1, int.MaxValue)] int? Revision = null,
-    EconomicStopTimeRange?[]? Availability = null, int? DurationMinutes = null)
+    EconomicStopTimeRange?[]? Availability = null, int? DurationMinutes = null) : CancellationDeadlineInput
 {
     /// <summary>Free or Paid. Only omission enables the price-only contract used by earlier clients.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

@@ -78,12 +78,12 @@ export class PublicCatalog {
     this.detailRequests.next(id);
   }
 
-  get checkingPackages(): boolean {
+  get checkingAvailability(): boolean {
     return !!this.availability && !this.availability.closed;
   }
 
   /** A summary opened during a background check always requests a fresh snapshot. */
-  refreshPackages(checked: (changed: boolean) => void): void {
+  refreshAvailability(checked: (changed: boolean) => void): void {
     this.availability?.unsubscribe();
     this.availability = this.api
       .publicDetail(this.selectedId())
@@ -97,7 +97,7 @@ export class PublicCatalog {
           if (error.status === 404 || error.status === 410) {
             this.plan.reset();
             this.detailError.set(true);
-          } else this.availabilityError.set(this.plan.selectedPackages().length > 0);
+          } else this.availabilityError.set(this.plan.experienceCount() > 0);
         },
       });
   }

@@ -179,6 +179,32 @@ public sealed partial class PackageTests : ApiTest
     }
 
     [TestMethod]
+    public async Task MemberCancellationDeadlineChangesAreLiveAndDoNotInvalidateThePackage()
+    {
+        var (editor, owner, route, _, first, second) = await PairAsync();
+        var id = await CreateAsync(owner, Offer(second, first));
+        await ApproveAsync(editor, route, id);
+        var selection = new CreateSharedRoute([], [id]);
+        var share = await SendAsync<RouteReference>(NewClient(), HttpMethod.Post, $"{Public}/{route}/shares",
+            selection, HttpStatusCode.Created);
+        await ExpectAsync(owner, HttpMethod.Put, $"{Proposals}/mine/{first}/cancellation-deadline",
+            HttpStatusCode.NoContent, new { cancellationDeadlineHours = 24 });
+        var summary = await SendAsync<VisitSelection>(NewClient(), HttpMethod.Post, $"{Public}/{route}/summary", selection);
+        var link = await GetAsync<SharedRouteSummary>(NewClient(), $"{Itineraries}/shared/{share.Reference}");
+        Assert.AreEqual(30m, summary.TotalPrice);
+        Assert.AreEqual(30m, link.TotalPrice);
+        Assert.AreEqual(id, link.SelectedPackageIds.Single());
+        Assert.HasCount(0, link.ModifiedPackages);
+        foreach (var package in new[] { summary.Packages.Single(), link.Itinerary.Packages.Single() })
+        {
+            Assert.AreEqual("approved", package.Status);
+            Assert.AreEqual(1, package.Revision);
+            CollectionAssert.AreEqual(new int?[] { null, 24 },
+                package.Experiences.Select(item => item.CancellationDeadlineHours).ToArray());
+        }
+    }
+
+    [TestMethod]
     public async Task RemovingAMemberInvalidatesAPackageAwaitingReview()
     {
         var (editor, owner, route, _, first, second) = await PairAsync();

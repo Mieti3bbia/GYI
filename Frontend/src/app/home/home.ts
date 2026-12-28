@@ -63,9 +63,9 @@ export class Home {
     merge(fromEvent(window, 'focus'), timer(30000, 30000))
       .pipe(takeUntilDestroyed())
       .subscribe(() => {
-        if (document.hidden || this.catalog.checkingPackages) return;
-        if (this.plan.itinerary()?.packages?.length || this.plan.unavailablePackages().length)
-          this.checkPackages();
+        if (document.hidden || this.catalog.checkingAvailability) return;
+        if (this.plan.itinerary()?.variants?.length || this.plan.unavailablePackages().length)
+          this.checkAvailability();
       });
 
     this.catalog.search();
@@ -119,13 +119,13 @@ export class Home {
 
   protected openSummary(): void {
     this.dialog()?.nativeElement.showModal();
-    if (this.plan.selectedPackages().length) this.checkPackages(true);
+    if (this.plan.experienceCount()) this.checkAvailability(true);
     else this.sharing()?.prepare();
   }
 
   /** Recheck a live selection on return to the tab and before a link is created. */
-  private checkPackages(opening = false): void {
-    this.catalog.refreshPackages((changed) => {
+  private checkAvailability(opening = false): void {
+    this.catalog.refreshAvailability((changed) => {
       if (changed) {
         if (!this.plan.mappedStops().some((stop) => stop.id === this.activeStopId()))
           this.activeStopId.set(null);
@@ -143,11 +143,12 @@ export class Home {
     this.plan.selectPackage(id, checked);
     this.activeStopId.set(null);
     this.closeStopCard();
-    if (!this.plan.selectedPackages().length) this.catalog.availabilityError.set(false);
+    if (!this.plan.experienceCount()) this.catalog.availabilityError.set(false);
   }
 
   protected toggleVariant(id: string, checked: boolean): void {
     this.plan.select(id, checked);
+    if (!this.plan.experienceCount()) this.catalog.availabilityError.set(false);
     if (checked) {
       this.activeStopId.set(id);
       this.closeStopCard();

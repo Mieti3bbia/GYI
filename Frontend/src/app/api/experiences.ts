@@ -12,6 +12,8 @@ export interface EconomicStopTimeRange {
 export interface EconomicStopTiming {
   availability?: EconomicStopTimeRange[] | null;
   durationMinutes?: number | null;
+  /** Null allows cancellation at any time. Zero allows it up to the start. */
+  cancellationDeadlineHours?: number | null;
 }
 
 export interface ExperiencePricing {

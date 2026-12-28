@@ -5,7 +5,7 @@ using GYI.src.dataModels;
 namespace FYI.Controllers;
 
 /// <summary>Destination and optional changes to the operator's current proposal.</summary>
-public sealed record CopyEconomicStop(Guid ItineraryId, Guid DepartureStopId, Guid ArrivalStopId)
+public sealed record CopyEconomicStop(Guid ItineraryId, Guid DepartureStopId, Guid ArrivalStopId) : CancellationDeadlineInput
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public CopyField<string?> Name { get; init; }
@@ -39,7 +39,10 @@ public sealed record CopyEconomicStop(Guid ItineraryId, Guid DepartureStopId, Gu
         var proposal = new ProposeEconomicStop(ItineraryId, DepartureStopId, ArrivalStopId,
             Name.Or(original.Name), Description.Or(original.Description),
             Latitude.Or(original.Latitude), Longitude.Or(original.Longitude), price,
-            Availability: Availability.Or(original.Availability), DurationMinutes: DurationMinutes.Or(original.DurationMinutes));
+            Availability: Availability.Or(original.Availability), DurationMinutes: DurationMinutes.Or(original.DurationMinutes))
+        {
+            CancellationDeadlineHours = DeadlineSpecified ? CancellationDeadlineHours : original.CancellationDeadlineHours
+        };
 
         if (PricingType.IsSpecified) return proposal with { PricingType = PricingType.Value };
         // A price-only change uses the same legacy contract as US07.

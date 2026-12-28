@@ -10,6 +10,7 @@ import type {
 } from '../api/itinerary';
 import { sameSegment } from '../itineraries';
 import { requiredText, hasCentPrecision } from '../stops/validators';
+import { deadlineControl, deadlineHours } from './deadline-field';
 
 function amount(control: AbstractControl<number | null>) {
   const price = control.value;
@@ -47,6 +48,7 @@ export class ProposalForm {
       Validators.pattern(/^\d+$/),
       Validators.max(2147483647),
     ]),
+    cancellationDeadlineHours: deadlineControl(),
     availabilitySpecified: this.builder.nonNullable.control(false),
     availability: this.builder.array<ReturnType<ProposalForm['createRange']>>([]),
   });
@@ -132,6 +134,7 @@ export class ProposalForm {
       pricingType,
       price: pricingType === 'Paid' ? price : null,
       durationMinutes: durationMinutes ?? null,
+      cancellationDeadlineHours: stop.cancellationDeadlineHours?.toString() ?? '',
       availabilitySpecified: availability != null,
       availability: availability ?? [],
     });
@@ -142,7 +145,11 @@ export class ProposalForm {
     this.form.controls.availability.clear();
   }
 
-  matches(current: EconomicStop, segment: EconomicStopSegment): boolean {
+  get deadline(): number | null {
+    return deadlineHours(this.form.controls.cancellationDeadlineHours);
+  }
+
+  matchesReviewedContent(current: EconomicStop, segment: EconomicStopSegment): boolean {
     const { name, description, latitude, longitude, pricingType, price, durationMinutes } =
       this.form.getRawValue();
     return (
@@ -185,6 +192,9 @@ export class ProposalForm {
       price: amountPerPerson,
       ...(availability !== null ? { availability } : {}),
       ...(durationMinutes !== null ? { durationMinutes } : {}),
+      ...(this.deadline !== null || this.form.controls.cancellationDeadlineHours.dirty
+        ? { cancellationDeadlineHours: this.deadline }
+        : {}),
     };
   }
 }

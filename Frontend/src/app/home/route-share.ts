@@ -24,6 +24,7 @@ export class RouteShare implements OnChanges {
   private readonly document = inject(DOCUMENT);
   private readonly formatExpiry = timestampFormatter('short');
   private request?: Subscription;
+  private selectionKey = '';
   protected readonly link = signal<{
     url: string;
     encoded: string;
@@ -36,6 +37,15 @@ export class RouteShare implements OnChanges {
 
   // A change in order also creates a different route, even if the total stays the same.
   ngOnChanges(): void {
+    // Deadlines are read on consultation. Updating them alone keeps the existing anonymous link.
+    const key = JSON.stringify([
+      this.itineraryId(),
+      this.experiences().map((item) => item.id),
+      this.packages().map(({ id, revision }) => [id, revision]),
+      originalRevisions(this.packages(), this.changes()),
+    ]);
+    if (key === this.selectionKey) return;
+    this.selectionKey = key;
     this.request?.unsubscribe();
     this.link.set(null);
     this.creating.set(false);

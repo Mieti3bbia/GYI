@@ -103,6 +103,38 @@ describe('US10 · package summaries', () => {
   const reference = '8b60c10b-f9d7-444c-82bc-145c0a6de996';
   const expiresAt = new Date(Date.now() + 86400000).toISOString();
 
+  it('shows each new cancellation deadline inside a package without marking the offer as revised', async () => {
+    const harness = await RouterTestingHarness.create('/home');
+    const http = TestBed.inject(HttpTestingController);
+    const path = '/api/itineraries/public/trip';
+    http.expectOne('/api/itineraries/public').flush([collaboration]);
+    http.expectOne(path).flush(detail([original]));
+    harness.detectChanges();
+    const page = harness.routeNativeElement!;
+    const dialog = dialogIn(page, '#route-summary');
+    page.querySelector<HTMLInputElement>('.package-option input')!.click();
+    harness.detectChanges();
+    page.querySelector<HTMLButtonElement>('.summary-trigger')!.click();
+    http.expectOne(path).flush({
+      ...detail([original]),
+      variants: [
+        { ...experience, cancellationDeadlineHours: 12 },
+        { ...lunch, cancellationDeadlineHours: 0 },
+        walk,
+      ],
+    });
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    const share = http.expectOne(path + '/shares');
+    expect(share.request.body).toEqual({ experienceIds: [], packageIds: [original.id] });
+    share.flush({ reference, expiresAt });
+    const content = dialog.querySelector('.summary-package')!.textContent;
+    expect(content).toContain('12 ore prima');
+    expect(content).toContain('fino all’inizio');
+    expect(dialog.querySelector('.modified-package')).toBeNull();
+    expect(dialog.querySelector('.route-total')?.textContent).toContain('35,00');
+  });
+
   it('rechecks the package on opening the dialog and sends the selected revision without a client price', async () => {
     const harness = await RouterTestingHarness.create('/home');
     const http = TestBed.inject(HttpTestingController);

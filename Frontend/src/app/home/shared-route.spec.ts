@@ -40,7 +40,11 @@ describe('Shared visit summary', () => {
     harness.detectChanges();
     const page = harness.routeNativeElement!;
     const dialog = dialogIn(page, '#route-summary');
-    const open = () => page.querySelector<HTMLButtonElement>('.summary-trigger')!.click();
+    const open = () => {
+      page.querySelector<HTMLButtonElement>('.summary-trigger')!.click();
+      if (page.querySelector('.variant-card.selected'))
+        http.expectOne('/api/itineraries/public/trip').flush(itinerary);
+    };
     const copy = () => dialog.querySelector<HTMLButtonElement>('app-route-share button')!.click();
     return { harness, http, page, dialog, open, copy };
   }
@@ -138,11 +142,54 @@ describe('Shared visit summary', () => {
     expect(dialog.querySelector('input')).toBeNull();
   });
 
+  it('refreshes cancellation terms for singles without changing the order, cost or anonymous link', async () => {
+    const { harness, http, page, dialog, open } = await openHome();
+    const choice = page.querySelector<HTMLInputElement>('.variant-card input')!;
+    expect(page.querySelector('.variant-card .cancellation')?.textContent).toContain(
+      'in qualsiasi momento',
+    );
+    choice.click();
+    harness.detectChanges();
+    open();
+    http.expectOne(createUrl).flush({ reference, expiresAt });
+    harness.detectChanges();
+    for (const [hours, label] of [
+      [24, '24 ore prima'],
+      [1, '1 ora prima'],
+      [0, 'fino all’inizio'],
+      [null, 'in qualsiasi momento'],
+    ] as const) {
+      dialog.close();
+      page.querySelector<HTMLButtonElement>('.summary-trigger')!.click();
+      http.expectOne('/api/itineraries/public/trip').flush({
+        ...itinerary,
+        variants: [walk, lunch, { ...experience, cancellationDeadlineHours: hours }],
+      });
+      harness.detectChanges();
+      await harness.fixture.whenStable();
+      expect(page.querySelector('.variant-card .cancellation')?.textContent).toContain(label);
+      expect(dialog.querySelector('.summary-experiences .cancellation')?.textContent).toContain(
+        label,
+      );
+      expect(dialog.querySelector('.route-total strong')?.textContent).toContain('12,50');
+      expect(dialog.querySelector<HTMLInputElement>('input[readonly]')?.value).toContain(reference);
+      http.expectNone(createUrl);
+    }
+    dialog.close();
+    choice.click();
+    harness.detectChanges();
+    expect(page.querySelector('.variant-card.selected')).toBeNull();
+  });
+
   it('restores US13 anonymously in visit order and excludes unavailable, free and unselected items from the paid average', async () => {
     const harness = await RouterTestingHarness.create(address);
     const http = TestBed.inject(HttpTestingController);
     http.expectOne({ method: 'GET', url: openUrl }).flush({
       ...shared,
+      itinerary: {
+        ...itinerary,
+        variants: [{ ...experience, cancellationDeadlineHours: 6 }, lunch, walk],
+      },
       unavailableExperiences: ['Laboratorio'],
     });
     harness.detectChanges();
@@ -157,6 +204,7 @@ describe('Shared visit summary', () => {
     ).toEqual([walk.name, experience.name]);
     expect(page.querySelector('.route-total strong')?.textContent).toContain('12,50');
     expect(page.querySelector('.average')?.textContent).toContain('12,50');
+    expect(page.querySelector('.summary-experiences')?.textContent).toContain('6 ore prima');
     expect(page.querySelector('.unavailable')?.textContent).toContain('Laboratorio');
     expect(page.querySelector('.breakdown details')?.textContent).toContain(lunch.name);
     expect(page.querySelector('.ring strong')?.textContent).toBe('4');

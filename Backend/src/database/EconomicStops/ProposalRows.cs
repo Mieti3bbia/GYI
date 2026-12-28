@@ -14,9 +14,9 @@ internal static class ProposalRows
 {
     internal const string VariantColumns = """
         p.id, p.departure_stop_id, p.arrival_stop_id, p.name, p.description, p.latitude, p.longitude, p.price,
-        p.pricing_type, p.availability, p.duration_minutes
+        p.pricing_type, p.availability, p.duration_minutes, p.cancellation_deadline_hours
         """;
-    internal const int VariantColumnCount = 11;
+    internal const int VariantColumnCount = 12;
     internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private const string ProposalColumns = VariantColumns + """
         , p.itinerary_id, i.title, p.departure_name, p.arrival_name, p.status,
@@ -35,7 +35,7 @@ internal static class ProposalRows
             reader.GetDecimal(5), reader.GetDecimal(6), price, pricingType,
             reader.IsDBNull(9) ? null : JsonSerializer.Deserialize<EconomicStopTimeRange[]>(reader.GetString(9), JsonOptions)
                 ?? throw new JsonException("Invalid proposal availability."),
-            ReadNullable<int>(reader, 10));
+            ReadNullable<int>(reader, 10), ReadNullable<int>(reader, 11));
     }
 
     internal static async Task<IReadOnlyList<EconomicStopProposal>> GetByOperatorAsync(NpgsqlDataSource dataSource,

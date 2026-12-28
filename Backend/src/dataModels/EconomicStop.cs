@@ -18,14 +18,24 @@ public sealed record EconomicStopTimeRange(int Day, string? Start, string? End);
 /// <param name="PricingType">The validated tariff for the experience.</param>
 /// <param name="Availability">Weekly ranges, or null when unspecified; an empty array means closed all week.</param>
 /// <param name="DurationMinutes">The optional positive duration in minutes.</param>
+/// <param name="CancellationDeadlineHours">Hours before the start, or null for unrestricted cancellation.</param>
 public sealed record EconomicStopInput(Guid ItineraryId, Guid DepartureStopId, Guid ArrivalStopId,
     string Name, string Description, decimal Latitude, decimal Longitude, decimal Price, PricingType PricingType,
-    EconomicStopTimeRange[]? Availability = null, int? DurationMinutes = null)
+    EconomicStopTimeRange[]? Availability = null, int? DurationMinutes = null, int? CancellationDeadlineHours = null)
 {
-    /// <summary>Compares only editable data when deciding whether a revision changes the proposal.</summary>
-    internal EconomicStopVariant AsVariant(Guid proposalId) =>
-        new(proposalId, DepartureStopId, ArrivalStopId, Name, Description, Latitude, Longitude, Price,
-            PricingType, Availability, DurationMinutes);
+    // Older clients omit the deadline on a revision. Only an explicit null clears the saved value.
+    internal bool ClearCancellationDeadline { get; init; }
+
+    /// <summary>Only the terms of cancellation can change without a new moderation decision.</summary>
+    internal bool MatchesReviewedContent(EconomicStopVariant current)
+    {
+        var sameAvailability = current.Availability is null
+            ? Availability is null
+            : Availability is not null && current.Availability.SequenceEqual(Availability);
+        return sameAvailability && current == new EconomicStopVariant(current.Id, DepartureStopId, ArrivalStopId,
+            Name, Description, Latitude, Longitude, Price, PricingType, current.Availability, DurationMinutes,
+            current.CancellationDeadlineHours);
+    }
 }
 
 /// <summary>Experience details shared between proposal views and the public optional route choices.</summary>
@@ -40,9 +50,10 @@ public sealed record EconomicStopInput(Guid ItineraryId, Guid DepartureStopId, G
 /// <param name="PricingType">The tariff stored for this version of the experience.</param>
 /// <param name="Availability">Weekly ranges, or null when unspecified; an empty array means closed all week.</param>
 /// <param name="DurationMinutes">The optional positive duration in minutes.</param>
+/// <param name="CancellationDeadlineHours">Hours before the start, or null for unrestricted cancellation.</param>
 public sealed record EconomicStopVariant(Guid Id, Guid DepartureStopId, Guid ArrivalStopId,
     string Name, string Description, decimal Latitude, decimal Longitude, decimal Price, PricingType PricingType,
-    EconomicStopTimeRange[]? Availability = null, int? DurationMinutes = null);
+    EconomicStopTimeRange[]? Availability = null, int? DurationMinutes = null, int? CancellationDeadlineHours = null);
 
 /// <summary>A proposal in an operator or editor view, including its current moderation state.</summary>
 /// <param name="Stop">The proposed experience and segment IDs.</param>

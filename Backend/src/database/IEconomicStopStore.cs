@@ -97,7 +97,10 @@ public interface IEconomicStopStore
     Task<(ProposalWriteResult Result, Guid? Id)> ResubmitAsync(Guid actor, Guid proposalId,
         EconomicStopInput input, CancellationToken ct);
 
-    /// <summary>Revises an owned pending or approved proposal and returns it to pending review.</summary>
+    /// <summary>Sets or clears the cancellation term on an owned proposal without changing moderation.</summary>
+    Task<bool> SetCancellationDeadlineAsync(Guid actor, Guid proposalId, int? hours, CancellationToken ct);
+
+    /// <summary>Revises an owned proposal. Only changes to the moderated content require a new review.</summary>
     /// <param name="actor">The proposing operator's user ID.</param>
     /// <param name="proposalId">The proposal ID.</param>
     /// <param name="revision">The version read by the operator. A stale version prevents the write.</param>

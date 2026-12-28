@@ -23,7 +23,7 @@ export interface ExperiencePackage extends PackageInput, EconomicStopSegment {
   itineraryTitle: string;
   departureName: string;
   arrivalName: string;
-  experiences: Pick<EconomicStop, 'id' | 'name' | 'price'>[];
+  experiences: Pick<EconomicStop, 'id' | 'name' | 'price' | 'cancellationDeadlineHours'>[];
   individualTotal: number;
   operatorName?: string;
   rejectionReason?: string;

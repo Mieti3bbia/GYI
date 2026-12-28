@@ -69,7 +69,7 @@ export class VisitPlan {
       unavailable: this.missingPackages(),
       modifications: this.modifiedPackages(),
     });
-    if (!update) return false;
+    if (!update) return this.refreshDeadlines(current, detail);
 
     this.missingPackages.set(update.missing);
     const singles = this.economicStops()
@@ -77,6 +77,22 @@ export class VisitPlan {
       .filter((id) => !update.included.has(id));
     this.restore(detail, singles, update.packageIds, undefined, update.changes);
     return true;
+  }
+
+  /** Terms can change without a new offer revision. Keep the tourist's visit order and choices. */
+  private refreshDeadlines(current: ItineraryDetail, incoming: ItineraryDetail): boolean {
+    const deadlines = new Map(
+      incoming.variants?.map((item) => [item.id, item.cancellationDeadlineHours ?? null]),
+    );
+    let changed = false;
+    const variants = current.variants?.map((item) => {
+      const hours = deadlines.get(item.id);
+      if (hours === undefined || hours === (item.cancellationDeadlineHours ?? null)) return item;
+      changed = true;
+      return { ...item, cancellationDeadlineHours: hours };
+    });
+    if (changed) this.itinerary.set({ ...current, variants, packages: incoming.packages });
+    return changed;
   }
 
   packageBlocked(offer: ExperiencePackage): boolean {

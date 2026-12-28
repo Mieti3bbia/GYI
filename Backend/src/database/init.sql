@@ -226,6 +226,8 @@ ALTER TABLE fyi.economic_stop_proposal
     ADD COLUMN IF NOT EXISTS copied_from_id uuid,
     ADD COLUMN IF NOT EXISTS availability jsonb,
     ADD COLUMN IF NOT EXISTS duration_minutes integer,
+    -- US11. Existing experiences have no cancellation restriction. Zero is a distinct, valid value.
+    ADD COLUMN IF NOT EXISTS cancellation_deadline_hours integer CHECK (cancellation_deadline_hours >= 0),
     DROP CONSTRAINT IF EXISTS economic_stop_proposal_availability_check,
     ADD CONSTRAINT economic_stop_proposal_availability_check
         CHECK (availability IS NULL OR jsonb_typeof(availability) = 'array'),

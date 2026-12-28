@@ -30,6 +30,30 @@ public sealed class EconomicStopsControllerTests
     }
 
     [TestMethod]
+    [DataRow(0, true, 204)]
+    [DataRow(24, false, 404)]
+    [DataRow(null, true, 204)]
+    public async Task CancellationUsesOnlyTheAuthenticatedOperatorAndTheRequestedProposal(int? hours, bool saved, int status)
+    {
+        using var store = SingleCall<IEconomicStopStore>.Expect(nameof(IEconomicStopStore.SetCancellationDeadlineAsync),
+            Task.FromResult(saved), Actor, Proposal, hours, CancellationToken.None);
+        var result = await Controller(store.Object, method: "PUT").SetCancellationDeadline(Proposal,
+            new() { CancellationDeadlineHours = hours }, default);
+        Status(result, status);
+    }
+
+    [TestMethod]
+    public async Task MissingOrNegativeCancellationTermsCannotReachTheStore()
+    {
+        using var store = SingleCall<IEconomicStopStore>.NoCalls();
+        const string field = "cancellationDeadlineHours";
+        Validation(await Controller(store.Object).Submit(Input with { CancellationDeadlineHours = -1 }, default), field);
+        Validation(await Controller(store.Object).SetCancellationDeadline(Proposal, new(), default), field);
+        Validation(await Controller(store.Object).SetCancellationDeadline(Proposal,
+            new() { CancellationDeadlineHours = -1 }, default), field);
+    }
+
+    [TestMethod]
     [DataRow(ProposalWriteResult.Saved, 201)]
     [DataRow(ProposalWriteResult.NotFound, 404)]
     [DataRow(ProposalWriteResult.Closed, 409)]

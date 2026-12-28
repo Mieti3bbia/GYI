@@ -20,6 +20,12 @@ internal static class ProposalInputValidation
             state.AddModelError("segment", "Scegli un segmento del percorso.");
     }
 
+    internal static void ValidateDeadline(ModelStateDictionary state, CancellationDeadlineInput input)
+    {
+        if (input.CancellationDeadlineHours is < 0)
+            state.AddModelError("cancellationDeadlineHours", "Inserisci un numero intero di ore maggiore o uguale a zero.");
+    }
+
     /// <summary>Validates all fields before building the normalized proposal passed to the store.</summary>
     internal static EconomicStopInput? Read(ModelStateDictionary state, ProposeEconomicStop input)
     {
@@ -30,12 +36,16 @@ internal static class ProposalInputValidation
         ValidateDestination(state, input.ItineraryId, input.DepartureStopId, input.ArrivalStopId);
         if (input.DurationMinutes is <= 0)
             state.AddModelError("durationMinutes", "Inserisci una durata positiva in minuti interi.");
+        ValidateDeadline(state, input);
 
         var availability = ReadAvailability(state, input.Availability);
 
         return state.IsValid ? new(input.ItineraryId, input.DepartureStopId, input.ArrivalStopId,
             input.Name!.Trim(), input.Description!.Trim(), input.Latitude!.Value, input.Longitude!.Value,
-            price, pricingType, availability, input.DurationMinutes) : null;
+            price, pricingType, availability, input.DurationMinutes, input.CancellationDeadlineHours)
+        {
+            ClearCancellationDeadline = input.Revision.HasValue && input.DeadlineSpecified && input.CancellationDeadlineHours is null
+        } : null;
     }
 
     private static (PricingType Type, decimal Price) ReadPricing(ModelStateDictionary state, ProposeEconomicStop input)

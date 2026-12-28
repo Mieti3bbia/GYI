@@ -74,7 +74,21 @@ public sealed partial class EconomicStopsController(SecurityManager security, IE
         };
     }
 
-    /// <summary>Validates an operator's replacement details and returns a saved proposal to pending.</summary>
+    /// <summary>Updates just the cancellation term on an owned proposal in any state, including closed routes.</summary>
+    [Authorize(Roles = SecurityManager.OperatorRole)]
+    [HttpPut("mine/{proposalId:guid}/cancellation-deadline")]
+    public async Task<IActionResult> SetCancellationDeadline(Guid proposalId, CancellationDeadlineInput input,
+        CancellationToken ct)
+    {
+        if (!input.DeadlineSpecified)
+            ModelState.AddModelError("cancellationDeadlineHours", "Indica le ore o usa null per rimuovere il termine.");
+        ProposalInputValidation.ValidateDeadline(ModelState, input);
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+        return await proposals.SetCancellationDeadlineAsync(security.AuthorizeOperator(), proposalId,
+            input.CancellationDeadlineHours, ct) ? NoContent() : NotFound();
+    }
+
+    /// <summary>Content edits require review. Changing only the cancellation term keeps the current decision.</summary>
     /// <remarks>The request carries the revision the operator edited so concurrent changes can return HTTP 409.</remarks>
     [Authorize(Roles = SecurityManager.OperatorRole)]
     [HttpPut("mine/{proposalId:guid}")]
