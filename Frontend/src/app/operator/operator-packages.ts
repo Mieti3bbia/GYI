@@ -12,7 +12,7 @@ import {
 import { FormsModule } from '@angular/forms';
 import { forkJoin } from 'rxjs';
 import { EconomicStopsApi } from '../api/economic-stops-api';
-import type { ExperiencePackage } from '../api/itinerary';
+import type { ExperiencePackage } from '../api/packages';
 import { PackagesApi } from '../api/packages-api';
 import { bindRequest } from '../api/request';
 import { euros, formatPrice } from '../ui/format';

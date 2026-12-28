@@ -41,10 +41,10 @@
     </section>
   }
   <h2 id="edit-fields">Dati e tappe</h2>
-  <form [formGroup]="form" (ngSubmit)="save()">
+  <form [formGroup]="draft.form" (ngSubmit)="save()">
     <fieldset [disabled]="saving() || !!source?.loading">
-      @for (field of fields; track field.key) {
-        @let error = fieldError(field.key);
+      @for (field of draft.fields; track field.key) {
+        @let error = draft.fieldError(field.key);
         <div class="field">
           <label [for]="field.key">{{ field.label }}</label>
           @if (field.key === 'description') {
@@ -94,16 +94,16 @@
           </p>
         } @else {
           <label class="check">
-            <input type="checkbox" [formControl]="participationOpen" />
+            <input type="checkbox" [formControl]="draft.participationOpen" />
             Accetta proposte di tappe economiche
           </label>
-          @if (!participationOpen.value) {
+          @if (!draft.participationOpen.value) {
             <p>La chiusura blocca nuovi invii e conserva le proposte già associate.</p>
           }
-          @if (participationError(); as error) {
+          @if (draft.participationError(); as error) {
             <p class="error" role="alert">{{ error }}</p>
           }
-          @if (participationOpen.value && (!published || requiresConfirmation)) {
+          @if (draft.participationOpen.value && (!published || requiresConfirmation)) {
             <p>Le proposte potranno essere inviate dalla pubblicazione dell’itinerario.</p>
           }
         }
@@ -116,9 +116,9 @@
         (previewed)="routePreviewStop.set($event)"
         [editing]="stopFormOpen()"
         (editingChange)="stopFormOpen.set($event)"
-        [error]="stopError()"
+        [error]="draft.stopError()"
       />
-      @if (saveError(); as error) {
+      @if (draft.saveError(); as error) {
         <p class="error" role="alert">{{ error }}</p>
       }
       @if (published && requiresConfirmation) {
@@ -153,6 +153,6 @@
   <app-route-map
     [stops]="selectedStops()"
     [catalogPreview]="routePreviewStop()"
-    [area]="form.controls.geographicArea.value || 'Italia'"
+    [area]="draft.form.controls.geographicArea.value || 'Italia'"
   />
 </section>

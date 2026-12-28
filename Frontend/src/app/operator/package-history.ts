@@ -1,60 +1,13 @@
 import { Component, inject, input, signal } from '@angular/core';
-import { packageStatus, type PackageHistoryEntry } from '../api/experiences';
+import { packageStatus, type PackageHistoryEntry } from '../api/packages';
 import { PackagesApi } from '../api/packages-api';
 import { bindRequest } from '../api/request';
 import { euros, timestampFormatter } from '../ui/format';
 
 @Component({
   selector: 'app-package-history',
-  template: `
-    <details #history (toggle)="history.open && load()">
-      <summary>Storico versioni</summary>
-      @if (loading()) {
-        <p role="status">Caricamento delle versioni…</p>
-      } @else if (failed()) {
-        <p role="alert">Impossibile caricare lo storico.</p>
-        <button type="button" class="secondary" (click)="load()">Riprova</button>
-      }
-      @for (entry of entries(); track entry.package.revision) {
-        @let version = entry.package;
-        <article>
-          <div class="row">
-            <strong>Versione {{ version.revision }} · {{ status[version.status] }}</strong>
-            <b>{{ euros.format(version.price) }}</b>
-          </div>
-          <span>{{ version.name }} · {{ version.departureName }} → {{ version.arrivalName }}</span>
-          <small>
-            @for (item of version.experiences; track item.id; let last = $last) {
-              {{ item.name }}{{ last ? '' : ' + ' }}
-            }
-          </small>
-          <small>{{ entry.authorName }} · {{ timestamp(entry.createdAt) }}</small>
-          @if (entry.reviewedAt) {
-            <small>{{ status[entry.outcome] }} · {{ timestamp(entry.reviewedAt) }}</small>
-          }
-          @if (version.rejectionReason) {
-            <p>{{ version.rejectionReason }}</p>
-          }
-        </article>
-      }
-    </details>
-  `,
-  styles: `
-    summary {
-      cursor: pointer;
-      color: var(--ui-accent);
-      font-weight: 650;
-    }
-    article {
-      display: grid;
-      gap: 0.25rem;
-      padding-block: 0.7rem;
-      border-bottom: 1px solid var(--ui-line);
-    }
-    small {
-      color: var(--ui-muted);
-    }
-  `,
+  templateUrl: './package-history.html',
+  styleUrl: './package-history.css',
 })
 export class PackageHistory {
   readonly id = input.required<string>();

@@ -255,7 +255,7 @@
 
       @if (detail && stopCount) {
         <div class="timeline-summary">
-          @if (availabilityError()) {
+          @if (catalog.availabilityError()) {
             <p role="alert" class="error">
               Disponibilità dei pacchetti da verificare. Riapri il riepilogo per riprovare.
             </p>
@@ -305,7 +305,7 @@
             [packages]="plan.selectedPackages()"
             [changes]="plan.modifiedPackages()"
           />
-          @if (availabilityError()) {
+          @if (catalog.availabilityError()) {
             <p role="alert" class="error">
               Impossibile verificare i pacchetti. Riapri il riepilogo per riprovare.
             </p>

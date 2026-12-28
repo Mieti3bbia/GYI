@@ -6,17 +6,22 @@ namespace FYI.Managers.Database;
 /// <summary>Package statements share the transaction that locked participation and the member proposals.</summary>
 internal sealed class PackageWrite(NpgsqlTransaction tx)
 {
-    internal async Task<Guid?> FindRouteAsync(Guid actor, Guid? id, Guid firstProposal, CancellationToken ct)
+    // On creation the route comes from the first proposal. Edits and deletions use the package's own route.
+    internal Task<Guid?> FindPackageRouteAsync(Guid actor, Guid id, CancellationToken ct) =>
+        FindRouteAsync(actor, id, """
+            SELECT itinerary_id FROM fyi.experience_package
+            WHERE package_id = @id AND operator_id = @actor AND deleted_at IS NULL LIMIT 1
+            """, ct);
+
+    internal Task<Guid?> FindProposalRouteAsync(Guid actor, Guid id, CancellationToken ct) =>
+        FindRouteAsync(actor, id,
+            "SELECT itinerary_id FROM fyi.economic_stop_proposal WHERE id = @id AND operator_id = @actor", ct);
+
+    private async Task<Guid?> FindRouteAsync(Guid actor, Guid id, string sql, CancellationToken ct)
     {
-        // Derive the itinerary from an owned record. An edit cannot move an offer to someone else's route.
-        await using var lookup = tx.Command(id.HasValue
-            ? """
-              SELECT itinerary_id FROM fyi.experience_package
-              WHERE package_id = @id AND operator_id = @actor AND deleted_at IS NULL LIMIT 1
-              """
-            : "SELECT itinerary_id FROM fyi.economic_stop_proposal WHERE id = @id AND operator_id = @actor");
+        await using var lookup = tx.Command(sql);
         lookup.Parameters.AddWithValue("actor", actor);
-        lookup.Parameters.AddWithValue("id", id ?? firstProposal);
+        lookup.Parameters.AddWithValue("id", id);
         return await lookup.ExecuteScalarAsync(ct) as Guid?;
     }
 
@@ -51,8 +56,7 @@ internal sealed class PackageWrite(NpgsqlTransaction tx)
     }
 
     /// <summary>The itinerary lock serializes submissions, reviews and owner deletion.</summary>
-    internal async Task<(PackageOutcome Outcome, int Revision)> NextRevisionAsync(Guid actor, Guid id,
-        int? expected, CancellationToken ct)
+    internal async Task<(int Revision, bool Pending)?> ReadLatestAsync(Guid actor, Guid id, CancellationToken ct)
     {
         await using var read = tx.Command("""
             SELECT revision, status FROM fyi.experience_package
@@ -62,12 +66,7 @@ internal sealed class PackageWrite(NpgsqlTransaction tx)
         read.Parameters.AddWithValue("id", id);
         read.Parameters.AddWithValue("actor", actor);
         await using var reader = await read.ExecuteReaderAsync(ct);
-        if (!await reader.ReadAsync(ct)) return (PackageOutcome.NotFound, 0);
-        var revision = reader.GetInt32(0);
-        // US09 permits correcting the initial submission before its first review.
-        if (revision > 1 && reader.GetString(1) == "pending") return (PackageOutcome.AlreadyPending, 0);
-        if (expected.HasValue && expected != revision) return (PackageOutcome.Changed, 0);
-        return (PackageOutcome.Saved, revision + 1);
+        return await reader.ReadAsync(ct) ? (reader.GetInt32(0), reader.GetString(1) == "pending") : null;
     }
 
     internal async Task<Guid> SavePendingAsync(Guid actor, Guid? id, int revision, PackageInput input, decimal price,

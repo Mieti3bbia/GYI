@@ -6,6 +6,7 @@ import { ItinerariesApi } from '../api/itineraries-api';
 import type { EconomicStop, ExperiencePackage, PackageChange } from '../api/itinerary';
 import { timestampFormatter } from '../ui/format';
 import { UiIcon } from '../ui/ui-icon';
+import { originalRevisions } from './visit-packages';
 
 @Component({
   selector: 'app-route-share',
@@ -55,11 +56,7 @@ export class RouteShare implements OnChanges {
         this.itineraryId(),
         ids,
         this.packages().map(({ id }) => id),
-        this.changes().size
-          ? this.packages().map(
-              ({ id, revision }) => this.changes().get(id)?.previousRevision ?? revision,
-            )
-          : [],
+        originalRevisions(this.packages(), this.changes()),
       )
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({

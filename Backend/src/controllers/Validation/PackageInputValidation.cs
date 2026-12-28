@@ -10,7 +10,7 @@ internal static class PackageInputValidation
     {
         StopInputValidation.ValidateText(state, "name", request.Name);
         var ids = request.ExperienceIds ?? [];
-        if (ids.Length < 2 || ids.Contains(Guid.Empty) || ids.Distinct().Count() != ids.Length)
+        if (ids.Contains(Guid.Empty) || !PackageInput.HasDistinctMembers(ids))
             state.AddModelError("experienceIds", "Seleziona almeno due esperienze distinte.");
         if (!state.IsValid) return null;
 

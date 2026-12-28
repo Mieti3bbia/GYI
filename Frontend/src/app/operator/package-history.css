@@ -1,0 +1,14 @@
+summary {
+  cursor: pointer;
+  color: var(--ui-accent);
+  font-weight: 650;
+}
+article {
+  display: grid;
+  gap: 0.25rem;
+  padding-block: 0.7rem;
+  border-bottom: 1px solid var(--ui-line);
+}
+small {
+  color: var(--ui-muted);
+}

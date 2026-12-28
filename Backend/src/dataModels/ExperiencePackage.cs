@@ -17,6 +17,22 @@ public sealed record ExperiencePackage(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ExperiencePackage? ActiveVersion { get; init; }
 
+    // A pending or rejected submission may be newer than the approved version visible to visitors.
+    internal static ExperiencePackage Latest(IEnumerable<ExperiencePackage> versions)
+    {
+        var latest = versions.MaxBy(item => item.Revision)!;
+        var active = versions.SingleOrDefault(item => item.Status == "approved" && item.Revision != latest.Revision);
+        return active is null ? latest : latest with { ActiveVersion = active };
+    }
+
+    // Archiving or disabling an offer changes its status, while the review outcome stays the same.
+    internal string ReviewOutcome(DateTime? reviewedAt) => reviewedAt switch
+    {
+        null => Status,
+        _ when RejectionReason is null => "approved",
+        _ => "rejected"
+    };
+
     public decimal IndividualTotal => Experiences.Sum(item => item.Price);
     public IEnumerable<Guid> ExperienceIds => Experiences.Select(item => item.Id);
 }
@@ -26,4 +42,11 @@ public sealed record PackageHistoryEntry(ExperiencePackage Package, Guid AuthorI
     DateTime CreatedAt, string Outcome, Guid? ReviewedBy, DateTime? ReviewedAt, DateTime? ArchivedAt, DateTime? DeletedAt);
 
 /// <summary>The route, segment and operator are always resolved by the server.</summary>
-public sealed record PackageInput(string Name, decimal? Price, Guid[] ExperienceIds, int? Revision);
+public sealed record PackageInput(string Name, decimal? Price, Guid[] ExperienceIds, int? Revision)
+{
+    internal static bool HasDistinctMembers(Guid[] ids) => ids.Length >= 2 && ids.Distinct().Count() == ids.Length;
+
+    internal decimal? DiscountedPrice(decimal individualTotal) =>
+        Price is decimal value && value > 0 && value < individualTotal && decimal.Round(value, 2) == value
+            ? value : null;
+}

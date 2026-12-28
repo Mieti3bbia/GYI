@@ -1,7 +1,6 @@
 import {
   afterNextRender,
   Component,
-  DestroyRef,
   ElementRef,
   inject,
   Injector,
@@ -9,8 +8,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { fromEvent, merge, timer, type Subscription } from 'rxjs';
-import { ItinerariesApi } from '../api/itineraries-api';
+import { fromEvent, merge, timer } from 'rxjs';
 import { LoginDialog } from '../auth/login-dialog';
 import { RouteMap } from '../map/route-map';
 import { StopLinks } from '../stops/stop-links';
@@ -49,13 +47,10 @@ import { VisitPlan } from './visit-plan';
   ],
 })
 export class Home {
-  private readonly api = inject(ItinerariesApi);
-  private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly timelineBody = viewChild<ElementRef<HTMLElement>>('timelineBody');
   private readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('summaryDialog');
   private readonly sharing = viewChild(RouteShare);
-  private availability?: Subscription;
   protected readonly plan = new VisitPlan();
   protected readonly euros = euros;
   protected readonly experiencePrice = experiencePrice;
@@ -63,13 +58,12 @@ export class Home {
   protected readonly catalog = new PublicCatalog(this.plan, () => this.resetSelection());
   protected readonly activeStopId = signal<string | null>(null);
   protected readonly detailStopId = signal<string | null>(null);
-  protected readonly availabilityError = signal(false);
 
   constructor() {
     merge(fromEvent(window, 'focus'), timer(30000, 30000))
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(takeUntilDestroyed())
       .subscribe(() => {
-        if (document.hidden || (this.availability && !this.availability.closed)) return;
+        if (document.hidden || this.catalog.checkingPackages) return;
         if (this.plan.itinerary()?.packages?.length || this.plan.unavailablePackages().length)
           this.checkPackages();
       });
@@ -78,9 +72,6 @@ export class Home {
   }
 
   private resetSelection(): void {
-    this.availability?.unsubscribe();
-    this.availabilityError.set(false);
-    this.plan.reset();
     this.activeStopId.set(null);
     this.closeStopCard();
   }
@@ -134,40 +125,25 @@ export class Home {
 
   /** Recheck a live selection on return to the tab and before a link is created. */
   private checkPackages(opening = false): void {
-    this.availability?.unsubscribe();
-    this.availability = this.api
-      .publicDetail(this.catalog.selectedId())
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (detail) => {
-          this.availabilityError.set(false);
-          const previous = this.plan.itinerary();
-          this.plan.refresh(detail);
-          if (previous !== this.plan.itinerary()) {
-            if (!this.plan.mappedStops().some((stop) => stop.id === this.activeStopId()))
-              this.activeStopId.set(null);
-            afterNextRender(
-              () => {
-                if (this.dialog()?.nativeElement.open) this.sharing()?.prepare();
-              },
-              { injector: this.injector },
-            );
-          } else if (opening && this.dialog()?.nativeElement.open) this.sharing()?.prepare();
-        },
-        error: (error) => {
-          if (error.status === 404 || error.status === 410) {
-            this.plan.reset();
-            this.catalog.detailError.set(true);
-          } else this.availabilityError.set(this.plan.selectedPackages().length > 0);
-        },
-      });
+    this.catalog.refreshPackages((changed) => {
+      if (changed) {
+        if (!this.plan.mappedStops().some((stop) => stop.id === this.activeStopId()))
+          this.activeStopId.set(null);
+        // Wait until the updated selection has reached the share component.
+        afterNextRender(() => this.prepareOpenSummary(), { injector: this.injector });
+      } else if (opening) this.prepareOpenSummary();
+    });
+  }
+
+  private prepareOpenSummary(): void {
+    if (this.dialog()?.nativeElement.open) this.sharing()?.prepare();
   }
 
   protected togglePackage(id: string, checked: boolean): void {
     this.plan.selectPackage(id, checked);
     this.activeStopId.set(null);
     this.closeStopCard();
-    if (!this.plan.selectedPackages().length) this.availabilityError.set(false);
+    if (!this.plan.selectedPackages().length) this.catalog.availabilityError.set(false);
   }
 
   protected toggleVariant(id: string, checked: boolean): void {

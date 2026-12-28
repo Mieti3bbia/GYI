@@ -46,86 +46,8 @@ function loadError(error: HttpErrorResponse): SummaryView {
 
 @Component({
   imports: [Navbar, LoginDialog, RouterLink, UiIcon, RouteMap, RouteSummary],
-  template: `
-    <app-navbar>
-      <button
-        nav-actions
-        class="icon-button login-trigger"
-        type="button"
-        (click)="loginDialog.showModal()"
-      >
-        <app-ui-icon name="login" /> <span>Accedi</span>
-      </button>
-    </app-navbar>
-    @let view = summary();
-    <main class="page-width" id="main-content" tabindex="-1">
-      <div class="row">
-        <a routerLink="/home"><app-ui-icon name="arrowLeft" /> Esplora gli itinerari</a>
-        @if (view.state === 'ready') {
-          <small>Link valido fino al {{ view.expiry }}</small>
-        }
-      </div>
-      <article class="panel">
-        <h1>Riepilogo itinerario</h1>
-        @if (view.state === 'ready') {
-          <app-route-summary [visitPlan]="view.plan" [unavailable]="view.unavailable">
-            <app-route-map
-              [stops]="view.plan.mappedStops()"
-              [area]="view.plan.itinerary()?.geographicArea || 'Italia'"
-              [fitExperiences]="true"
-            />
-          </app-route-summary>
-        } @else if (view.state === 'error') {
-          <p role="alert">{{ view.message }}</p>
-          @if (view.retryable) {
-            <button type="button" (click)="retry.next()">Riprova</button>
-          }
-        } @else {
-          <p role="status">Caricamento del riepilogo…</p>
-        }
-      </article>
-    </main>
-    <dialog
-      appLogin
-      #loginDialog
-      class="modal-dialog login-dialog"
-      aria-labelledby="login-title"
-    ></dialog>
-  `,
-  styles: `
-    main {
-      max-width: 55rem;
-      padding-block: clamp(1rem, 4vw, 2rem);
-    }
-    .row {
-      margin-bottom: 1rem;
-      color: var(--ui-muted);
-    }
-    a {
-      display: inline-flex;
-      gap: 0.45rem;
-      align-items: center;
-      font-weight: 650;
-      color: var(--ui-accent);
-    }
-    h1 {
-      font-size: clamp(1.5rem, 4vw, 2rem);
-    }
-    article {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    app-route-map {
-      --route-map-min-height: clamp(20rem, 46dvh, 30rem);
-      display: grid;
-      grid-template-rows: var(--route-map-min-height) auto;
-      border-radius: 1rem;
-      border: 1px solid var(--ui-line);
-      overflow: hidden;
-    }
-    article button {
-      justify-self: start;
-    }
-  `,
+  templateUrl: './shared-route.html',
+  styleUrl: './shared-route.css',
 })
 export class SharedRoute {
   private readonly api = inject(ItinerariesApi);

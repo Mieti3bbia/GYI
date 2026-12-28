@@ -1,0 +1,31 @@
+<details #history (toggle)="history.open && load()">
+  <summary>Storico versioni</summary>
+  @if (loading()) {
+    <p role="status">Caricamento delle versioni…</p>
+  } @else if (failed()) {
+    <p role="alert">Impossibile caricare lo storico.</p>
+    <button type="button" class="secondary" (click)="load()">Riprova</button>
+  }
+  @for (entry of entries(); track entry.package.revision) {
+    @let version = entry.package;
+    <article>
+      <div class="row">
+        <strong>Versione {{ version.revision }} · {{ status[version.status] }}</strong>
+        <b>{{ euros.format(version.price) }}</b>
+      </div>
+      <span>{{ version.name }} · {{ version.departureName }} → {{ version.arrivalName }}</span>
+      <small>
+        @for (item of version.experiences; track item.id; let last = $last) {
+          {{ item.name }}{{ last ? '' : ' + ' }}
+        }
+      </small>
+      <small>{{ entry.authorName }} · {{ timestamp(entry.createdAt) }}</small>
+      @if (entry.reviewedAt) {
+        <small>{{ status[entry.outcome] }} · {{ timestamp(entry.reviewedAt) }}</small>
+      }
+      @if (version.rejectionReason) {
+        <p>{{ version.rejectionReason }}</p>
+      }
+    </article>
+  }
+</details>

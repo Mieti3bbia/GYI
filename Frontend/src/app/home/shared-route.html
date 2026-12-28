@@ -1,0 +1,44 @@
+<app-navbar>
+  <button
+    nav-actions
+    class="icon-button login-trigger"
+    type="button"
+    (click)="loginDialog.showModal()"
+  >
+    <app-ui-icon name="login" /> <span>Accedi</span>
+  </button>
+</app-navbar>
+@let view = summary();
+<main class="page-width" id="main-content" tabindex="-1">
+  <div class="row">
+    <a routerLink="/home"><app-ui-icon name="arrowLeft" /> Esplora gli itinerari</a>
+    @if (view.state === 'ready') {
+      <small>Link valido fino al {{ view.expiry }}</small>
+    }
+  </div>
+  <article class="panel">
+    <h1>Riepilogo itinerario</h1>
+    @if (view.state === 'ready') {
+      <app-route-summary [visitPlan]="view.plan" [unavailable]="view.unavailable">
+        <app-route-map
+          [stops]="view.plan.mappedStops()"
+          [area]="view.plan.itinerary()?.geographicArea || 'Italia'"
+          [fitExperiences]="true"
+        />
+      </app-route-summary>
+    } @else if (view.state === 'error') {
+      <p role="alert">{{ view.message }}</p>
+      @if (view.retryable) {
+        <button type="button" (click)="retry.next()">Riprova</button>
+      }
+    } @else {
+      <p role="status">Caricamento del riepilogo…</p>
+    }
+  </article>
+</main>
+<dialog
+  appLogin
+  #loginDialog
+  class="modal-dialog login-dialog"
+  aria-labelledby="login-title"
+></dialog>

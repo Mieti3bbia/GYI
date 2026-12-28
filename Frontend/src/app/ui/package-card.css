@@ -1,0 +1,48 @@
+:host {
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border-radius: var(--ui-radius-large);
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  padding: 1.15rem;
+}
+.live {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.8rem;
+  border-radius: var(--ui-radius);
+  border: 1px solid var(--ui-line);
+}
+.version,
+.live small {
+  color: var(--ui-muted);
+  font-weight: 600;
+}
+.live strong {
+  color: var(--ui-accent);
+}
+ul {
+  list-style: none;
+  padding: 0;
+  margin: 0.25rem 0;
+  color: var(--ui-muted);
+  font-size: 0.92rem;
+}
+li + li {
+  margin-top: 0.3rem;
+}
+.price {
+  padding: 0.6rem 0.8rem;
+  border-radius: var(--ui-radius);
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+}
+.price span {
+  font-size: 0.85rem;
+}
+.status-tag[data-status='unavailable'] {
+  background: var(--ui-danger-soft);
+  color: var(--ui-danger);
+}

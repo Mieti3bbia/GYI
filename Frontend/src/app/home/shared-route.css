@@ -1,0 +1,32 @@
+main {
+  max-width: 55rem;
+  padding-block: clamp(1rem, 4vw, 2rem);
+}
+.row {
+  margin-bottom: 1rem;
+  color: var(--ui-muted);
+}
+a {
+  display: inline-flex;
+  gap: 0.45rem;
+  align-items: center;
+  font-weight: 650;
+  color: var(--ui-accent);
+}
+h1 {
+  font-size: clamp(1.5rem, 4vw, 2rem);
+}
+article {
+  grid-template-columns: minmax(0, 1fr);
+}
+app-route-map {
+  --route-map-min-height: clamp(20rem, 46dvh, 30rem);
+  display: grid;
+  grid-template-rows: var(--route-map-min-height) auto;
+  border-radius: 1rem;
+  border: 1px solid var(--ui-line);
+  overflow: hidden;
+}
+article button {
+  justify-self: start;
+}

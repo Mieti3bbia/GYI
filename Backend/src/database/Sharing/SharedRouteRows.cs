@@ -39,11 +39,11 @@ internal static class SharedRouteRows
             """);
         command.Parameters.AddWithValue("reference", reference);
         await using var reader = await command.ExecuteReaderAsync(ct);
-        return await reader.ReadAsync(ct)
-            ? new(reader.GetGuid(0), reader.GetString(1), reader.GetFieldValue<Guid[]>(2),
-                reader.GetFieldValue<string[]>(3), reader.GetFieldValue<Guid[]>(4), reader.GetFieldValue<string[]>(5),
-                reader.GetFieldValue<int[]>(6), reader.GetDateTime(7))
-            : null;
+        if (!await reader.ReadAsync(ct)) return null;
+        var request = new VisitRequest(reader.GetFieldValue<Guid[]>(2), reader.GetFieldValue<Guid[]>(4),
+            reader.GetFieldValue<int[]>(6));
+        return new(reader.GetGuid(0), reader.GetString(1), request, reader.GetFieldValue<string[]>(3),
+            reader.GetFieldValue<string[]>(5), reader.GetDateTime(7));
     }
 
     // A supplied revision is a comparison point, never a request to buy or select an old offer.

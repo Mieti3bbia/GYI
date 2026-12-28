@@ -1,15 +1,12 @@
 import type { ItineraryTheme } from './itinerary-theme';
 import type { DraftStopChange, FixedStop, Segment } from './stops';
-import type {
-  EconomicStop,
-  EconomicStopProposal,
-  ExperiencePackage,
-  PackageChange,
-} from './experiences';
+import type { EconomicStop, EconomicStopProposal } from './experiences';
+import type { ExperiencePackage, PackageChange } from './packages';
 
 // Existing callers can still import the complete itinerary contract from this module.
 export type * from './stops';
 export * from './experiences';
+export * from './packages';
 export type * from './operator';
 
 /** Editable fields shared by draft creation, draft updates, and published revisions. */

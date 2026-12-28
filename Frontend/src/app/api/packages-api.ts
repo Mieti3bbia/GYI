@@ -1,11 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type {
-  ExperiencePackage,
-  PackageHistoryEntry,
-  PackageInput,
-  ReviewDecision,
-} from './experiences';
+import type { ReviewDecision } from './experiences';
+import type { ExperiencePackage, PackageHistoryEntry, PackageInput } from './packages';
 
 @Injectable({ providedIn: 'root' })
 export class PackagesApi {

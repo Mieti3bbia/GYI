@@ -68,12 +68,7 @@ internal static class PackageRows
     {
         var packages = new List<ExperiencePackage>();
         while (await reader.ReadAsync(ct)) packages.Add(ReadPackage(reader));
-        return packages.GroupBy(item => item.Id).Select(group =>
-        {
-            var latest = group.MaxBy(item => item.Revision)!;
-            var active = group.SingleOrDefault(item => item.Status == "approved" && item.Revision != latest.Revision);
-            return active is null ? latest : latest with { ActiveVersion = active };
-        }).ToArray();
+        return packages.GroupBy(item => item.Id).Select(ExperiencePackage.Latest).ToArray();
     }
 
     internal static async Task<IReadOnlyList<PackageHistoryEntry>> ReadHistoryAsync(NpgsqlDataReader reader,
@@ -84,7 +79,7 @@ internal static class PackageRows
         {
             var offer = ReadPackage(reader);
             var reviewedAt = ReadNullable<DateTime>(reader, 19);
-            var outcome = reviewedAt is null ? offer.Status : offer.RejectionReason is null ? "approved" : "rejected";
+            var outcome = offer.ReviewOutcome(reviewedAt);
             entries.Add(new(offer, reader.GetGuid(16), offer.OperatorName!, reader.GetDateTime(17), outcome,
                 ReadNullable<Guid>(reader, 18), reviewedAt, ReadNullable<DateTime>(reader, 20),
                 ReadNullable<DateTime>(reader, 21)));

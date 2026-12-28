@@ -70,7 +70,7 @@ internal sealed class ProposalService(NpgsqlTransaction transaction, Guid itiner
         if (!recorded) return ProposalWriteResult.Changed;
 
         // A delivery failure rolls back both the decision and the archived state.
-        await NotificationService.NotifyDecisionAsync(transaction, proposalId, ct);
+        await ReviewNotifications.ProposalAsync(transaction, proposalId, ct);
         return ProposalWriteResult.Saved;
     }
 
