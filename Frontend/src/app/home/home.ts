@@ -68,7 +68,7 @@ export class Home {
     merge(fromEvent(window, 'focus'), timer(30000, 30000))
       .pipe(takeUntilDestroyed())
       .subscribe(() => {
-        if (document.hidden || this.catalog.checkingAvailability) return;
+        if (document.hidden || this.catalog.checkingAvailability()) return;
         if (this.plan.itinerary()?.variants?.length || this.plan.unavailablePackages().length)
           this.checkAvailability();
       });

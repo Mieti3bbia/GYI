@@ -1,8 +1,6 @@
-import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, DOCUMENT, inject, input, OnChanges, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import type { Subscription } from 'rxjs';
+import { Component, DOCUMENT, inject, input, OnChanges, signal } from '@angular/core';
 import { ItinerariesApi } from '../api/itineraries-api';
+import { LatestRequest } from '../api/request';
 import { timestampFormatter } from '../ui/format';
 import { UiIcon } from '../ui/ui-icon';
 import type { ShareSelection } from './visit-route';
@@ -17,25 +15,23 @@ export class RouteShare implements OnChanges {
   readonly itineraryId = input.required<string>();
   readonly selection = input.required<ShareSelection>();
   private readonly api = inject(ItinerariesApi);
-  private readonly destroyRef = inject(DestroyRef);
   private readonly document = inject(DOCUMENT);
   private readonly formatExpiry = timestampFormatter('short');
-  private request?: Subscription;
+  private readonly request = new LatestRequest();
   protected readonly link = signal<{
     url: string;
     encoded: string;
     expiry: string;
     expiresAt: number;
   } | null>(null);
-  protected readonly creating = signal(false);
+  protected readonly creating = this.request.busy;
   protected readonly error = signal('');
   protected readonly copyStatus = signal<'idle' | 'copied' | 'manual' | 'instagram'>('idle');
 
   // VisitPlan keeps the same selection when only the cancellation terms change.
   ngOnChanges(): void {
-    this.request?.unsubscribe();
+    this.request.cancel();
     this.link.set(null);
-    this.creating.set(false);
     this.error.set('');
     this.copyStatus.set('idle');
   }
@@ -45,28 +41,21 @@ export class RouteShare implements OnChanges {
     this.copyStatus.set('idle');
     if (this.creating() || (this.link()?.expiresAt ?? 0) > Date.now()) return;
     this.link.set(null);
-    this.creating.set(true);
     this.error.set('');
-    const { experienceIds, packageIds, originalRevisions } = this.selection();
-    this.request = this.api
-      .share(this.itineraryId(), experienceIds, packageIds, originalRevisions)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: ({ reference, expiresAt }) => {
-          const url = new URL('riepilogo/' + reference, this.document.baseURI).href;
-          this.link.set({
-            url,
-            encoded: encodeURIComponent(url),
-            expiresAt: Date.parse(expiresAt),
-            expiry: this.formatExpiry(expiresAt),
-          });
-          this.creating.set(false);
-        },
-        error: (error: HttpErrorResponse) => {
-          this.error.set(error.error?.detail ?? 'Impossibile creare il link. Riprova.');
-          this.creating.set(false);
-        },
-      });
+    this.request.start(this.api.share(this.itineraryId(), this.selection()), {
+      next: ({ reference, expiresAt }) => {
+        const url = new URL('riepilogo/' + reference, this.document.baseURI).href;
+        this.link.set({
+          url,
+          encoded: encodeURIComponent(url),
+          expiresAt: Date.parse(expiresAt),
+          expiry: this.formatExpiry(expiresAt),
+        });
+      },
+      error: (error) => {
+        this.error.set(error.error?.detail ?? 'Impossibile creare il link. Riprova.');
+      },
+    });
   }
 
   protected async copy(address: HTMLInputElement, instagram = false): Promise<void> {

@@ -3,9 +3,6 @@ using GYI.src.enumerations;
 
 namespace GYI.src.dataModels;
 
-/// <summary>A weekly time range; Monday is 1 and Sunday is 7, with times in HH:mm format.</summary>
-public sealed record EconomicStopTimeRange(int Day, string? Start, string? End);
-
 /// <summary>Validated experience details passed to the store for a submission or revision.</summary>
 /// <param name="ItineraryId">The itinerary receiving the proposal.</param>
 /// <param name="DepartureStopId">The first fixed stop on the selected segment.</param>

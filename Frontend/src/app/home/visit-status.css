@@ -1,0 +1,25 @@
+:host {
+  display: grid;
+  gap: 0.15rem;
+  flex: 1 1 100%;
+  padding: 0.55rem 0.65rem;
+  border-radius: 0.55rem;
+  color: var(--ui-ink);
+  background: var(--ui-surface);
+  font-size: 0.82rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+app-ui-icon {
+  vertical-align: -0.16em;
+}
+.expired,
+.possible {
+  font-weight: 650;
+}
+.expired {
+  color: var(--ui-warning);
+}
+.possible {
+  color: var(--ui-positive);
+}

@@ -90,9 +90,13 @@ export class VisitPlan {
     return true;
   }
 
+  packageSelected(id: string): boolean {
+    return this.packageIds().has(id);
+  }
+
   packageBlocked(offer: ExperiencePackage): boolean {
     return (
-      !this.packageIds().has(offer.id) &&
+      !this.packageSelected(offer.id) &&
       offer.experienceIds.some(
         (id) => this.selectedVariants().has(id) || this.includedIds().has(id),
       )
@@ -130,9 +134,12 @@ export class VisitPlan {
 
   // Interleave selected experiences with fixed stops in the same visit order used by the summary.
   readonly mappedStops = computed(() =>
-    this.route().flatMap(({ stop, selected, included }) => [
+    this.route().flatMap(({ stop, selected, chosenPackages }) => [
       stop,
-      ...[...included, ...selected].map((variant) => ({ ...variant, optional: true })),
+      ...[...chosenPackages.flatMap(({ members }) => members), ...selected].map((variant) => ({
+        ...variant,
+        optional: true,
+      })),
     ]),
   );
   readonly economicStops = computed(() => this.route().flatMap(({ selected }) => selected));

@@ -1,19 +1,16 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
   computed,
-  DestroyRef,
-  inject,
   input,
+  inject,
   signal,
   type OnChanges,
   type OnDestroy,
   type SimpleChanges,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import type { Subscription } from 'rxjs';
 import { ItinerariesApi } from '../api/itineraries-api';
 import type { EconomicStop } from '../api/itinerary';
+import { LatestRequest } from '../api/request';
 import { UiIcon } from '../ui/ui-icon';
 import type { VisitPlan } from './visit-plan';
 import type { VisitSchedule } from './visit-schedule';
@@ -30,24 +27,24 @@ export class VisitDate implements OnChanges, OnDestroy {
   readonly plan = input.required<VisitPlan>();
   readonly schedule = input.required<VisitSchedule>();
   private readonly api = inject(ItinerariesApi);
-  private readonly destroyRef = inject(DestroyRef);
-  private request?: Subscription;
+  private readonly request = new LatestRequest();
   protected readonly visit = computed(() => this.schedule().get(this.experience().id));
   protected readonly editing = signal(false);
-  protected readonly busy = signal(false);
+  protected readonly busy = this.request.busy;
   protected readonly error = signal('');
 
   ngOnChanges(changes: SimpleChanges<VisitDate>): void {
-    const changed = changes.experience;
-    if (!changed?.previousValue) return;
-    const visit = this.visit();
+    const previous = changes.experience?.previousValue;
     if (
-      visit?.plannedAt &&
-      changed.previousValue.cancellationDeadlineHours !==
-        this.experience().cancellationDeadlineHours
-    ) {
+      !previous ||
+      previous.cancellationDeadlineHours === this.experience().cancellationDeadlineHours
+    )
+      return;
+
+    const visit = this.visit();
+    if (visit?.plannedAt) {
       this.schedule().recheck(visit);
-      this.apply(visit.plannedAt, true);
+      this.apply(visit.plannedAt, 'refresh');
     }
   }
 
@@ -55,39 +52,34 @@ export class VisitDate implements OnChanges, OnDestroy {
     this.schedule().forget(this.experience().id);
   }
 
-  protected apply(value: string, refreshing = false): void {
-    const itinerary = this.plan().itinerary();
+  /** Each card checks its date against the complete selection and accepts only its own result. */
+  protected apply(plannedAt: string, mode: 'edit' | 'refresh' = 'edit'): void {
+    const plan = this.plan();
+    const itinerary = plan.itinerary();
     if (!itinerary) return;
+
     const experienceId = this.experience().id;
-    this.request?.unsubscribe();
-    this.busy.set(true);
+    const preview = this.api.preview(itinerary.id, plan.shareSelection(), [
+      { experienceId, plannedAt },
+    ]);
     this.error.set('');
-    // Each card validates its own date against the entire selection. Concurrent edits stay independent.
-    this.request = this.api
-      .preview(itinerary.id, this.plan().shareSelection(), [{ experienceId, plannedAt: value }])
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (summary) => {
-          this.busy.set(false);
-          const confirmed = summary.plannedVisits?.find(
-            (item) => item.experienceId === experienceId,
-          );
-          if (!confirmed?.plannedAt) {
-            this.error.set('Data della visita non confermata. Riprova.');
-            return;
-          }
-          this.schedule().accept(confirmed, summary.evaluatedAt);
-          if (!refreshing) this.editing.set(false);
-        },
-        error: (response: HttpErrorResponse) => {
-          this.busy.set(false);
-          this.error.set(
-            response.error?.errors?.['plannedVisits[0].plannedAt']?.[0] ??
-              response.error?.detail ??
-              'Impossibile verificare la visita. Riprova.',
-          );
-        },
-      });
+    this.request.start(preview, {
+      next: ({ plannedVisits, evaluatedAt }) => {
+        const confirmed = plannedVisits?.find((item) => item.experienceId === experienceId);
+        if (!confirmed?.plannedAt) {
+          this.error.set('Data della visita non confermata. Riprova.');
+          return;
+        }
+        this.schedule().accept(confirmed, evaluatedAt);
+        if (mode === 'edit') this.editing.set(false);
+      },
+      error: ({ error }) =>
+        this.error.set(
+          error?.errors?.['plannedVisits[0].plannedAt']?.[0] ??
+            error?.detail ??
+            'Impossibile verificare la visita. Riprova.',
+        ),
+    });
   }
 
   protected cancelEdit(): void {
@@ -96,8 +88,7 @@ export class VisitDate implements OnChanges, OnDestroy {
   }
 
   protected remove(): void {
-    this.request?.unsubscribe();
-    this.busy.set(false);
+    this.request.cancel();
     this.schedule().forget(this.experience().id);
     this.cancelEdit();
   }

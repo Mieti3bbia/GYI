@@ -1,11 +1,14 @@
-import type { EconomicStop, ExperiencePackage, ItineraryDetail } from '../api/itinerary';
+import type {
+  EconomicStop,
+  EconomicStopSegment,
+  ExperiencePackage,
+  ItineraryDetail,
+  VisitSelection,
+} from '../api/itinerary';
 
 /** Reuse the anonymous link while the visit order, package versions and comparison prices stay the same. */
-export interface ShareSelection {
-  experienceIds: string[];
-  packageIds: string[];
+export interface ShareSelection extends VisitSelection {
   currentRevisions: number[];
-  originalRevisions: number[];
 }
 
 function sameOrder<T>(a: T[], b: T[]): boolean {
@@ -40,27 +43,30 @@ export function refreshDeadlines(
     : { ...current, variants, packages: incoming.packages };
 }
 
-/** Match both endpoints of each directed segment, preserving catalog order. */
+/** Match both endpoints of a directed segment and preserve the original catalog order. */
+function bySegment<T extends EconomicStopSegment>(items: readonly T[]) {
+  const departures = new Map<string, T[]>();
+  for (const item of items) {
+    const group = departures.get(item.departureStopId);
+    if (group) group.push(item);
+    else departures.set(item.departureStopId, [item]);
+  }
+  return (from: string, to: string | undefined) =>
+    departures.get(from)?.filter((item) => item.arrivalStopId === to) ?? [];
+}
+
 export function routeLegs(detail: ItineraryDetail | null) {
   if (!detail) return [];
-  const variantsByDeparture = new Map<string, EconomicStop[]>();
-  for (const variant of detail.variants ?? []) {
-    const variants = variantsByDeparture.get(variant.departureStopId);
-    if (variants) variants.push(variant);
-    else variantsByDeparture.set(variant.departureStopId, [variant]);
-  }
+  const variantsFor = bySegment(detail.variants ?? []);
+  const packagesFor = bySegment(
+    detail.packages?.filter((offer) => offer.status === 'approved') ?? [],
+  );
   return detail.stops.map((stop, index) => {
     const next = detail.stops[index + 1];
-    const variants =
-      variantsByDeparture.get(stop.id)?.filter(({ arrivalStopId }) => arrivalStopId === next?.id) ??
-      [];
-    const packages = (detail.packages ?? []).filter(
-      (offer) =>
-        offer.status === 'approved' &&
-        offer.departureStopId === stop.id &&
-        offer.arrivalStopId === next?.id,
-    );
-    return { stop, next, variants, packages };
+    const variants = variantsFor(stop.id, next?.id);
+    const packages = packagesFor(stop.id, next?.id);
+    const variantsById = new Map(variants.map((item) => [item.id, item]));
+    return { stop, next, variants, packages, variantsById };
   });
 }
 
@@ -71,11 +77,13 @@ export function selectLeg(
   packages: readonly ExperiencePackage[],
 ) {
   const selected = leg.variants.filter(({ id }) => selection.has(id));
-  const chosenPackages = packages.filter((offer) => leg.packages.includes(offer));
-  const included = chosenPackages.flatMap((offer) =>
-    offer.experienceIds.flatMap((id) => leg.variants.find((variant) => variant.id === id) ?? []),
-  );
-  return { ...leg, selected, chosenPackages, included };
+  const chosenPackages = packages
+    .filter((offer) => leg.packages.includes(offer))
+    .map((offer) => ({
+      offer,
+      members: offer.experienceIds.flatMap((id) => leg.variantsById.get(id) ?? []),
+    }));
+  return { ...leg, selected, chosenPackages };
 }
 
 /** Sum rounded cents and count only paid choices in the average. */

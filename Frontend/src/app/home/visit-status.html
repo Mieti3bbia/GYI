@@ -1,0 +1,28 @@
+@if (visit(); as entry) {
+  @if (entry.plannedAt; as date) {
+    <strong
+      ><app-ui-icon name="calendar" /> Visita ·
+      <time [attr.datetime]="date">{{ format(date) }}</time></strong
+    >
+  }
+  @if (entry.cancellationExpiry; as expiry) {
+    <p>
+      Scadenza · <time [attr.datetime]="expiry">{{ format(expiry) }}</time>
+    </p>
+  } @else if (entry.cancellationExpiryUnixMilliseconds != null) {
+    <p>Scadenza · {{ format(entry.cancellationExpiryUnixMilliseconds) }}</p>
+  }
+  @if (entry.cancellationStatus === null) {
+    <p>Termine da verificare</p>
+  } @else if (entry.cancellationStatus === status.expired) {
+    <p class="expired"><app-ui-icon name="clock" /> Termine di cancellazione scaduto</p>
+    <p>Puoi comunque rimuovere l’esperienza.</p>
+  } @else {
+    <p class="possible">
+      <app-ui-icon name="check" />
+      {{ entry.cancellationExpiry ? 'Cancellazione ancora possibile' : 'Sempre cancellabile' }}
+    </p>
+  }
+} @else {
+  <p>Visita non pianificata</p>
+}

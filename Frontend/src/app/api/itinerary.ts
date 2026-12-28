@@ -8,6 +8,7 @@ export type * from './stops';
 export * from './experiences';
 export * from './packages';
 export type * from './operator';
+export type * from './visits';
 
 /** Editable fields shared by draft creation, draft updates, and published revisions. */
 export interface DraftInput {
@@ -45,23 +46,6 @@ export interface CatalogFilters {
 export interface RouteReference {
   reference: string;
   expiresAt: string;
-}
-
-export interface VisitTime {
-  experienceId: string;
-  plannedAt: string | null;
-}
-
-export interface PlannedVisit extends VisitTime {
-  cancellationExpiry: string | null;
-  cancellationExpiryUnixMilliseconds?: number;
-  cancellationStatus: 'Cancellation still possible' | 'Cancellation deadline expired' | null;
-}
-
-/** Anonymous preview. Scheduled times never go into the persistent share request. */
-export interface VisitPreview {
-  evaluatedAt: string;
-  plannedVisits: PlannedVisit[];
 }
 
 export interface SharedRouteSummary {

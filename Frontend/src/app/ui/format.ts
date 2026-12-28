@@ -17,6 +17,29 @@ export function timestampFormatter(timeStyle: 'short' | 'medium') {
   return (value: string) => format.format(Date.parse(value));
 }
 
+const venueTimeZone = 'Europe/Rome';
+const visitTime = new Intl.DateTimeFormat('it-IT', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: venueTimeZone,
+});
+const historicalTime = new Intl.DateTimeFormat('it-IT', {
+  timeZone: venueTimeZone,
+  era: 'short',
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+/** Only cancellation dates before year 1 arrive as Unix milliseconds. */
+export function formatVisitTime(value: string | number): string {
+  return typeof value === 'number'
+    ? historicalTime.format(value)
+    : visitTime.format(Date.parse(value));
+}
+
 export const weekdays = [
   'Lunedì',
   'Martedì',

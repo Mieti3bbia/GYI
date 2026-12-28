@@ -16,9 +16,7 @@ internal static class ShareService
         CancellationToken ct)
     {
         var options = await LoadAsync(tx, id, request, ct);
-        if (options is null) return null;
-        if (request.PackageRevisions is not null && options.Baselines.Count != request.PackageIds.Length) return null;
-        return options.Select(request);
+        return options?.Select(request);
     }
 
     internal static async Task<(SharedRouteStatus Status, SharedRoute? Route)> ResolveAsync(

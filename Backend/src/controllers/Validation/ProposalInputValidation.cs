@@ -1,4 +1,3 @@
-using System.Globalization;
 using GYI.src.dataModels;
 using GYI.src.enumerations;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
@@ -78,10 +77,7 @@ internal static class ProposalInputValidation
         var ranges = new List<EconomicStopTimeRange>(input.Length);
         foreach (var range in input)
         {
-            if (range is null || range.Day is < 1 or > 7 ||
-                !TimeOnly.TryParseExact(range.Start, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start) ||
-                !TimeOnly.TryParseExact(range.End, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var end) ||
-                start >= end)
+            if (range is null || !range.IsValid())
             {
                 state.AddModelError("availability", "Inserisci giorni e fasce valide nello stesso giorno, con inizio precedente alla fine.");
                 return null;
@@ -92,8 +88,7 @@ internal static class ProposalInputValidation
         var ordered = ranges.OrderBy(range => range.Day).ThenBy(range => range.Start, StringComparer.Ordinal).ToArray();
         for (var index = 1; index < ordered.Length; index++)
         {
-            if (ordered[index - 1].Day == ordered[index].Day &&
-                string.CompareOrdinal(ordered[index - 1].End, ordered[index].Start) > 0)
+            if (ordered[index - 1].OverlapsNext(ordered[index]))
             {
                 state.AddModelError("availability", "Le fasce dello stesso giorno non possono sovrapporsi.");
                 return null;

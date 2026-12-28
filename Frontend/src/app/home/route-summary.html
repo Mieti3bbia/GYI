@@ -76,7 +76,8 @@
           @if (leg.selected.length || leg.chosenPackages.length) {
             <p class="summary-segment">Esperienze verso {{ leg.next.name }}</p>
             <ol class="summary-experiences">
-              @for (offer of leg.chosenPackages; track offer.id) {
+              @for (bundle of leg.chosenPackages; track bundle.offer.id) {
+                @let offer = bundle.offer;
                 <li class="summary-package">
                   <strong>Pacchetto · {{ offer.name }}</strong>
                   @if (plan.modifiedPackages().get(offer.id); as change) {
@@ -88,13 +89,11 @@
                       >
                     </div>
                   }
-                  @for (item of leg.included; track item.id) {
-                    @if (offer.experienceIds.includes(item.id)) {
-                      <span>{{ item.name }}</span>
-                      <app-experience-timing [timing]="item" />
-                      @if (schedule(); as dates) {
-                        <app-visit-status [visit]="dates.get(item.id)" />
-                      }
+                  @for (item of bundle.members; track item.id) {
+                    <span>{{ item.name }}</span>
+                    <app-experience-timing [timing]="item" />
+                    @if (schedule(); as dates) {
+                      <app-visit-status [visit]="dates.get(item.id)" />
                     }
                   }
                   <small

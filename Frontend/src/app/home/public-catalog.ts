@@ -1,15 +1,15 @@
-import { DestroyRef, inject, signal } from '@angular/core';
+import { inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { catchError, of, Subject, switchMap, timer, type Subscription } from 'rxjs';
+import { catchError, of, Subject, switchMap, timer } from 'rxjs';
 import type { CatalogFilters, PublishedItinerary } from '../api/itinerary';
 import { ItinerariesApi } from '../api/itineraries-api';
+import { LatestRequest } from '../api/request';
 import type { VisitPlan } from './visit-plan';
 
 /** Catalog searches and route details are independently cancellable. */
 export class PublicCatalog {
   private readonly api = inject(ItinerariesApi);
-  private readonly destroyRef = inject(DestroyRef);
-  private availability?: Subscription;
+  private readonly availability = new LatestRequest();
   private readonly detailRequests = new Subject<string>();
   private readonly searches = new Subject<CatalogFilters>();
   readonly itineraries = signal<PublishedItinerary[]>([]);
@@ -69,7 +69,7 @@ export class PublicCatalog {
     if ((!retry && id === this.selectedId()) || !this.itineraries().some((item) => item.id === id))
       return;
     this.selectedId.set(id);
-    this.availability?.unsubscribe();
+    this.availability.cancel();
     this.availabilityError.set(false);
     this.plan.reset();
     this.resetSelection();
@@ -78,27 +78,21 @@ export class PublicCatalog {
     this.detailRequests.next(id);
   }
 
-  get checkingAvailability(): boolean {
-    return !!this.availability && !this.availability.closed;
-  }
+  readonly checkingAvailability = this.availability.busy.asReadonly();
 
   /** A summary opened during a background check always requests a fresh snapshot. */
   refreshAvailability(checked: (changed: boolean) => void): void {
-    this.availability?.unsubscribe();
-    this.availability = this.api
-      .publicDetail(this.selectedId())
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (detail) => {
-          this.availabilityError.set(false);
-          checked(this.plan.refresh(detail));
-        },
-        error: (error) => {
-          if (error.status === 404 || error.status === 410) {
-            this.plan.reset();
-            this.detailError.set(true);
-          } else this.availabilityError.set(this.plan.experienceCount() > 0);
-        },
-      });
+    this.availability.start(this.api.publicDetail(this.selectedId()), {
+      next: (detail) => {
+        this.availabilityError.set(false);
+        checked(this.plan.refresh(detail));
+      },
+      error: (error) => {
+        if (error.status === 404 || error.status === 410) {
+          this.plan.reset();
+          this.detailError.set(true);
+        } else this.availabilityError.set(this.plan.experienceCount() > 0);
+      },
+    });
   }
 }

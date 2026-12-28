@@ -14,6 +14,7 @@ import type {
   RouteReference,
   SharedRouteSummary,
   VisitPreview,
+  VisitSelection,
   VisitTime,
   ParticipationInput,
   DraftSubmission,
@@ -23,16 +24,12 @@ function withCatalogTheme<T extends ItineraryDetail | PublishedItinerary>(item: 
   return { ...item, theme: itineraryTheme(item.theme) };
 }
 
-// Explicitly whitelist fields that may also be sent to the persistent share endpoint.
-function publicSelection(
-  experienceIds: string[],
-  packageIds: string[],
-  packageRevisions: number[],
-) {
+// Keep dates and the UI's current revisions out of stored references.
+function publicSelection({ experienceIds, packageIds, originalRevisions }: VisitSelection) {
   return {
     experienceIds,
     ...(packageIds.length ? { packageIds } : {}),
-    ...(packageRevisions.length ? { packageRevisions } : {}),
+    ...(originalRevisions.length ? { packageRevisions: originalRevisions } : {}),
   };
 }
 
@@ -69,25 +66,19 @@ export class ItinerariesApi {
 
   preview(
     id: string,
-    selection: { experienceIds: string[]; packageIds: string[]; originalRevisions: number[] },
+    selection: VisitSelection,
     plannedVisits: VisitTime[],
   ): Observable<VisitPreview> {
-    const { experienceIds, packageIds, originalRevisions } = selection;
     return this.http.post<VisitPreview>(`${this.path}/public/${id}/summary`, {
-      ...publicSelection(experienceIds, packageIds, originalRevisions),
+      ...publicSelection(selection),
       plannedVisits,
     });
   }
 
-  share(
-    id: string,
-    experienceIds: string[],
-    packageIds: string[] = [],
-    packageRevisions: number[] = [],
-  ): Observable<RouteReference> {
+  share(id: string, selection: VisitSelection): Observable<RouteReference> {
     return this.http.post<RouteReference>(
       `${this.path}/public/${id}/shares`,
-      publicSelection(experienceIds, packageIds, packageRevisions),
+      publicSelection(selection),
     );
   }
 

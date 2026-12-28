@@ -134,7 +134,7 @@
                   <fieldset class="route-variants">
                     <legend>Esperienze facoltative verso {{ leg.next.name }}</legend>
                     @for (offer of leg.packages; track offer.id) {
-                      @let chosen = leg.chosenPackages.includes(offer);
+                      @let chosen = plan.packageSelected(offer.id);
                       @let blocked = plan.packageBlocked(offer);
                       <label class="package-option" [class.chosen]="chosen">
                         <input

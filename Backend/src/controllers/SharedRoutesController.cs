@@ -29,8 +29,11 @@ public sealed class SharedRoutesController(ISharedRouteStore store) : Controller
         var selection = await store.PreviewAsync(id, input.ExperienceIds ?? [], input.PackageIds ?? [],
             input.PackageRevisions, ct);
         if (selection is null) return InvalidSelection();
-        var summary = VisitScheduleValidation.Preview(ModelState, selection, input.PlannedVisits, DateTimeOffset.UtcNow);
-        return ModelState.IsValid ? Ok(summary) : ValidationProblem(ModelState);
+
+        // Validate and evaluate every date against the same instant, including the exact deadline.
+        var now = DateTimeOffset.UtcNow;
+        var dates = VisitScheduleValidation.Read(ModelState, selection.SelectedExperiences, input.PlannedVisits, now);
+        return dates is null ? ValidationProblem(ModelState) : Ok(selection.WithSchedule(dates, now));
     }
 
     private ObjectResult InvalidSelection() => Problem(statusCode: StatusCodes.Status409Conflict,

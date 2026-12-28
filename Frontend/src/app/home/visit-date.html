@@ -57,7 +57,7 @@
 @if (error()) {
   <p role="alert" class="error">{{ error() }}</p>
   @if (confirmed && confirmed.plannedAt && confirmed.cancellationStatus === null && !editing()) {
-    <button class="secondary retry" type="button" (click)="apply(confirmed.plannedAt, true)">
+    <button class="secondary retry" type="button" (click)="apply(confirmed.plannedAt, 'refresh')">
       Riprova
     </button>
   }
