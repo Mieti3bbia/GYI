@@ -9,17 +9,18 @@ internal static class ExperienceService
 {
     // Closing participation affects new submissions. Approved experiences remain public on existing segments.
     internal const string Selectable = "p.status = 'approved' AND " + RouteService.SegmentExists;
+    internal const string PublicExperience = CatalogService.Published + " AND " + Selectable;
 
     /// <summary>Eligibility is identical in an interactive plan and when reopening a shared link.</summary>
     internal static async Task<IReadOnlyList<EconomicStopVariant>> ReadPublicVariantsAsync(
         NpgsqlConnection connection, NpgsqlTransaction? transaction, Guid id, CancellationToken ct)
     {
         await using var command = new NpgsqlCommand($"""
-            SELECT {VariantColumns}, ratings.average_score, ratings.rating_count
+            SELECT {RatedVariantColumns}
             FROM fyi.economic_stop_proposal p
             JOIN fyi.itinerary i ON i.id = p.itinerary_id
-            {RatingSummary}
-            WHERE i.id = @id AND {CatalogService.Published} AND {Selectable}
+            {RatingRows.SummaryJoin}
+            WHERE i.id = @id AND {PublicExperience}
             ORDER BY p.created_at, p.id
             """, connection, transaction);
         command.Parameters.AddWithValue("id", id);

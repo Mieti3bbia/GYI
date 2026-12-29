@@ -52,20 +52,10 @@
             </button>
             @if (proposal.status === 'approved' || proposal.stop.ratingCount) {
               <button
-                type="button"
-                class="secondary rating-trigger"
+                [appRatingTrigger]="ratings"
+                [experience]="proposal.stop"
                 [disabled]="blocked()"
-                aria-haspopup="dialog"
-                [attr.aria-label]="'Valutazioni e commenti per ' + proposal.stop.name"
-                [attr.aria-describedby]="'ratings-' + proposal.stop.id"
-                (click)="ratings.open(proposal.stop)"
-              >
-                <app-rating-summary
-                  [id]="'ratings-' + proposal.stop.id"
-                  [ratings]="proposal.stop"
-                />
-                Commenti
-              </button>
+              ></button>
             }
             <details>
               <summary>Dettagli della tappa</summary>

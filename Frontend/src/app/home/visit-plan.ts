@@ -5,7 +5,8 @@ import type {
   ItineraryDetail,
   PackageChange,
 } from '../api/itinerary';
-import type { RatingUpdate } from '../api/ratings-api';
+import { withRating } from '../api/experiences';
+import type { RatingUpdate } from '../api/ratings';
 import { originalRevisions, reconcilePackages, type MissingPackage } from './visit-packages';
 import {
   refreshVariants,
@@ -95,21 +96,17 @@ export class VisitPlan {
     return this.packageIds().has(id);
   }
 
-  updateRating({ id, averageScore, ratingCount }: RatingUpdate): void {
+  updateRating(update: RatingUpdate): void {
     const detail = this.itinerary();
-    const current = detail?.variants?.find((item) => item.id === id);
-    if (
-      !detail?.variants ||
-      !current ||
-      (current.averageScore === averageScore && current.ratingCount === ratingCount)
-    )
-      return;
-    this.itinerary.set({
-      ...detail,
-      variants: detail.variants.map((item) =>
-        item === current ? { ...item, averageScore, ratingCount } : item,
-      ),
-    });
+    if (!detail?.variants) return;
+    const current = detail.variants.find((item) => item.id === update.id);
+    if (!current) return;
+    const updated = withRating(current, update);
+    if (updated !== current)
+      this.itinerary.set({
+        ...detail,
+        variants: detail.variants.map((item) => (item === current ? updated : item)),
+      });
   }
 
   packageBlocked(offer: ExperiencePackage): boolean {

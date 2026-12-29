@@ -1,4 +1,5 @@
 import type { EconomicStop } from './experiences';
+import type { RatingSummary } from './ratings';
 import type { EconomicStopSegment } from './stops';
 
 export const packageStatus = {
@@ -25,7 +26,7 @@ export interface ExperiencePackage extends PackageInput, EconomicStopSegment {
   arrivalName: string;
   experiences: Pick<
     EconomicStop,
-    'id' | 'name' | 'price' | 'cancellationDeadlineHours' | 'averageScore' | 'ratingCount'
+    'id' | 'name' | 'price' | 'cancellationDeadlineHours' | keyof RatingSummary
   >[];
   individualTotal: number;
   operatorName?: string;

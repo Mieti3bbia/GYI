@@ -15,17 +15,15 @@ public sealed class RatingsController(IRatingStore ratings, SecurityManager secu
 {
     private const string PublicPath = "{experienceId:guid}/ratings";
     private const string EditorPath = "itinerary/{itineraryId:guid}/" + PublicPath;
-    private readonly RatingSession sessions = new(protection);
 
     [AllowAnonymous]
     [HttpGet(PublicPath)]
     public async Task<IActionResult> Public(Guid experienceId, CancellationToken ct)
     {
-        var current = sessions.Read(Request);
-        var session = current ?? Guid.NewGuid();
-        var result = await ratings.PublicAsync(experienceId, session, ct);
+        var session = new RatingSession(HttpContext, protection);
+        var result = await ratings.PublicAsync(experienceId, session.Id, ct);
         if (result is null) return Unavailable();
-        if (!current.HasValue) sessions.Issue(HttpContext, session);
+        session.IssueIfNew();
         return Ok(result);
     }
 
@@ -33,25 +31,24 @@ public sealed class RatingsController(IRatingStore ratings, SecurityManager secu
     [HttpPut(PublicPath + "/mine")]
     public async Task<IActionResult> Save(Guid experienceId, RateExperience input, CancellationToken ct)
     {
-        // Count Unicode characters like PostgreSQL, including supplementary characters such as emoji.
-        if (input.Comment is { } text && (text.Contains('\0') || text.EnumerateRunes().Count() > 500))
-            ModelState.AddModelError("comment", "Inserisci un commento valido di massimo 500 caratteri.");
+        var comment = RatingInputValidation.ReadComment(ModelState, input.Comment);
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
-        var current = sessions.Read(Request);
-        var session = current ?? Guid.NewGuid();
-        var comment = string.IsNullOrWhiteSpace(input.Comment) ? null : input.Comment.Trim();
-        if (!await ratings.SaveAsync(experienceId, session, input.Score!.Value, comment, ct))
+        var session = new RatingSession(HttpContext, protection);
+        if (!await ratings.SaveAsync(experienceId, session.Id, input.Score!.Value, comment, ct))
             return Unavailable();
-        if (!current.HasValue) sessions.Issue(HttpContext, session);
+        session.IssueIfNew();
         return NoContent();
     }
 
     [AllowAnonymous]
     [HttpDelete(PublicPath + "/mine")]
-    public async Task<IActionResult> Delete(Guid experienceId, CancellationToken ct) =>
-        sessions.Read(Request) is { } session && await ratings.DeleteAsync(experienceId, session, ct)
-            ? NoContent() : NotFound();
+    public async Task<IActionResult> Delete(Guid experienceId, CancellationToken ct)
+    {
+        var session = new RatingSession(HttpContext, protection);
+        if (session.ExistingId is not { } id) return NotFound();
+        return await ratings.DeleteAsync(experienceId, id, ct) ? NoContent() : NotFound();
+    }
 
     [Authorize(Roles = SecurityManager.EditorRole)]
     [HttpGet(EditorPath)]
@@ -66,12 +63,11 @@ public sealed class RatingsController(IRatingStore ratings, SecurityManager secu
     public async Task<IActionResult> Hide(Guid itineraryId, Guid experienceId, Guid commentId,
         HideComment input, CancellationToken ct)
     {
-        if (input.Reason?.Contains('\0') == true)
-            ModelState.AddModelError("reason", "Indica una motivazione valida.");
+        var reason = RatingInputValidation.ReadReason(ModelState, input.Reason!);
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
         return await ratings.HideAsync(security.AuthorizeEditor(), itineraryId, experienceId, commentId,
-            input.Reason!.Trim(), ct) ? NoContent() : NotFound();
+            reason, ct) ? NoContent() : NotFound();
     }
 
     private ObjectResult Unavailable() => Problem(statusCode: StatusCodes.Status404NotFound,

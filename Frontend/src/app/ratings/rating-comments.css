@@ -1,0 +1,36 @@
+small,
+time,
+.empty,
+h3 span {
+  color: var(--ui-muted);
+  font-weight: 400;
+  font-size: 0.84rem;
+}
+button,
+article strong {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+}
+.hidden-reason {
+  display: block;
+  padding: 0.6rem 0.8rem;
+  border-radius: var(--ui-radius);
+  color: var(--ui-warning);
+  background: var(--ui-warning-soft);
+}
+article {
+  border-top: 1px solid var(--ui-line);
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+}
+article p {
+  white-space: pre-wrap;
+  margin: 0.35rem 0 0.65rem;
+}
+article .actions {
+  margin-top: 0.4rem;
+}
+article app-ui-icon {
+  color: light-dark(#b36500, #ffc75e);
+}

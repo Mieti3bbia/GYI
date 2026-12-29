@@ -1,0 +1,75 @@
+@let mine = ratings().mine;
+<fieldset [disabled]="locked()">
+  <legend>Il tuo voto</legend>
+  <div class="stars">
+    @for (value of stars; track value) {
+      <label [class.filled]="value <= score()" [title]="value + ' su 5'">
+        <input
+          type="radio"
+          name="score"
+          [value]="value"
+          required
+          [attr.aria-label]="value + ' su 5'"
+          [checked]="score() === value"
+          (change)="score.set(value)"
+        />
+        <app-ui-icon name="star" />
+      </label>
+    }
+  </div>
+</fieldset>
+<div class="field">
+  <div class="row">
+    <label for="rating-comment">Commento <span>(facoltativo)</span></label>
+    <small [class.error]="tooLong()">{{ length() }} / {{ limit }}</small>
+  </div>
+  <textarea
+    id="rating-comment"
+    #text
+    rows="3"
+    [value]="comment()"
+    [readOnly]="locked()"
+    [attr.aria-invalid]="tooLong()"
+    (input)="comment.set(text.value)"
+    placeholder="Com’è stata l’esperienza?"
+  ></textarea>
+  @if (tooLong()) {
+    <small class="error" role="alert"
+      >Il commento può contenere al massimo {{ limit }} caratteri.</small
+    >
+  }
+  @if (mine?.commentHidden) {
+    <small>Il tuo commento è stato nascosto dall’editor. Il voto rimane nella media.</small>
+  }
+</div>
+@if (confirming()) {
+  <strong>Eliminare voto e commento?</strong>
+  <div class="actions">
+    <button type="button" class="secondary" [disabled]="saving()" (click)="confirming.set(false)">
+      Annulla
+    </button>
+    <button type="button" class="action-danger" [disabled]="saving()" (click)="remove.emit()">
+      Conferma eliminazione
+    </button>
+  </div>
+} @else {
+  <div class="actions">
+    <button type="submit" [disabled]="!canSave()">
+      {{ mine ? 'Aggiorna voto' : 'Invia voto' }}
+    </button>
+    @if (mine) {
+      <button
+        type="button"
+        class="secondary action-danger"
+        [disabled]="saving()"
+        (click)="confirming.set(true)"
+      >
+        <app-ui-icon name="trash" /> Elimina
+      </button>
+    }
+  </div>
+}
+<small
+  >Puoi modificare o eliminare il tuo voto solo in questa sessione del browser. I voti sono anonimi
+  e le visite non vengono verificate.</small
+>

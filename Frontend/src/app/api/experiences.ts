@@ -1,3 +1,4 @@
+import type { RatingSummary } from './ratings';
 import type { EconomicStopSegment, StopPosition } from './stops';
 
 export type ReviewDecision = { approve: true } | { approve: false; reason: string };
@@ -27,10 +28,23 @@ export interface EconomicStopInput
 }
 
 export interface EconomicStop
-  extends StopPosition, EconomicStopSegment, EconomicStopTiming, ExperiencePricing {
+  extends
+    StopPosition,
+    EconomicStopSegment,
+    EconomicStopTiming,
+    ExperiencePricing,
+    Partial<RatingSummary> {
   id: string;
-  averageScore?: number | null;
-  ratingCount?: number;
+}
+
+/** Reuse the current object for unchanged scores, without copying private rating details into a route. */
+export function withRating(
+  stop: EconomicStop,
+  { averageScore, ratingCount }: Partial<RatingSummary>,
+): EconomicStop {
+  return stop.averageScore === averageScore && stop.ratingCount === ratingCount
+    ? stop
+    : { ...stop, averageScore, ratingCount };
 }
 
 export const proposalStatus = {

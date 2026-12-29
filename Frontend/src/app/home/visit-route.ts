@@ -1,3 +1,4 @@
+import { withRating } from '../api/experiences';
 import type {
   EconomicStop,
   EconomicStopSegment,
@@ -30,18 +31,15 @@ export function refreshVariants(
   incoming: ItineraryDetail,
 ): ItineraryDetail {
   if (!current.variants?.length || !incoming.variants?.length) return current;
-  const currentById = new Map(incoming.variants.map((item) => [item.id, item]));
+  const incomingById = new Map(incoming.variants.map((item) => [item.id, item]));
   const variants = current.variants.map((item) => {
-    const latest = currentById.get(item.id);
+    const latest = incomingById.get(item.id);
     if (!latest) return item;
-    const { averageScore, ratingCount, cancellationDeadlineHours } = latest;
-    if (
-      averageScore === item.averageScore &&
-      ratingCount === item.ratingCount &&
-      (cancellationDeadlineHours ?? null) === (item.cancellationDeadlineHours ?? null)
-    )
-      return item;
-    return { ...item, averageScore, ratingCount, cancellationDeadlineHours };
+    const rated = withRating(item, latest);
+    const hours = latest.cancellationDeadlineHours;
+    return (hours ?? null) === (item.cancellationDeadlineHours ?? null)
+      ? rated
+      : { ...rated, cancellationDeadlineHours: hours };
   });
   return sameOrder(variants, current.variants)
     ? current

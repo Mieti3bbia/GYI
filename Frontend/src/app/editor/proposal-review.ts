@@ -10,10 +10,10 @@ import {
 } from '@angular/core';
 import type { Observable } from 'rxjs';
 import { EconomicStopsApi } from '../api/economic-stops-api';
-import { EconomicStop, EconomicStopProposal, proposalStatus } from '../api/itinerary';
-import type { RatingUpdate } from '../api/ratings-api';
+import { EconomicStop, EconomicStopProposal, proposalStatus, withRating } from '../api/experiences';
+import type { RatingUpdate } from '../api/ratings';
 import { bindRequest } from '../api/request';
-import { RatingSummaryView } from '../ratings/rating-summary';
+import { RatingTrigger } from '../ratings/rating-trigger';
 import { RatingsDialog } from '../ratings/ratings-dialog';
 import { formatPrice, timestampFormatter } from '../ui/format';
 import { ProposalColumnHeader, ProposalTable } from '../ui/proposal-table';
@@ -22,7 +22,7 @@ import { ExperienceTiming } from '../stops/experience-timing';
 /** Presents an itinerary's moderation queue, associated experiences, and decisions already recorded. */
 @Component({
   selector: 'app-proposal-review',
-  imports: [ExperienceTiming, ProposalColumnHeader, RatingSummaryView, RatingsDialog],
+  imports: [ExperienceTiming, ProposalColumnHeader, RatingTrigger, RatingsDialog],
   templateUrl: './proposal-review.html',
   styleUrl: './proposal-review.css',
 })
@@ -60,11 +60,13 @@ export class ProposalReview {
     if (this.preview()) this.mapRequested.emit();
   }
 
-  protected updateRating({ id, averageScore, ratingCount }: RatingUpdate): void {
+  protected updateRating(update: RatingUpdate): void {
     this.proposals.update((items) =>
-      items.map((item) =>
-        item.stop.id === id ? { ...item, stop: { ...item.stop, averageScore, ratingCount } } : item,
-      ),
+      items.map((item) => {
+        if (item.stop.id !== update.id) return item;
+        const stop = withRating(item.stop, update);
+        return stop === item.stop ? item : { ...item, stop };
+      }),
     );
   }
 

@@ -59,6 +59,54 @@ public sealed class RatingTests : ApiTest
     }
 
     [TestMethod]
+    public async Task OnlyTheFirstSuccessfulReadOrVoteIssuesASessionCookie()
+    {
+        var (_, _, _, id) = await ApprovedAsync();
+        var guest = NewClient();
+        var unknown = Guid.NewGuid();
+        using var missing = await guest.GetAsync(Ratings(unknown));
+        using var rejected = await guest.PutAsJsonAsync(Mine(unknown), new { score = 4 });
+        using var absent = await guest.DeleteAsync(Mine(id));
+        foreach (var response in new[] { missing, rejected, absent })
+        {
+            await AssertStatusAsync(response, HttpStatusCode.NotFound);
+            Assert.IsFalse(response.Headers.Contains("Set-Cookie"));
+        }
+
+        using var first = await guest.PutAsJsonAsync(Mine(id), new { score = 4 });
+        await AssertStatusAsync(first, HttpStatusCode.NoContent);
+        Assert.IsTrue(first.Headers.Contains("Set-Cookie"));
+        using var read = await guest.GetAsync(Ratings(id));
+        using var edit = await guest.PutAsJsonAsync(Mine(id), new { score = 2 });
+        await AssertStatusAsync(read, HttpStatusCode.OK);
+        await AssertStatusAsync(edit, HttpStatusCode.NoContent);
+        Assert.IsFalse(read.Headers.Contains("Set-Cookie"));
+        Assert.IsFalse(edit.Headers.Contains("Set-Cookie"));
+        Assert.AreEqual(2, (await GetAsync<ExperienceRatings>(guest, Ratings(id))).Mine!.Score);
+    }
+
+    [TestMethod]
+    public async Task AHiddenCommentStillContributesWhenThereAreNoVisibleComments()
+    {
+        var (editor, _, route, id) = await ApprovedAsync();
+        var guest = NewClient();
+        await VoteAsync(guest, id, 3, "Solo per la moderazione");
+        var path = Comments(route, id);
+        var comment = (await GetAsync<ExperienceRatings>(editor, path)).Comments.Single();
+        await ExpectAsync(editor, HttpMethod.Put, $"{path}/{comment.CommentId}/hide",
+            HttpStatusCode.NoContent, new { reason = "Fuori tema" });
+
+        var visitor = await GetAsync<ExperienceRatings>(NewClient(), Ratings(id));
+        Assert.AreEqual(3m, visitor.AverageScore);
+        Assert.AreEqual(1, visitor.RatingCount);
+        Assert.IsNull(visitor.Mine);
+        Assert.HasCount(0, visitor.Comments);
+        var author = await GetAsync<ExperienceRatings>(guest, Ratings(id));
+        Assert.AreEqual(new PersonalRating(3, null, true), author.Mine);
+        Assert.HasCount(0, author.Comments);
+    }
+
+    [TestMethod]
     public async Task InvalidScoresAndCommentsLeaveThePreviousVoteIntact()
     {
         var (_, _, _, id) = await ApprovedAsync();

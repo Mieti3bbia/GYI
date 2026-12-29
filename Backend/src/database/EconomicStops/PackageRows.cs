@@ -28,7 +28,7 @@ internal static class PackageRows
         JOIN fyi.users u ON u.id = b.operator_id
         JOIN fyi.experience_package_item m ON m.package_id = b.id
         JOIN fyi.economic_stop_proposal p ON p.id = m.proposal_id
-        {ProposalRows.RatingSummary}
+        {RatingRows.SummaryJoin}
         """;
     private const string Grouping = "GROUP BY b.id, i.id, u.id";
     private const string Ordering = "ORDER BY (b.status = 'pending') DESC, b.updated_at DESC, b.id";

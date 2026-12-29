@@ -163,13 +163,6 @@ button.rating-trigger {
   font-size: 0.79rem;
 }
 
-.rating-trigger span {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.15rem;
-  color: var(--ui-experience);
-}
-
 .variant-footer app-stop-links {
   --link-size: 2.15rem;
   --link-accent: var(--ui-experience);

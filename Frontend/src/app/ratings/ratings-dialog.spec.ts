@@ -51,6 +51,21 @@ describe('US13 · valutazioni delle esperienze', () => {
     return controls(harness);
   }
 
+  async function editor() {
+    await loginEditor();
+    const harness = await RouterTestingHarness.create('/editor/trip');
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/itineraries/trip')
+      .flush({
+        ...collaboration,
+        proposals: [
+          { ...pendingExperience, status: 'approved', stop: { ...experience, ...stats } },
+        ],
+      });
+    harness.detectChanges();
+    return controls(harness);
+  }
+
   it('loads ratings on demand, submits a vote and updates the card without selecting it', async () => {
     const { http, page, dialog, trigger, click, enter, submit, refresh } = await home();
     http.expectNone(path);
@@ -169,16 +184,62 @@ describe('US13 · valutazioni delle esperienze', () => {
     expect(dialog.querySelector('textarea')?.value).toBe('');
   });
 
-  it('moderates a comment from its proposal with a mandatory reason, preserving the score', async () => {
-    await loginEditor();
-    const harness = await RouterTestingHarness.create('/editor/trip');
-    const http = TestBed.inject(HttpTestingController);
-    http.expectOne('/api/itineraries/trip').flush({
-      ...collaboration,
-      proposals: [{ ...pendingExperience, status: 'approved', stop: { ...experience, ...stats } }],
-    });
+  it('keeps unsaved changes when deletion is cancelled and clears them after a fresh read', async () => {
+    const { harness, http, dialog, trigger, refresh, click, enter } = await home();
+    trigger.click();
+    refresh(rated);
+    click('input[value="2"]');
+    enter('Da completare');
+    click('button.action-danger');
+    click('form .actions button.secondary');
+    expect(dialog.querySelector('textarea')?.value).toBe('Da completare');
+    expect(dialog.querySelector<HTMLInputElement>('input:checked')?.value).toBe('2');
+    dialog.close();
+    trigger.click();
+    http.expectOne(path).flush(null, { status: 503, statusText: 'Unavailable' });
     harness.detectChanges();
-    const { dialog, trigger, click, enter, submit, refresh } = controls(harness);
+    expect(dialog.querySelector('textarea')).toBeNull();
+    click('button.secondary:not(.dialog-close)');
+    refresh(rated);
+    expect(dialog.querySelector('textarea')?.value).toBe(mine.comment);
+    expect(dialog.querySelector<HTMLInputElement>('input:checked')?.value).toBe('4');
+  });
+
+  it('clears the moderation reason and error when the editor targets a different comment', async () => {
+    const { harness, http, dialog, trigger, click, enter, submit, refresh } = await editor();
+    trigger.click();
+    refresh(
+      {
+        ...stats,
+        comments: [
+          { ...entry, commentId: 'first' },
+          { ...entry, commentId: 'second', comment: 'Altro testo' },
+        ],
+      },
+      editorPath,
+    );
+    click('article button');
+    enter('Prima motivazione');
+    click('button[type=submit]');
+    http
+      .expectOne(editorPath + '/first/hide')
+      .flush(null, { status: 404, statusText: 'Not Found' });
+    harness.detectChanges();
+    expect(dialog.querySelector('[role=alert]')?.textContent).toContain('cambiati');
+    click('article:last-child button');
+    expect(dialog.querySelector('[role=alert]')).toBeNull();
+    expect(dialog.querySelector('textarea')?.value).toBe('');
+    expect(submit().disabled).toBe(true);
+    enter('Seconda motivazione');
+    click('button[type=submit]');
+    const hide = http.expectOne({ method: 'PUT', url: editorPath + '/second/hide' });
+    expect(hide.request.body).toEqual({ reason: 'Seconda motivazione' });
+    hide.flush(null);
+    refresh(empty, editorPath);
+  });
+
+  it('moderates a comment from its proposal with a mandatory reason, preserving the score', async () => {
+    const { http, dialog, trigger, click, enter, submit, refresh } = await editor();
     const comment = { ...entry, commentId: 'message' };
     trigger.click();
     refresh({ ...stats, comments: [comment] }, editorPath);

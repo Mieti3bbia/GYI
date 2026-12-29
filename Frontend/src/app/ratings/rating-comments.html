@@ -1,0 +1,50 @@
+<h3 id="comments-title">
+  Commenti <span>({{ comments().length }})</span>
+</h3>
+@for (entry of comments(); track entry.commentId ?? $index) {
+  <article>
+    <div class="row">
+      <strong><app-ui-icon name="star" /> {{ entry.score }} / 5</strong>
+      <time [attr.datetime]="entry.updatedAt">{{ formatDate(entry.updatedAt) }}</time>
+    </div>
+    <p>{{ entry.comment }}</p>
+    @if (moderation() && entry.commentId) {
+      @if (entry.hiddenReason) {
+        <small class="hidden-reason"><b>Commento nascosto</b> · {{ entry.hiddenReason }}</small>
+      } @else if (target() === entry.commentId) {
+        <form class="field" (submit)="submit($event)">
+          <label for="hide-reason">Motivo della moderazione</label>
+          <textarea
+            id="hide-reason"
+            #cause
+            rows="2"
+            required
+            [readOnly]="saving()"
+            [value]="reason()"
+            (input)="reason.set(cause.value)"
+          ></textarea>
+          <small>Il voto continuerà a contribuire alla media.</small>
+          <div class="actions">
+            <button type="button" class="secondary" [disabled]="saving()" (click)="moderate('')">
+              Annulla
+            </button>
+            <button type="submit" class="action-danger" [disabled]="saving() || !reason().trim()">
+              Conferma
+            </button>
+          </div>
+        </form>
+      } @else {
+        <button
+          type="button"
+          class="secondary action-danger"
+          [disabled]="saving()"
+          (click)="moderate(entry.commentId)"
+        >
+          Nascondi commento
+        </button>
+      }
+    }
+  </article>
+} @empty {
+  <p class="empty">Nessun commento pubblicato.</p>
+}

@@ -29,151 +29,22 @@
   @if (ratings(); as data) {
     <app-rating-summary [ratings]="data" />
     @if (!itineraryId()) {
-      <form class="vote" (submit)="$event.preventDefault(); save()">
-        <fieldset [disabled]="saving() || confirming()">
-          <legend>Il tuo voto</legend>
-          <div class="stars">
-            @for (value of stars; track value) {
-              <label [class.filled]="value <= score()" [title]="value + ' su 5'">
-                <input
-                  type="radio"
-                  name="score"
-                  [value]="value"
-                  required
-                  [attr.aria-label]="value + ' su 5'"
-                  [checked]="score() === value"
-                  (change)="score.set(value)"
-                />
-                <app-ui-icon name="star" />
-              </label>
-            }
-          </div>
-        </fieldset>
-        <div class="field">
-          <div class="row">
-            <label for="rating-comment">Commento <span>(facoltativo)</span></label>
-            <small [class.error]="length() > 500">{{ length() }} / 500</small>
-          </div>
-          <textarea
-            id="rating-comment"
-            #text
-            rows="3"
-            [value]="comment()"
-            [readOnly]="saving() || confirming()"
-            [attr.aria-invalid]="length() > 500"
-            (input)="comment.set(text.value)"
-            placeholder="Com’è stata l’esperienza?"
-          ></textarea>
-          @if (length() > 500) {
-            <small class="error" role="alert"
-              >Il commento può contenere al massimo 500 caratteri.</small
-            >
-          }
-          @if (data.mine?.commentHidden) {
-            <small>Il tuo commento è stato nascosto dall’editor. Il voto rimane nella media.</small>
-          }
-        </div>
-        @if (confirming()) {
-          <strong>Eliminare voto e commento?</strong>
-          <div class="actions">
-            <button
-              type="button"
-              class="secondary"
-              [disabled]="saving()"
-              (click)="confirming.set(false)"
-            >
-              Annulla
-            </button>
-            <button type="button" class="action-danger" [disabled]="saving()" (click)="remove()">
-              Conferma eliminazione
-            </button>
-          </div>
-        } @else {
-          <div class="actions">
-            <button type="submit" [disabled]="!score() || length() > 500 || saving()">
-              {{ data.mine ? 'Aggiorna voto' : 'Invia voto' }}
-            </button>
-            @if (data.mine) {
-              <button
-                type="button"
-                class="secondary action-danger"
-                [disabled]="saving()"
-                (click)="confirming.set(true)"
-              >
-                <app-ui-icon name="trash" /> Elimina
-              </button>
-            }
-          </div>
-        }
-        <small
-          >Puoi modificare o eliminare il tuo voto solo in questa sessione del browser. I voti sono
-          anonimi e le visite non vengono verificate.</small
-        >
-      </form>
+      <form
+        [appRatingForm]="data"
+        class="vote"
+        [saving]="saving()"
+        (save)="save($event)"
+        (remove)="remove()"
+      ></form>
     }
-
-    <section aria-labelledby="comments-title">
-      <h3 id="comments-title">
-        Commenti <span>({{ data.comments.length }})</span>
-      </h3>
-      @for (entry of data.comments; track entry.commentId ?? $index) {
-        <article>
-          <div class="row">
-            <strong><app-ui-icon name="star" /> {{ entry.score }} / 5</strong>
-            <time [attr.datetime]="entry.updatedAt">{{ formatDate(entry.updatedAt) }}</time>
-          </div>
-          <p>{{ entry.comment }}</p>
-          @if (itineraryId() && entry.commentId) {
-            @if (entry.hiddenReason) {
-              <small class="hidden-reason"
-                ><b>Commento nascosto</b> · {{ entry.hiddenReason }}</small
-              >
-            } @else if (target() === entry.commentId) {
-              <form class="field" (submit)="$event.preventDefault(); hide()">
-                <label for="hide-reason">Motivo della moderazione</label>
-                <textarea
-                  id="hide-reason"
-                  #cause
-                  rows="2"
-                  required
-                  [readOnly]="saving()"
-                  [value]="reason()"
-                  (input)="reason.set(cause.value)"
-                ></textarea>
-                <small>Il voto continuerà a contribuire alla media.</small>
-                <div class="actions">
-                  <button
-                    type="button"
-                    class="secondary"
-                    [disabled]="saving()"
-                    (click)="moderate('')"
-                  >
-                    Annulla
-                  </button>
-                  <button
-                    type="submit"
-                    class="action-danger"
-                    [disabled]="saving() || !reason().trim()"
-                  >
-                    Conferma
-                  </button>
-                </div>
-              </form>
-            } @else {
-              <button
-                type="button"
-                class="secondary action-danger"
-                [disabled]="saving()"
-                (click)="moderate(entry.commentId)"
-              >
-                Nascondi commento
-              </button>
-            }
-          }
-        </article>
-      } @empty {
-        <p class="empty">Nessun commento pubblicato.</p>
-      }
-    </section>
+    <section
+      appRatingComments
+      aria-labelledby="comments-title"
+      [comments]="data.comments"
+      [moderation]="!!itineraryId()"
+      [saving]="saving()"
+      (targetChanged)="error.set('')"
+      (hide)="hide($event)"
+    ></section>
   }
 </dialog>

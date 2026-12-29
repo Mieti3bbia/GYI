@@ -12,7 +12,7 @@ import { fromEvent, merge, timer } from 'rxjs';
 import type { EconomicStop, ExperiencePackage } from '../api/itinerary';
 import { LoginDialog } from '../auth/login-dialog';
 import { RouteMap } from '../map/route-map';
-import { RatingSummaryView } from '../ratings/rating-summary';
+import { RatingTrigger } from '../ratings/rating-trigger';
 import { RatingsDialog } from '../ratings/ratings-dialog';
 import { StopLinks } from '../stops/stop-links';
 import { ExperienceTiming } from '../stops/experience-timing';
@@ -36,7 +36,7 @@ import { VisitSchedule } from './visit-schedule';
     ItineraryCatalog,
     LoginDialog,
     Navbar,
-    RatingSummaryView,
+    RatingTrigger,
     RatingsDialog,
     RouteMap,
     RouteShare,

@@ -1,5 +1,5 @@
 import { Component, input } from '@angular/core';
-import type { RatingSummary } from '../api/ratings-api';
+import type { RatingSummary } from '../api/ratings';
 import { UiIcon } from '../ui/ui-icon';
 
 const score = new Intl.NumberFormat('it-IT', {
