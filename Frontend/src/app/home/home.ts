@@ -8,7 +8,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { fromEvent, merge, timer } from 'rxjs';
+import { fromEvent, interval, merge } from 'rxjs';
 import type { EconomicStop, ExperiencePackage } from '../api/itinerary';
 import type { RatingUpdate } from '../api/ratings';
 import { LoginDialog } from '../auth/login-dialog';
@@ -70,25 +70,32 @@ export class Home {
   protected readonly detailStopId = signal<string | null>(null);
 
   constructor() {
-    merge(fromEvent(window, 'focus'), timer(30000, 30000))
+    merge(fromEvent(window, 'focus'), interval(30_000))
       .pipe(takeUntilDestroyed())
-      .subscribe(() => {
-        if (document.hidden || this.catalog.checkingAvailability()) return;
-        const detail = this.plan.itinerary();
-        if (
-          detail?.variants?.length ||
-          detail?.segments?.some((leg) => leg.rankingEnabled) ||
-          this.plan.unavailablePackages().length
-        )
-          this.checkAvailability();
-      });
-
+      .subscribe(() => this.refreshVisibleCatalog());
     this.catalog.search();
+  }
+
+  private refreshVisibleCatalog(): void {
+    if (document.hidden || this.catalog.checkingAvailability()) return;
+    const detail = this.plan.itinerary();
+    // An empty ranked leg may acquire its first approved experience between visits.
+    if (
+      detail?.variants?.length ||
+      detail?.segments?.some((leg) => leg.rankingEnabled) ||
+      this.plan.unavailablePackages().length
+    ) {
+      this.checkAvailability();
+    }
   }
 
   private resetSelection(): void {
     this.schedule.reset();
-    this.activeStopId.set(null);
+    this.focusStop(null);
+  }
+
+  private focusStop(id: string | null): void {
+    this.activeStopId.set(id);
     this.closeStopCard();
   }
 
@@ -166,8 +173,7 @@ export class Home {
   protected togglePackage(offer: ExperiencePackage, checked: boolean): void {
     this.schedule.selectionChanged(checked ? [] : offer.experiences);
     this.plan.selectPackage(offer.id, checked);
-    this.activeStopId.set(null);
-    this.closeStopCard();
+    this.focusStop(null);
     if (!this.plan.experienceCount()) this.catalog.availabilityError.set(false);
   }
 
@@ -176,12 +182,7 @@ export class Home {
     this.schedule.selectionChanged(checked ? [] : [variant]);
     this.plan.select(id, checked);
     if (!this.plan.experienceCount()) this.catalog.availabilityError.set(false);
-    if (checked) {
-      this.activeStopId.set(id);
-      this.closeStopCard();
-    } else if (this.activeStopId() === id) {
-      this.activeStopId.set(null);
-      this.closeStopCard();
-    }
+    if (checked) this.focusStop(id);
+    else if (this.activeStopId() === id) this.focusStop(null);
   }
 }

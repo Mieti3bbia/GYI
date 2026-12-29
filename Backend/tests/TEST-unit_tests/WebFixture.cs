@@ -46,13 +46,13 @@ internal static class WebFixture
             new ConfigurationBuilder().AddInMemoryCollection(settings).Build(),
             new TestContextAccessor { HttpContext = context });
 
-    // The accessor belongs to one test and carries its synthetic request directly.
+    /// <summary>Isolates one test's synthetic request from other cases running in parallel.</summary>
     private sealed class TestContextAccessor : IHttpContextAccessor
     {
         public HttpContext? HttpContext { get; set; }
     }
 
-    // Only the environment name affects the demo security rules.
+    /// <summary>Supplies the environment name used by the demo security rules without a web host.</summary>
     private sealed class TestEnvironment : IWebHostEnvironment
     {
         public string EnvironmentName { get; set; } = "Development";

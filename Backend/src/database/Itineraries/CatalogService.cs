@@ -22,7 +22,7 @@ internal static class CatalogService
         """;
 
     internal static void AddEditorScope(NpgsqlCommand command, Guid? editor) =>
-        command.Parameters.AddWithValue("editor", NpgsqlDbType.Uuid, (object?)editor ?? DBNull.Value);
+        command.AddNullable("editor", NpgsqlDbType.Uuid, editor);
 
     internal static ItineraryStatus ReadItineraryStatus(NpgsqlDataReader reader, int column) =>
         Enum.Parse<ItineraryStatus>(reader.GetString(column), ignoreCase: true);
@@ -103,7 +103,6 @@ internal static class CatalogService
     internal static async Task<Itinerary?> ReadDetailAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction,
         Guid? editor, Guid id, CancellationToken ct)
     {
-        const int stopColumn = 11;
         await using var command = new NpgsqlCommand($"""
             SELECT i.title, i.theme, i.description, i.geographic_area, i.is_customizable, i.created_at,
                    i.updated_by, i.updated_at, i.status, i.created_by,
@@ -121,49 +120,55 @@ internal static class CatalogService
         AddEditorScope(command, editor);
         command.Parameters.AddWithValue("id", id);
         await using var reader = await command.ExecuteReaderAsync(ct);
-        if (!await reader.ReadAsync(ct))
-        {
-            return null;
-        }
+        if (!await reader.ReadAsync(ct)) return null;
 
-        var itinerary = new Itinerary
-        {
-            Id = id,
-            Title = reader.GetString(0),
-            Theme = ItineraryThemes.Parse(ReadText(reader, 1)),
-            Description = reader.GetString(2),
-            GeographicArea = ReadText(reader, 3),
-            IsCustomizable = reader.GetBoolean(4),
-            CreatedAt = ReadNullable<DateTime>(reader, 5),
-            UpdatedBy = ReadNullable<Guid>(reader, 6),
-            UpdatedAt = ReadNullable<DateTime>(reader, 7),
-            Status = ReadItineraryStatus(reader, 8),
-            CreatedBy = ReadNullable<Guid>(reader, 9),
-            AcceptsEconomicStops = reader.GetBoolean(10)
-        };
-        do
-        {
-            if (!reader.IsDBNull(stopColumn))
-            {
-                itinerary.Stops.Add(ReadStop(reader, stopColumn));
-            }
-        } while (await reader.ReadAsync(ct));
-
+        var itinerary = ReadHeader(reader, id);
+        await ReadStopsAsync(reader, itinerary, ct);
         if (editor.HasValue && await reader.NextResultAsync(ct))
-        {
-            while (await reader.ReadAsync(ct))
-                itinerary.PublicationHistory.Add(new(ReadItineraryStatus(reader, 0), ReadItineraryStatus(reader, 1),
-                    reader.GetString(2), reader.GetDateTime(3)));
-        }
-
+            await ReadHistoryAsync(reader, itinerary, ct);
         if (await reader.NextResultAsync(ct))
-        {
-            while (await reader.ReadAsync(ct))
-                itinerary.RankedSegments.Add((reader.GetGuid(0), reader.GetGuid(1)));
-        }
-
+            await ReadRankedSegmentsAsync(reader, itinerary, ct);
         if (await reader.NextResultAsync(ct))
             itinerary.Packages = await PackageRows.ReadAsync(reader, ct);
         return itinerary;
+    }
+
+    private static Itinerary ReadHeader(NpgsqlDataReader reader, Guid id) => new()
+    {
+        Id = id,
+        Title = reader.GetString(0),
+        Theme = ItineraryThemes.Parse(ReadText(reader, 1)),
+        Description = reader.GetString(2),
+        GeographicArea = ReadText(reader, 3),
+        IsCustomizable = reader.GetBoolean(4),
+        CreatedAt = ReadNullable<DateTime>(reader, 5),
+        UpdatedBy = ReadNullable<Guid>(reader, 6),
+        UpdatedAt = ReadNullable<DateTime>(reader, 7),
+        Status = ReadItineraryStatus(reader, 8),
+        CreatedBy = ReadNullable<Guid>(reader, 9),
+        AcceptsEconomicStops = reader.GetBoolean(10)
+    };
+
+    // The first row contains the header even for an itinerary with no stops.
+    private static async Task ReadStopsAsync(NpgsqlDataReader reader, Itinerary itinerary, CancellationToken ct)
+    {
+        const int stopColumn = 11;
+        do
+        {
+            if (!reader.IsDBNull(stopColumn)) itinerary.Stops.Add(ReadStop(reader, stopColumn));
+        } while (await reader.ReadAsync(ct));
+    }
+
+    private static async Task ReadHistoryAsync(NpgsqlDataReader reader, Itinerary itinerary, CancellationToken ct)
+    {
+        while (await reader.ReadAsync(ct))
+            itinerary.PublicationHistory.Add(new(ReadItineraryStatus(reader, 0), ReadItineraryStatus(reader, 1),
+                reader.GetString(2), reader.GetDateTime(3)));
+    }
+
+    private static async Task ReadRankedSegmentsAsync(NpgsqlDataReader reader, Itinerary itinerary, CancellationToken ct)
+    {
+        while (await reader.ReadAsync(ct))
+            itinerary.RankedSegments.Add((reader.GetGuid(0), reader.GetGuid(1)));
     }
 }

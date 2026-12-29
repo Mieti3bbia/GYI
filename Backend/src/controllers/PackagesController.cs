@@ -6,15 +6,18 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace FYI.Controllers;
 
+/// <summary>Lets operators manage their own packages and itinerary editors review a specific revision.</summary>
 [ApiController]
 [Route("api/packages")]
 public sealed class PackagesController(SecurityManager security, IPackageStore packages) : ControllerBase
 {
+    /// <summary>Returns the latest submission of each owned package and any separately approved version.</summary>
     [HttpGet("mine")]
     [Authorize(Roles = SecurityManager.OperatorRole)]
     public async Task<IActionResult> Mine(CancellationToken ct) =>
         Ok(await packages.MineAsync(security.AuthorizeOperator(), ct));
 
+    /// <summary>Returns the revision history without disclosing packages owned by another operator.</summary>
     [HttpGet("mine/{id:guid}/history")]
     [Authorize(Roles = SecurityManager.OperatorRole)]
     public async Task<IActionResult> History(Guid id, CancellationToken ct)
@@ -23,19 +26,23 @@ public sealed class PackagesController(SecurityManager security, IPackageStore p
         return versions.Count == 0 ? NotFound() : Ok(versions);
     }
 
+    /// <summary>Submits a new package for review.</summary>
     [HttpPost]
     [Authorize(Roles = SecurityManager.OperatorRole)]
     public Task<IActionResult> Create(PackageRequest input, CancellationToken ct) => Save(null, input, ct);
 
+    /// <summary>Submits the next revision while keeping any approved offer available to visitors.</summary>
     [HttpPut("mine/{id:guid}")]
     [Authorize(Roles = SecurityManager.OperatorRole)]
     public Task<IActionResult> Update(Guid id, PackageRequest input, CancellationToken ct) => Save(id, input, ct);
 
+    /// <summary>Removes a package from the operator's active list.</summary>
     [HttpDelete("mine/{id:guid}")]
     [Authorize(Roles = SecurityManager.OperatorRole)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct) =>
         await packages.DeleteAsync(security.AuthorizeOperator(), id, ct) ? NoContent() : NotFound();
 
+    /// <summary>Applies the decision only if the submitted revision is still awaiting review.</summary>
     [HttpPut("itinerary/{itineraryId:guid}/{id:guid}")]
     [Authorize(Roles = SecurityManager.EditorRole)]
     public async Task<IActionResult> Review(Guid itineraryId, Guid id, ReviewEconomicStop input, CancellationToken ct)
@@ -56,7 +63,9 @@ public sealed class PackagesController(SecurityManager security, IPackageStore p
         switch (result.Outcome)
         {
             case PackageOutcome.Saved:
-                return id.HasValue ? NoContent() : StatusCode(201, new { id = result.Id, status = "pending" });
+                return id.HasValue
+                    ? NoContent()
+                    : StatusCode(StatusCodes.Status201Created, new { id = result.Id, status = "pending" });
             case PackageOutcome.InvalidExperiences:
                 ModelState.AddModelError("experienceIds",
                     "Scegli solo tue esperienze approvate sullo stesso segmento dell’itinerario.");
@@ -68,23 +77,25 @@ public sealed class PackagesController(SecurityManager security, IPackageStore p
         }
     }
 
+    /// <summary>Includes the current price ceiling so the form can correct a stale estimate.</summary>
     private IActionResult InvalidPrice(decimal maximum)
     {
         var limit = maximum.ToString("N2", CultureInfo.GetCultureInfo("it-IT"));
         ModelState.AddModelError("price", maximum == 0
             ? "Prezzo massimo 0,00 €. Scegli esperienze con un totale di almeno 0,02 €."
             : $"Il prezzo per persona deve essere compreso tra 0,01 € e {limit} €, con al massimo due decimali.");
-        var problem = new ValidationProblemDetails(ModelState) { Status = 400 };
+        var problem = new ValidationProblemDetails(ModelState) { Status = StatusCodes.Status400BadRequest };
         problem.Extensions["maximumPrice"] = maximum;
         return BadRequest(problem);
     }
 
     private IActionResult ConflictOrMissing(PackageOutcome outcome) => outcome switch
     {
-        PackageOutcome.Closed => Problem(statusCode: 409, detail: "La partecipazione a questo itinerario è chiusa."),
-        PackageOutcome.AlreadyPending => Problem(statusCode: 409,
+        PackageOutcome.Closed => Problem(statusCode: StatusCodes.Status409Conflict,
+            detail: "La partecipazione a questo itinerario è chiusa."),
+        PackageOutcome.AlreadyPending => Problem(statusCode: StatusCodes.Status409Conflict,
             detail: "C’è già una modifica in attesa di approvazione per questo pacchetto. Attendi la decisione dell’editor."),
-        PackageOutcome.Changed => Problem(statusCode: 409,
+        PackageOutcome.Changed => Problem(statusCode: StatusCodes.Status409Conflict,
             detail: "Il pacchetto è cambiato o non è più disponibile. Aggiorna l’elenco."),
         _ => NotFound()
     };

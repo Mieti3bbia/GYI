@@ -86,21 +86,19 @@ internal static class StopRows
             RETURNING {StopColumns}
             """, connection, transaction);
         command.Parameters.AddWithValue("stopId", Guid.NewGuid());
-        command.Parameters.AddWithValue("id", NpgsqlDbType.Uuid, (object?)itineraryId ?? DBNull.Value);
+        command.AddNullable("id", NpgsqlDbType.Uuid, itineraryId);
         command.Parameters.AddWithValue("name", details.Name!.Trim());
         command.Parameters.AddWithValue("description", details.Description!.Trim());
         command.Parameters.AddWithValue("longitude", details.Longitude!.Value);
         command.Parameters.AddWithValue("latitude", details.Latitude!.Value);
         command.Parameters.AddWithValue("cap", decimal.Parse(details.Cap!, CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("price", details.Price!.Value);
-        command.Parameters.AddWithValue("weekSchedule", NpgsqlDbType.Jsonb,
-            details.WeekSchedule is null ? DBNull.Value : JsonSerializer.Serialize(details.WeekSchedule));
+        command.AddNullable("weekSchedule", NpgsqlDbType.Jsonb,
+            details.WeekSchedule is null ? null : JsonSerializer.Serialize(details.WeekSchedule));
         command.Parameters.AddWithValue("municipality", details.Municipality!.Trim());
         command.Parameters.AddWithValue("province", details.Province!.Trim());
-        command.Parameters.AddWithValue("sourceUrl", NpgsqlDbType.Varchar,
-            OptionalUrl(details.SourceUrl));
-        command.Parameters.AddWithValue("coverImageUrl", NpgsqlDbType.Varchar,
-            OptionalUrl(details.CoverImageUrl));
+        command.AddNullable("sourceUrl", NpgsqlDbType.Varchar, OptionalUrl(details.SourceUrl));
+        command.AddNullable("coverImageUrl", NpgsqlDbType.Varchar, OptionalUrl(details.CoverImageUrl));
         command.Parameters.AddWithValue("accepted", Accepted);
         command.Parameters.AddWithValue("editor", editor);
         await using var reader = await command.ExecuteReaderAsync(ct);
@@ -108,8 +106,8 @@ internal static class StopRows
         return ReadStop(reader);
     }
 
-    private static object OptionalUrl(string? value) =>
-        string.IsNullOrWhiteSpace(value) ? DBNull.Value : value.Trim();
+    private static string? OptionalUrl(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     // Missing schedules use the default opening hours provided by Stop.
     private static Dictionary<DayOfWeek, Stop.TimeLapse>? ReadWeekSchedule(NpgsqlDataReader reader, int ordinal) =>

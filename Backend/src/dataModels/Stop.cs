@@ -1,7 +1,8 @@
-﻿using System.Text.Json.Nodes;
+﻿using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using GYI.src.dataModels.interfaces;
-using System.Globalization;
 using GYI.src.enumerations;
 
 namespace GYI.src.dataModels;
@@ -42,16 +43,9 @@ public class Stop : IDataModel
     /// <returns><see langword="true"/> if the stop is open; otherwise, <see langword="false"/>.</returns>
     public bool IsOpen(DateTime currentTime)
     {
-        DayOfWeek dayOfWeekToCheck = currentTime.DayOfWeek;
-
-        if (!WeekSchedule.TryGetValue(dayOfWeekToCheck, out var detectedOpeningTime))
-        {
-            return false;
-        }
-
-        TimeOnly timeToCheck = TimeOnly.FromDateTime(currentTime);
-
-        return detectedOpeningTime.Open <= timeToCheck && timeToCheck <= detectedOpeningTime.Close;
+        if (!WeekSchedule.TryGetValue(currentTime.DayOfWeek, out var hours)) return false;
+        var time = TimeOnly.FromDateTime(currentTime);
+        return hours.Open <= time && time <= hours.Close;
     }
 
     /// <summary>The stop's publication status.</summary>
@@ -76,48 +70,13 @@ public class Stop : IDataModel
     }
 
     /// <summary>
-    /// The stop's weekly opening and closing times.
-    /// If the class instance is initialized having this parameter provided as 'null', 
-    ///     then a default populated Dictionary<> is constructed through a private static method.
+    /// A null schedule opens every day. In an explicit schedule, missing days are closed.
     /// </summary>
-    [System.Diagnostics.CodeAnalysis.AllowNull]
+    [AllowNull]
     public Dictionary<DayOfWeek, TimeLapse> WeekSchedule
     {
         get;
-        set
-        {
-            if (value is null)
-            {
-                field = GenerateDefaultSchedule();  // opened 24/7 if no schedule is provided
-                return;
-            }
-
-            var normalizedSchedule = new Dictionary<DayOfWeek, TimeLapse>(value.Count);
-            foreach (DayOfWeek day in Enum.GetValues<DayOfWeek>())
-            {
-                TimeLapse? timeLapse = value.TryGetValue(day, out var dayTimes) 
-                                                            ? dayTimes : null;
-
-                // If the day is not present in the provided schedule, it is considered closed for that day.    
-                if (timeLapse is null)
-                {
-                    continue;  // Skip this day, leaving it closed in the normalized schedule.
-                }
-
-                if (timeLapse.Open.Equals(timeLapse.Close))  // when they are equal, the stop is considered open for one hour
-                {
-                    timeLapse.PostponeClosingTime(1, 0);
-                    normalizedSchedule[day] = timeLapse;
-                }
-                else  // assuring that the opening time is less than or equal to the closing time
-                {
-                    normalizedSchedule[day] = timeLapse.Open > timeLapse.Close
-                        ? new TimeLapse(timeLapse.Close, timeLapse.Open)
-                        : timeLapse;
-                }
-            }
-            field = normalizedSchedule;
-        }
+        set => field = value is null ? GenerateDefaultSchedule() : NormalizeSchedule(value);
     } = GenerateDefaultSchedule();
 
     /// <summary>The stop's municipality, or <see langword="null"/> when unknown.</summary>
@@ -156,63 +115,47 @@ public class Stop : IDataModel
     /// <inheritdoc/>
     public JsonObject GetJSONData() => IDataModel.Serialize(this);
 
+    private static Dictionary<DayOfWeek, TimeLapse> GenerateDefaultSchedule() =>
+        Enum.GetValues<DayOfWeek>().ToDictionary(day => day, _ => new TimeLapse(TimeOnly.MinValue, TimeOnly.MaxValue));
 
-    // Private methods
-
-
-    /// <summary>Generates a default schedule with all days open 24 hours.</summary>
-    private static Dictionary<DayOfWeek, TimeLapse> GenerateDefaultSchedule()
+    private static Dictionary<DayOfWeek, TimeLapse> NormalizeSchedule(Dictionary<DayOfWeek, TimeLapse> schedule)
     {
-        var defaultSchedule = new Dictionary<DayOfWeek, TimeLapse>(7);
-        foreach (DayOfWeek day in Enum.GetValues<DayOfWeek>())
+        var normalized = new Dictionary<DayOfWeek, TimeLapse>(schedule.Count);
+        foreach (var day in Enum.GetValues<DayOfWeek>())
         {
-            defaultSchedule[day] = new TimeLapse(TimeOnly.MinValue, TimeOnly.MaxValue);
+            if (schedule.TryGetValue(day, out var hours) && hours is not null)
+                normalized[day] = hours.Normalize();
         }
-
-        return defaultSchedule;
+        return normalized;
     }
 
-
-    // nestled private class
-
-
+    /// <summary>One opening interval with minute precision and inclusive endpoints.</summary>
     public class TimeLapse(TimeOnly openingTime, TimeOnly closingTime)
     {
         // JSON binds the Open and Close properties through their minute-normalizing setters.
         [JsonConstructor]
         public TimeLapse() : this(default, default) { }
 
-        private TimeOnly open = new(openingTime.Hour, openingTime.Minute);
-        private TimeOnly close = new(closingTime.Hour, closingTime.Minute);
+        private static TimeOnly ToMinute(TimeOnly time) => new(time.Hour, time.Minute);
 
         public TimeOnly Open
         {
-            get => open;
-            set
-            {
-                open = new TimeOnly(value.Hour, value.Minute);
-            }
-        }
+            get;
+            set => field = ToMinute(value);
+        } = ToMinute(openingTime);
 
         public TimeOnly Close
         {
-            get => close;
-            set
-            {
-                close = new TimeOnly(value.Hour, value.Minute);
-            }
-        }
+            get;
+            set => field = ToMinute(value);
+        } = ToMinute(closingTime);
 
-        internal void PostponeClosingTime(int hours, int minutes)
+        // Equal endpoints denote one hour. Reversed inputs describe a same-day interval.
+        internal TimeLapse Normalize()
         {
-            if (hours > 0)
-            {
-                this.close = this.close.AddHours(hours);
-            }
-            if (minutes > 0)
-            {
-                this.close = this.close.AddMinutes(minutes);
-            }
+            if (Open > Close) return new(Close, Open);
+            if (Open == Close) Close = Close.AddHours(1);
+            return this;
         }
     }
 }

@@ -103,12 +103,7 @@
             <p>Segui lo stato delle esperienze inviate e consulta il loro storico.</p>
           </div>
           <div class="actions">
-            <button
-              type="button"
-              class="secondary"
-              [disabled]="list.loading() || saving()"
-              (click)="refresh()"
-            >
+            <button type="button" class="secondary" [disabled]="busy()" (click)="refresh()">
               Aggiorna
             </button>
             <button
@@ -195,7 +190,7 @@
                         aria-controls="deadline-dialog"
                         [attr.aria-label]="'Termine di cancellazione per ' + proposal.stop.name"
                         title="Modifica il termine di cancellazione"
-                        [disabled]="list.loading() || saving() || !!editing()"
+                        [disabled]="composeDisabled()"
                         (click)="deadlineDialog.show(proposal.stop)"
                       >
                         <app-ui-icon name="clock" />
@@ -226,7 +221,7 @@
                         <button
                           type="button"
                           class="secondary"
-                          [disabled]="list.loading() || saving() || !!editing()"
+                          [disabled]="composeDisabled()"
                           [attr.aria-label]="'Copia ' + proposal.stop.name"
                           aria-controls="operator-compose"
                           (click)="startCopy(proposal)"
@@ -237,7 +232,7 @@
                           <button
                             type="button"
                             class="action-edit"
-                            [disabled]="list.loading() || saving() || !!editing()"
+                            [disabled]="composeDisabled()"
                             [attr.aria-label]="'Modifica ' + proposal.stop.name"
                             (click)="editProposal(proposal)"
                           >
@@ -247,9 +242,7 @@
                           <button
                             type="button"
                             class="action-edit"
-                            [disabled]="
-                              list.loading() || saving() || !!editing() || !!resubmissionError
-                            "
+                            [disabled]="composeDisabled() || !!resubmissionError"
                             [attr.aria-label]="'Riproponi ' + proposal.stop.name"
                             (click)="editProposal(proposal)"
                           >
@@ -260,7 +253,7 @@
                           <button
                             type="button"
                             class="secondary action-danger"
-                            [disabled]="list.loading() || saving()"
+                            [disabled]="busy()"
                             [attr.aria-label]="'Ritira ' + proposal.stop.name"
                             (click)="showWithdrawal(proposal, withdrawDialog)"
                           >
@@ -399,7 +392,7 @@
     class="modal-dialog operator-settings"
     id="operator-settings"
     aria-labelledby="operator-settings-title"
-    [composeDisabled]="saving() || list.loading() || !!editing()"
+    [composeDisabled]="composeDisabled()"
     (chosen)="openOpportunity($event, settings)"
   ></dialog>
   <dialog

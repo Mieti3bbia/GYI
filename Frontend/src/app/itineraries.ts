@@ -1,4 +1,4 @@
-import type { EconomicStopSegment, ItinerarySummary } from './api/itinerary';
+import type { EconomicStopSegment, ItineraryDetail, ItinerarySummary } from './api/itinerary';
 
 export function filterByTitle(items: readonly ItinerarySummary[], search: string) {
   const query = search.trim().toLocaleLowerCase('it');
@@ -17,4 +17,14 @@ export function findSegment<T extends EconomicStopSegment>(
   stop: EconomicStopSegment,
 ) {
   return segments.find((segment) => sameSegment(segment, stop));
+}
+
+/** Keep the original segment reference for editing, even if a stop label is unavailable. */
+export function segmentLabels({ stops, segments }: ItineraryDetail) {
+  const names = new Map(stops.map(({ id, name }) => [id, name]));
+  return segments.map((segment) => ({
+    segment,
+    from: names.get(segment.departureStopId),
+    to: names.get(segment.arrivalStopId),
+  }));
 }

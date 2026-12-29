@@ -10,6 +10,22 @@ import { experience, collaboration, pendingExperience } from '../testing/itinera
 describe('Editor workspace', () => {
   configureAppTests();
 
+  it('cancels the detail request when switching routes or returning to the editor list', async () => {
+    const editor = await loginEditor();
+    const harness = await RouterTestingHarness.create('/editor/first');
+    const http = TestBed.inject(HttpTestingController);
+    const first = http.expectOne('/api/itineraries/first');
+    await harness.navigateByUrl('/editor/second');
+    expect(first.cancelled).toBe(true);
+
+    const second = http.expectOne('/api/itineraries/second');
+    await harness.navigateByUrl('/editor/' + editor);
+    expect(second.cancelled).toBe(true);
+    http.expectOne('/api/itineraries/mine').flush([collaboration]);
+    harness.detectChanges();
+    expect(harness.routeNativeElement?.textContent).toContain(collaboration.title);
+  });
+
   it('saves ranking on the chosen leg only and keeps the previous state on failure', async () => {
     await loginEditor();
     const harness = await RouterTestingHarness.create('/editor/trip');

@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The unit and integration runners discover the shared logger through the test platform. -->
     <PackageReference Include="Microsoft.TestPlatform.ObjectModel" Version="18.0.0" />
   </ItemGroup>
 </Project>

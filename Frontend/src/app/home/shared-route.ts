@@ -12,6 +12,7 @@ import {
   startWith,
   switchMap,
 } from 'rxjs';
+import type { SharedRouteSummary } from '../api/itinerary';
 import { ItinerariesApi } from '../api/itineraries-api';
 import { LoginDialog } from '../auth/login-dialog';
 import { RouteMap } from '../map/route-map';
@@ -67,33 +68,25 @@ export class SharedRoute {
       return of({ state: 'error', message: invalidLink });
     }
     return this.api.sharedSummary(segments[0].path).pipe(
-      map(
-        ({
-          itinerary,
-          selectedExperienceIds,
-          selectedPackageIds,
-          unavailablePackages,
-          modifiedPackages,
-          unavailableExperiences,
-          expiresAt,
-        }): SummaryView => {
-          const plan = new VisitPlan();
-          plan.restore(
-            itinerary,
-            selectedExperienceIds,
-            selectedPackageIds,
-            unavailablePackages,
-            modifiedPackages,
-          );
-          return {
-            state: 'ready',
-            plan,
-            unavailable: unavailableExperiences,
-            expiry: this.formatExpiry(expiresAt),
-          };
-        },
-      ),
+      map((summary) => this.showSummary(summary)),
       catchError((error: HttpErrorResponse) => of(loadError(error))),
     );
+  }
+
+  private showSummary(summary: SharedRouteSummary): SummaryView {
+    const plan = new VisitPlan();
+    plan.restore(
+      summary.itinerary,
+      summary.selectedExperienceIds,
+      summary.selectedPackageIds,
+      summary.unavailablePackages,
+      summary.modifiedPackages,
+    );
+    return {
+      state: 'ready',
+      plan,
+      unavailable: summary.unavailableExperiences,
+      expiry: this.formatExpiry(summary.expiresAt),
+    };
   }
 }

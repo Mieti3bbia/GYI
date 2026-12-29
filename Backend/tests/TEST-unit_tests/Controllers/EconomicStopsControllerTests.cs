@@ -210,6 +210,7 @@ public sealed class EconomicStopsControllerTests
         }, capture.Input.Availability);
     }
 
+    /// <summary>Captures the normalized time ranges and duration passed to the store during submission.</summary>
     public class TimingStore : DispatchProxy
     {
         public EconomicStopInput? Input { get; private set; }

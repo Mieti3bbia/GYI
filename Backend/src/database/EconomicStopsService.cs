@@ -38,23 +38,21 @@ public sealed class EconomicStopsService(NpgsqlDataSource dataSource) : IEconomi
 
     /// <inheritdoc />
     public Task<(ProposalWriteResult Result, Guid? Id)> SubmitAsync(Guid actor, EconomicStopInput input, CancellationToken ct) =>
-        InsertProposalAsync(actor, input, null, ct);
+        InsertProposalAsync(input.ItineraryId, service => service.SubmitAsync(actor, input, null, ct), ct);
 
     /// <inheritdoc />
     public Task<(ProposalWriteResult Result, Guid? Id)> CopyAsync(Guid actor, Guid proposalId, Guid itineraryId,
         Func<EconomicStopVariant, EconomicStopInput?> prepareCopy, CancellationToken ct) =>
-        dataSource.WriteAsync(
-            tx => new ProposalService(tx, itineraryId).CopyAsync(actor, proposalId, prepareCopy, ct),
-            outcome => outcome.Result == ProposalWriteResult.Saved, ct);
+        InsertProposalAsync(itineraryId, service => service.CopyAsync(actor, proposalId, prepareCopy, ct), ct);
 
     /// <inheritdoc />
     public Task<(ProposalWriteResult Result, Guid? Id)> ResubmitAsync(Guid actor, Guid proposalId,
-        EconomicStopInput input, CancellationToken ct) => InsertProposalAsync(actor, input, proposalId, ct);
+        EconomicStopInput input, CancellationToken ct) =>
+        InsertProposalAsync(input.ItineraryId, service => service.SubmitAsync(actor, input, proposalId, ct), ct);
 
-    private Task<(ProposalWriteResult Result, Guid? Id)> InsertProposalAsync(Guid actor, EconomicStopInput input,
-        Guid? sourceId, CancellationToken ct) =>
-        dataSource.WriteAsync(
-            tx => new ProposalService(tx, input.ItineraryId).SubmitAsync(actor, input, sourceId, ct),
+    private Task<(ProposalWriteResult Result, Guid? Id)> InsertProposalAsync(Guid itineraryId,
+        Func<ProposalService, Task<(ProposalWriteResult Result, Guid? Id)>> insert, CancellationToken ct) =>
+        dataSource.WriteAsync(tx => insert(new ProposalService(tx, itineraryId)),
             outcome => outcome.Result == ProposalWriteResult.Saved, ct);
 
     /// <inheritdoc />

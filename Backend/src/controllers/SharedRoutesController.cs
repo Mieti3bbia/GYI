@@ -12,6 +12,7 @@ namespace FYI.Controllers;
 [Route("api/itineraries")]
 public sealed class SharedRoutesController(ISharedRouteStore store) : ControllerBase
 {
+    /// <summary>Issues an expiring reference after validating the complete selection against the public route.</summary>
     [HttpPost("public/{id:guid}/shares")]
     public async Task<ActionResult<RouteReference>> Create(Guid id, CreateSharedRoute input, CancellationToken ct)
     {
@@ -22,6 +23,7 @@ public sealed class SharedRoutesController(ISharedRouteStore store) : Controller
         return CreatedAtAction(nameof(Open), new { reference = link.Reference }, link);
     }
 
+    /// <summary>Computes current costs and checks visit dates without persisting the visitor's schedule.</summary>
     [HttpPost("public/{id:guid}/summary")]
     public async Task<ActionResult<VisitSelection>> Preview(Guid id, CreateSharedRoute input, CancellationToken ct)
     {
@@ -39,6 +41,7 @@ public sealed class SharedRoutesController(ISharedRouteStore store) : Controller
     private ObjectResult InvalidSelection() => Problem(statusCode: StatusCodes.Status409Conflict,
         detail: "Verifica che il percorso e le offerte siano disponibili. Non puoi scegliere la stessa esperienza più volte, anche in un pacchetto.");
 
+    /// <summary>Rebuilds a shared route at current prices or reports why the reference is unavailable.</summary>
     [HttpGet("shared/{reference?}")]
     public async Task<ActionResult<SharedRouteSummary>> Open(string? reference, CancellationToken ct)
     {

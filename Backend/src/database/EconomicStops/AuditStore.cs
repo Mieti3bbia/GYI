@@ -60,7 +60,7 @@ internal static class AuditStore
         update.Parameters.AddWithValue("revision", revision);
         update.Parameters.AddWithValue("editor", editor);
         update.Parameters.AddWithValue("approve", approve);
-        update.Parameters.AddWithValue("reason", NpgsqlDbType.Text, (object?)rejectionReason ?? DBNull.Value);
+        update.AddNullable("reason", NpgsqlDbType.Text, rejectionReason);
         update.Parameters.AddWithValue("status", approve ? "approved" : "rejected");
         return await update.ExecuteNonQueryAsync(ct) == 1;
     }

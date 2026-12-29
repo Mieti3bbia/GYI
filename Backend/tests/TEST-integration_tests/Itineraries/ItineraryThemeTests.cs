@@ -7,6 +7,7 @@ using Npgsql;
 
 namespace FYI.IntegrationTests;
 
+/// <summary>Exercises theme validation and label round trips between drafts, storage and public listings.</summary>
 [TestClass]
 public sealed class ItineraryThemeTests : ApiTest
 {

@@ -63,7 +63,7 @@ public sealed partial class EconomicStopsController(SecurityManager security, IE
             source => ProposalInputValidation.Read(ModelState, input.ApplyTo(source)), ct);
         return result switch
         {
-            ProposalWriteResult.Saved => StatusCode(StatusCodes.Status201Created, new { id, status = "pending" }),
+            ProposalWriteResult.Saved => CreatedProposal(id),
             ProposalWriteResult.InvalidInput => ValidationProblem(ModelState),
             ProposalWriteResult.InvalidSegment => InvalidSegment(),
             ProposalWriteResult.SameSegment => Problem(statusCode: StatusCodes.Status409Conflict,
@@ -166,7 +166,7 @@ public sealed partial class EconomicStopsController(SecurityManager security, IE
             : await proposals.SubmitAsync(actor, submission, ct);
         return result switch
         {
-            ProposalWriteResult.Saved => StatusCode(StatusCodes.Status201Created, new { id, status = "pending" }),
+            ProposalWriteResult.Saved => CreatedProposal(id),
             ProposalWriteResult.InvalidSegment => InvalidSegment(),
             ProposalWriteResult.Closed => Closed(),
             ProposalWriteResult.NotRejected => Problem(statusCode: StatusCodes.Status409Conflict,
@@ -178,6 +178,9 @@ public sealed partial class EconomicStopsController(SecurityManager security, IE
             _ => NotFound()
         };
     }
+
+    private ObjectResult CreatedProposal(Guid? id) =>
+        StatusCode(StatusCodes.Status201Created, new { id, status = "pending" });
 
     private IActionResult InvalidSegment()
     {

@@ -1,4 +1,3 @@
-import { withRating } from '../api/experiences';
 import type {
   EconomicStop,
   EconomicStopSegment,
@@ -23,38 +22,6 @@ export function sameSelection(a: ShareSelection, b: ShareSelection): boolean {
     sameOrder(a.currentRevisions, b.currentRevisions) &&
     sameOrder(a.originalRevisions, b.originalRevisions)
   );
-}
-
-/** Take the server's new catalog order when eligibility or ranking changes, including an empty leg. */
-export function refreshVariants(
-  current: ItineraryDetail,
-  incoming: ItineraryDetail,
-): ItineraryDetail {
-  const previous = current.variants ?? [];
-  const incomingById = new Map((incoming.variants ?? []).map((item) => [item.id, item]));
-  if (
-    previous.length !== incomingById.size ||
-    previous.some((item) => {
-      const latest = incomingById.get(item.id);
-      return !latest || latest.position !== item.position;
-    }) ||
-    incoming.segments?.some(
-      (leg, index) => leg.rankingEnabled !== current.segments?.[index]?.rankingEnabled,
-    )
-  )
-    return incoming;
-
-  const variants = previous.map((item) => {
-    const latest = incomingById.get(item.id)!;
-    const rated = withRating(item, latest);
-    const hours = latest.cancellationDeadlineHours;
-    return (hours ?? null) === (item.cancellationDeadlineHours ?? null)
-      ? rated
-      : { ...rated, cancellationDeadlineHours: hours };
-  });
-  return sameOrder(variants, previous)
-    ? current
-    : { ...current, variants, packages: incoming.packages };
 }
 
 /** Match both endpoints of a directed segment and preserve the original catalog order. */
@@ -91,14 +58,20 @@ export function selectLeg(
   packages: readonly ExperiencePackage[],
 ) {
   // The insertion order of the selection is the visit order, independent of a live ranking.
-  const selected = selection.flatMap((id) => leg.variantsById.get(id) ?? []);
+  const membersFor = (ids: readonly string[]) =>
+    ids.flatMap((id) => leg.variantsById.get(id) ?? []);
+  const selected = membersFor(selection);
   const chosenPackages = packages
     .filter((offer) => leg.packages.includes(offer))
-    .map((offer) => ({
-      offer,
-      members: offer.experienceIds.flatMap((id) => leg.variantsById.get(id) ?? []),
-    }));
+    .map((offer) => ({ offer, members: membersFor(offer.experienceIds) }));
   return { ...leg, selected, chosenPackages };
+}
+
+/** Draw each fixed stop followed by package members and then individual selections. */
+export function stopsForMap({ stop, selected, chosenPackages }: ReturnType<typeof selectLeg>) {
+  const members = chosenPackages.flatMap((choice) => choice.members);
+  const optional = [...members, ...selected].map((item) => ({ ...item, optional: true }));
+  return [stop, ...optional];
 }
 
 /** Sum rounded cents and count only paid choices in the average. */

@@ -1,7 +1,7 @@
+using System.Text.Json;
 using GYI.src.dataModels;
 using Npgsql;
 using NpgsqlTypes;
-using System.Text.Json;
 using static FYI.Managers.Database.Postgres;
 using static FYI.Managers.Database.ProposalRows;
 
@@ -20,8 +20,10 @@ internal sealed class ProposalWrite(NpgsqlTransaction transaction, Guid itinerar
         LIMIT 1
         """;
 
+    /// <summary>Tracks whether the source is rejected and whether any existing child has a different status.</summary>
     internal sealed record ResubmissionSource(bool Rejected, bool HasNonRejectedChild);
 
+    /// <summary>The original route and editable content used to validate the destination of a copy.</summary>
     internal sealed record CopySource(Guid ItineraryId, EconomicStopVariant Stop);
 
     internal async Task<CopySource?> ReadCopySourceAsync(Guid actor, Guid source, CancellationToken ct)
@@ -74,8 +76,8 @@ internal sealed class ProposalWrite(NpgsqlTransaction transaction, Guid itinerar
             """);
         AddStopInput(insert, input);
         insert.Parameters.AddWithValue("actor", actor);
-        insert.Parameters.AddWithValue("resubmittedFrom", NpgsqlDbType.Uuid, (object?)resubmittedFrom ?? DBNull.Value);
-        insert.Parameters.AddWithValue("copiedFrom", NpgsqlDbType.Uuid, (object?)copiedFrom ?? DBNull.Value);
+        insert.AddNullable("resubmittedFrom", NpgsqlDbType.Uuid, resubmittedFrom);
+        insert.AddNullable("copiedFrom", NpgsqlDbType.Uuid, copiedFrom);
         return await insert.ExecuteScalarAsync(ct) as Guid?;
     }
 
@@ -89,7 +91,7 @@ internal sealed class ProposalWrite(NpgsqlTransaction transaction, Guid itinerar
             """);
         update.Parameters.AddWithValue("proposal", proposalId);
         update.Parameters.AddWithValue("actor", actor);
-        AddDeadline(update, hours);
+        update.AddNullable("deadline", NpgsqlDbType.Integer, hours);
         return await update.ExecuteNonQueryAsync(ct) == 1;
     }
 
@@ -143,12 +145,9 @@ internal sealed class ProposalWrite(NpgsqlTransaction transaction, Guid itinerar
         command.Parameters.AddWithValue("longitude", input.Longitude);
         command.Parameters.AddWithValue("price", input.Price);
         command.Parameters.AddWithValue("pricingType", input.PricingType.ToString());
-        command.Parameters.AddWithValue("availability", NpgsqlDbType.Jsonb,
-            input.Availability is null ? DBNull.Value : JsonSerializer.Serialize(input.Availability, JsonOptions));
-        command.Parameters.AddWithValue("duration", NpgsqlDbType.Integer, (object?)input.DurationMinutes ?? DBNull.Value);
-        AddDeadline(command, input.CancellationDeadlineHours);
+        command.AddNullable("availability", NpgsqlDbType.Jsonb,
+            input.Availability is null ? null : JsonSerializer.Serialize(input.Availability, JsonOptions));
+        command.AddNullable("duration", NpgsqlDbType.Integer, input.DurationMinutes);
+        command.AddNullable("deadline", NpgsqlDbType.Integer, input.CancellationDeadlineHours);
     }
-
-    private static void AddDeadline(NpgsqlCommand command, int? hours) =>
-        command.Parameters.AddWithValue("deadline", NpgsqlDbType.Integer, (object?)hours ?? DBNull.Value);
 }

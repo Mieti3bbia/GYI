@@ -2,6 +2,7 @@ using GYI.src.dataModels;
 
 namespace FYI.Managers.Database;
 
+/// <summary>Original package details used to compare prices and identify newly bundled experiences.</summary>
 internal sealed record PackageBaseline(int Revision, decimal Price, Guid[] Members);
 
 /// <summary>Resolves individual and bundled experiences in visit order without making database calls.</summary>
@@ -17,15 +18,10 @@ internal sealed record VisitOptions(Itinerary Itinerary, IReadOnlyList<EconomicS
         var packages = SelectPackages(request.PackageIds, saved?.PackageNames);
         if (packages is null) return null;
 
-        // Reserve package members first so individual choices use only the remaining public variants.
         var available = Variants.ToDictionary(item => item.Id);
         var offers = packages.Ordered;
-        var bundled = new List<EconomicStopVariant>();
-        foreach (var id in offers.SelectMany(offer => offer.ExperienceIds))
-        {
-            if (!available.Remove(id, out var item)) return null;
-            bundled.Add(item);
-        }
+        var bundled = ReserveMembers(offers, available);
+        if (bundled is null) return null;
 
         var selected = new List<EconomicStopVariant>(request.ExperienceIds.Length);
         var missing = new List<string>();
@@ -44,17 +40,29 @@ internal sealed record VisitOptions(Itinerary Itinerary, IReadOnlyList<EconomicS
         };
     }
 
+    // Reserve all members before considering individual choices. A partial package cannot be sold.
+    private static List<EconomicStopVariant>? ReserveMembers(IEnumerable<ExperiencePackage> offers,
+        Dictionary<Guid, EconomicStopVariant> available)
+    {
+        var bundled = new List<EconomicStopVariant>();
+        foreach (var id in offers.SelectMany(offer => offer.ExperienceIds))
+        {
+            if (!available.Remove(id, out var item)) return null;
+            bundled.Add(item);
+        }
+        return bundled;
+    }
+
     private PackageSelection? SelectPackages(Guid[] ids, string[]? savedNames)
     {
         var offers = Itinerary.Packages.ToDictionary(item => item.Id);
         var selection = new PackageSelection(ids.Length);
-        bool Modified(int index) => Baselines.TryGetValue(ids[index], out var before)
-            && offers.TryGetValue(ids[index], out var current) && current.Revision != before.Revision;
+        bool Modified((int Index, Guid Id) choice) => Baselines.TryGetValue(choice.Id, out var before)
+            && offers.TryGetValue(choice.Id, out var current) && current.Revision != before.Revision;
 
         // Resolve replacements first for conflicts, but display packages in the visitor's original order.
-        foreach (var index in Enumerable.Range(0, ids.Length).OrderByDescending(Modified))
+        foreach (var (index, id) in ids.Index().OrderByDescending(Modified))
         {
-            var id = ids[index];
             if (offers.TryGetValue(id, out var package) &&
                 selection.TryAdd(index, package, Baselines.GetValueOrDefault(id))) continue;
             if (savedNames is null) return null;
@@ -63,6 +71,7 @@ internal sealed record VisitOptions(Itinerary Itinerary, IReadOnlyList<EconomicS
         return selection;
     }
 
+    /// <summary>Reserves members once and keeps each accepted package in its original display slot.</summary>
     private sealed class PackageSelection(int count)
     {
         private readonly ExperiencePackage?[] slots = new ExperiencePackage?[count];

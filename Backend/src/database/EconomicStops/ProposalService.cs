@@ -25,8 +25,7 @@ internal sealed class ProposalService(NpgsqlTransaction transaction, Guid itiner
             source.Stop.ArrivalStopId == input.ArrivalStopId)
             return (ProposalWriteResult.SameSegment, null);
 
-        var id = await write.InsertAsync(actor, input, ct, copiedFrom: proposalId);
-        return id is null ? (ProposalWriteResult.InvalidSegment, null) : (ProposalWriteResult.Saved, id);
+        return InsertResult(await write.InsertAsync(actor, input, ct, copiedFrom: proposalId));
     }
 
     internal async Task<(ProposalWriteResult Result, Guid? Id)> SubmitAsync(Guid actor,
@@ -42,10 +41,12 @@ internal sealed class ProposalService(NpgsqlTransaction transaction, Guid itiner
         if (participation == Participation.Closed) return (ProposalWriteResult.Closed, null);
         if (source is { HasNonRejectedChild: true }) return (ProposalWriteResult.AlreadyResubmitted, null);
 
-        var id = await write.InsertAsync(actor, input, ct, resubmittedFrom: sourceId);
-        if (id is null) return (ProposalWriteResult.InvalidSegment, null);
-        return (ProposalWriteResult.Saved, id);
+        return InsertResult(await write.InsertAsync(actor, input, ct, resubmittedFrom: sourceId));
     }
+
+    // The guarded INSERT returns an ID only when the segment still exists in the requested direction.
+    private static (ProposalWriteResult Result, Guid? Id) InsertResult(Guid? id) =>
+        id is null ? (ProposalWriteResult.InvalidSegment, null) : (ProposalWriteResult.Saved, id);
 
     internal async Task<ProposalWriteResult> ReviseAsync(Guid actor, Guid proposalId, int revision,
         EconomicStopInput input, CancellationToken ct)

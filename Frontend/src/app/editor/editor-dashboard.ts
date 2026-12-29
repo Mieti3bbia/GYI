@@ -1,20 +1,10 @@
-import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import {
-  catchError,
-  distinctUntilChanged,
-  EMPTY,
-  finalize,
-  map,
-  startWith,
-  Subject,
-  switchMap,
-} from 'rxjs';
+import { distinctUntilChanged, map } from 'rxjs';
 import { ItinerariesApi } from '../api/itineraries-api';
 import type { EconomicStop, ItineraryDetail, ItinerarySummary } from '../api/itinerary';
-import { bindRequest } from '../api/request';
+import { bindRequest, LatestRequest } from '../api/request';
 import { DemoSession } from '../auth/demo-session';
 import { LogoutButton } from '../auth/logout-button';
 import { findSegment } from '../itineraries';
@@ -54,8 +44,7 @@ export class EditorDashboard {
   private readonly session = inject(DemoSession);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
-  private readonly destroyRef = inject(DestroyRef);
-  private readonly reloadDetail = new Subject<void>();
+  private readonly detailRequest = new LatestRequest();
   private readonly editingRoute = this.route.snapshot.data['edit'] === true;
 
   protected readonly catalog = new EditorCatalog();
@@ -71,7 +60,7 @@ export class EditorDashboard {
     return stop ? (findSegment(this.detail()?.segments ?? [], stop) ?? null) : null;
   });
   protected readonly confirmError = signal<string | null>(null);
-  protected readonly opening = signal(false);
+  protected readonly opening = this.detailRequest.busy.asReadonly();
   protected readonly detailError = signal<string | null>(null);
   protected readonly detailId = signal<string | null>(null);
   protected readonly dashboardLink = ['/editor', this.session.id];
@@ -89,30 +78,26 @@ export class EditorDashboard {
       .pipe(
         map((params) => params.get('id')),
         distinctUntilChanged(),
-        switchMap((id) => {
-          this.resetEdit();
-          this.saved.set(false);
-          this.publicationNotice.set(null);
-          this.confirmError.set(null);
-          if (id === null || id === this.session.id) {
-            this.clearDetail();
-            this.detailId.set(null);
-            this.catalog.load();
-            return EMPTY;
-          }
-          this.deletedTitle.set(null);
-          this.detailId.set(id);
-          return this.reloadDetail.pipe(
-            startWith(undefined),
-            switchMap(() => this.loadDetail(id)),
-          );
-        }),
-        takeUntilDestroyed(this.destroyRef),
+        takeUntilDestroyed(),
       )
-      .subscribe((itinerary) => {
-        this.detail.set(itinerary);
-        if (this.editingRoute) this.editItinerary();
-      });
+      .subscribe((id) => this.openRoute(id));
+  }
+
+  private openRoute(id: string | null): void {
+    this.resetEdit();
+    this.saved.set(false);
+    this.publicationNotice.set(null);
+    this.confirmError.set(null);
+    if (id === null || id === this.session.id) {
+      this.detailRequest.cancel();
+      this.clearDetail();
+      this.detailId.set(null);
+      this.catalog.load();
+      return;
+    }
+    this.deletedTitle.set(null);
+    this.detailId.set(id);
+    this.retryDetail();
   }
 
   private clearDetail(): void {
@@ -121,18 +106,20 @@ export class EditorDashboard {
     this.detailError.set(null);
   }
 
-  private loadDetail(id: string) {
+  protected retryDetail(): void {
+    const id = this.detailId();
+    if (id === null) return;
     this.clearDetail();
-    this.opening.set(true);
-    return this.api.detail(id).pipe(
-      catchError((error: HttpErrorResponse) => {
+    this.detailRequest.start(this.api.detail(id), {
+      next: (itinerary) => {
+        this.detail.set(itinerary);
+        if (this.editingRoute) this.editItinerary();
+      },
+      error: ({ status }) =>
         this.detailError.set(
-          error.status === 404 ? 'Itinerario non trovato.' : 'Impossibile aprire l’itinerario.',
-        );
-        return EMPTY;
-      }),
-      finalize(() => this.opening.set(false)),
-    );
+          status === 404 ? 'Itinerario non trovato.' : 'Impossibile aprire l’itinerario.',
+        ),
+    });
   }
 
   protected publicationChanged(updated: ItinerarySummary, heading: HTMLElement): void {
@@ -145,7 +132,7 @@ export class EditorDashboard {
         ? `«${updated.title}» ritirato. Le tappe e le proposte sono conservate.`
         : `«${updated.title}» ripubblicato. La partecipazione degli operatori resta chiusa.`,
     );
-    if (this.detailId() === updated.id) this.reloadDetail.next();
+    if (this.detailId() === updated.id) this.retryDetail();
     heading.focus();
   }
 
@@ -201,7 +188,7 @@ export class EditorDashboard {
     }
     this.editing.set(false);
     this.saved.set(true);
-    this.reloadDetail.next();
+    this.retryDetail();
   }
 
   protected editItinerary(): void {
@@ -240,7 +227,7 @@ export class EditorDashboard {
     this.saved.set(false);
     this.performWrite(this.api.confirm(itinerary.id), {
       next: () => {
-        if (this.detailId() === itinerary.id) this.reloadDetail.next();
+        if (this.detailId() === itinerary.id) this.retryDetail();
       },
       error: (response) => {
         if (this.detailId() === itinerary.id)
@@ -251,13 +238,9 @@ export class EditorDashboard {
     });
   }
 
-  protected retryDetail(): void {
-    this.reloadDetail.next();
-  }
-
   protected invalidatePackages(experienceId: string): void {
     if (this.detail()?.packages?.some((offer) => offer.experienceIds.includes(experienceId))) {
-      this.reloadDetail.next();
+      this.retryDetail();
     }
   }
 

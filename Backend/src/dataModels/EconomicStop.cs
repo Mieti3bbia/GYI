@@ -58,7 +58,9 @@ public sealed record EconomicStopVariant(Guid Id, Guid DepartureStopId, Guid Arr
     string Name, string Description, decimal Latitude, decimal Longitude, decimal Price, PricingType PricingType,
     EconomicStopTimeRange[]? Availability = null, int? DurationMinutes = null, int? CancellationDeadlineHours = null)
 {
+    /// <summary>Live average rounded to one decimal place, or null when no score is available.</summary>
     public decimal? AverageScore { get; init; }
+    /// <summary>Includes scores whose comments were hidden or omitted.</summary>
     public int RatingCount { get; init; }
     /// <summary>One-based rank within a segment, or null when the editor has not enabled ranking.</summary>
     public int? Position { get; init; }

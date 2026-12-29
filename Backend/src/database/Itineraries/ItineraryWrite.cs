@@ -38,6 +38,7 @@ internal sealed class ItineraryWrite(NpgsqlTransaction transaction, Guid editor,
         return await source.ExecuteScalarAsync(ct) is not null;
     }
 
+    /// <summary>Metadata captured under the owner lock for revision and publication checks.</summary>
     internal sealed record StoredItinerary(string Status, string Title, ItineraryTheme? Theme,
         string Description, string? Area, bool AcceptsEconomicStops)
     {
@@ -99,7 +100,7 @@ internal sealed class ItineraryWrite(NpgsqlTransaction transaction, Guid editor,
         update.Parameters.AddWithValue("id", id);
         update.Parameters.AddWithValue("editor", editor);
         update.Parameters.AddWithValue("currentStatus", currentStatus);
-        update.Parameters.AddWithValue("accepts", NpgsqlDbType.Boolean, (object?)acceptsEconomicStops ?? DBNull.Value);
+        update.AddNullable("accepts", NpgsqlDbType.Boolean, acceptsEconomicStops);
         if (revisedStatus is not null) update.Parameters.AddWithValue("revisedStatus", revisedStatus);
         if (fields is not null) AddItineraryFields(update, fields);
         return await update.ExecuteNonQueryAsync(ct) == 1;

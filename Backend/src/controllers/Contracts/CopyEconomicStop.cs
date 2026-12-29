@@ -58,6 +58,7 @@ public readonly record struct CopyField<T>(T Value)
     internal T Or(T inherited) => IsSpecified ? Value : inherited;
 }
 
+/// <summary>Creates the converter for the declared value type of each optional field in a copy request.</summary>
 internal sealed class CopyFieldConverter : JsonConverterFactory
 {
     public override bool CanConvert(Type type) =>
@@ -66,6 +67,7 @@ internal sealed class CopyFieldConverter : JsonConverterFactory
     public override JsonConverter CreateConverter(Type type, JsonSerializerOptions options) =>
         (JsonConverter)Activator.CreateInstance(typeof(Converter<>).MakeGenericType(type.GetGenericArguments()))!;
 
+    /// <summary>Wraps a supplied JSON value, including null, without changing its representation on the wire.</summary>
     private sealed class Converter<T> : JsonConverter<CopyField<T>>
     {
         public override CopyField<T> Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)

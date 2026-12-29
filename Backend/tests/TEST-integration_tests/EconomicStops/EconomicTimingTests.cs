@@ -5,6 +5,7 @@ using GYI.src.dataModels;
 
 namespace FYI.IntegrationTests;
 
+/// <summary>Verifies weekly time slots and duration through submission, revision, review and public reads.</summary>
 [TestClass]
 public sealed class EconomicTimingTests : ApiTest
 {

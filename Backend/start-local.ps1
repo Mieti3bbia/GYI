@@ -1,3 +1,4 @@
+# Use the existing demo database and restore the caller's connection setting when the API exits.
 $ErrorActionPreference = 'Stop'
 
 $containerName = 'gyi-us01-demo'
@@ -7,6 +8,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 $container = $containerJson | ConvertFrom-Json
 
+# Derive the endpoint from the container so a different local PostgreSQL cannot be selected by mistake.
 $binding = $container.HostConfig.PortBindings.'5432/tcp' |
     Where-Object HostIp -eq '127.0.0.1' |
     Select-Object -First 1

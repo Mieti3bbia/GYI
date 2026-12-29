@@ -7,6 +7,7 @@ using GYI.src.enumerations;
 
 namespace FYI.IntegrationTests;
 
+/// <summary>Checks copy destinations, optional field overrides and preservation of the source proposal.</summary>
 [TestClass]
 public sealed class EconomicCopyTests : ApiTest
 {

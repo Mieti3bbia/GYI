@@ -3,6 +3,7 @@ using Npgsql;
 
 namespace FYI.Managers.Database;
 
+/// <summary>Ordered visitor choices with optional baseline revisions aligned to the package IDs.</summary>
 internal sealed record VisitRequest(Guid[] ExperienceIds, Guid[] PackageIds, int[]? PackageRevisions);
 
 /// <summary>Names are paired with the original IDs by position, even after an offer disappears.</summary>

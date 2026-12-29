@@ -1,7 +1,7 @@
+using System.Text.Json;
 using GYI.src.dataModels;
 using GYI.src.enumerations;
 using Npgsql;
-using System.Text.Json;
 using static FYI.Managers.Database.Postgres;
 
 namespace FYI.Managers.Database;
@@ -36,10 +36,14 @@ internal static class ProposalRows
             : Enum.Parse<PricingType>(reader.GetString(8));
         return new(reader.GetGuid(0), reader.GetGuid(1), reader.GetGuid(2), reader.GetString(3), reader.GetString(4),
             reader.GetDecimal(5), reader.GetDecimal(6), price, pricingType,
-            reader.IsDBNull(9) ? null : JsonSerializer.Deserialize<EconomicStopTimeRange[]>(reader.GetString(9), JsonOptions)
-                ?? throw new JsonException("Invalid proposal availability."),
-            ReadNullable<int>(reader, 10), ReadNullable<int>(reader, 11));
+            ReadAvailability(reader, 9), ReadNullable<int>(reader, 10), ReadNullable<int>(reader, 11));
     }
+
+    // SQL NULL means unspecified. An explicit JSON array may be empty but cannot be JSON null.
+    private static EconomicStopTimeRange[]? ReadAvailability(NpgsqlDataReader reader, int column) =>
+        reader.IsDBNull(column) ? null :
+            JsonSerializer.Deserialize<EconomicStopTimeRange[]>(reader.GetString(column), JsonOptions)
+                ?? throw new JsonException("Invalid proposal availability.");
 
     internal static EconomicStopVariant ReadRatedVariant(NpgsqlDataReader reader) => ReadVariant(reader) with
     {

@@ -1,54 +1,51 @@
-import { HttpErrorResponse } from '@angular/common/http';
-import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { finalize, interval, type Observable } from 'rxjs';
+import { interval, type Observable } from 'rxjs';
 import { EconomicStopsApi } from '../api/economic-stops-api';
 import type { ActivityArea, ItineraryNotification, OperatorInbox } from '../api/itinerary';
+import { bindRequest } from '../api/request';
 
 /** One poller for the operator workspace, shared by settings and messages. */
 @Injectable()
 export class InboxState {
   private readonly api = inject(EconomicStopsApi);
-  private readonly destroyRef = inject(DestroyRef);
   readonly inbox = signal<OperatorInbox | null>(null);
   // Serialize inbox refresh and preference writes so polling cannot overwrite an in-progress update.
-  private readonly inboxRequest = signal<'loading' | 'saving' | null>(null);
-  readonly inboxLoading = computed(() => this.inboxRequest() === 'loading');
-  readonly inboxBusy = computed(() => this.inboxRequest() !== null);
+  readonly inboxLoading = signal(false);
+  private readonly saving = signal(false);
+  readonly inboxBusy = computed(() => this.inboxLoading() || this.saving());
+  private readonly load = bindRequest(this.inboxLoading);
+  private readonly save = bindRequest(this.saving);
   readonly inboxLoadError = signal(false);
   readonly error = signal<string | null>(null);
   readonly unreadCount = computed(
     () => this.inbox()?.notifications.filter(({ read }) => !read).length ?? 0,
   );
+
   constructor() {
     this.loadInbox();
     interval(30_000)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(takeUntilDestroyed())
       .subscribe(() => this.loadInbox());
   }
+
   loadInbox(): void {
     if (this.inboxBusy()) return;
-    this.inboxRequest.set('loading');
     this.inboxLoadError.set(false);
-    this.api
-      .operatorInbox()
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.inboxRequest.set(null)),
-      )
-      .subscribe({
-        next: (inbox) => this.inbox.set(inbox),
-        error: () => this.inboxLoadError.set(true),
-      });
+    this.load(this.api.operatorInbox(), {
+      next: (inbox) => this.inbox.set(inbox),
+      error: () => this.inboxLoadError.set(true),
+    });
   }
 
-  setArea(area: ActivityArea | null) {
+  setArea(area: ActivityArea | null): void {
     this.saveInbox(
       this.api.setActivityArea(area),
       'Impossibile aggiornare il raggio di attività.',
       (inbox) => ({ ...inbox, area }),
     );
   }
+
   setActivityCap(cap: string, active: boolean, onAdded?: () => void): void {
     if (active && this.inbox()?.caps.includes(cap)) return;
     this.saveInbox(
@@ -96,15 +93,9 @@ export class InboxState {
   ): void {
     if (this.inboxBusy() || !this.inbox()) return;
     this.error.set(null);
-    this.inboxRequest.set('saving');
-    request
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.inboxRequest.set(null)),
-      )
-      .subscribe({
-        next: () => this.inbox.update((inbox) => (inbox ? update(inbox) : inbox)),
-        error: (error: HttpErrorResponse) => this.error.set(error.error?.detail ?? fallback),
-      });
+    this.save(request, {
+      next: () => this.inbox.update((inbox) => (inbox ? update(inbox) : inbox)),
+      error: (error) => this.error.set(error.error?.detail ?? fallback),
+    });
   }
 }

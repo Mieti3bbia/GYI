@@ -4,26 +4,27 @@ using NpgsqlTypes;
 
 namespace FYI.Managers.Database;
 
+/// <summary>Persists one vote per experience and anonymous session. Only the itinerary owner can hide comments.</summary>
 public sealed class RatingStore(NpgsqlDataSource dataSource) : IRatingStore
 {
+    /// <inheritdoc />
     public async Task<ExperienceRatings?> PublicAsync(Guid experienceId, Guid session, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand(RatingRows.ForVisitor);
-        command.Parameters.AddWithValue("experience", experienceId);
-        command.Parameters.AddWithValue("session", session);
+        BindVisitor(command, experienceId, session);
         return await RatingRows.ReadAsync(command, ct);
     }
 
+    /// <inheritdoc />
     public async Task<ExperienceRatings?> ForEditorAsync(Guid editor, Guid itineraryId, Guid experienceId,
         CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand(RatingRows.ForEditor);
-        command.Parameters.AddWithValue("editor", editor);
-        command.Parameters.AddWithValue("itinerary", itineraryId);
-        command.Parameters.AddWithValue("experience", experienceId);
+        BindEditor(command, editor, itineraryId, experienceId);
         return await RatingRows.ReadAsync(command, ct);
     }
 
+    /// <inheritdoc />
     public async Task<bool> SaveAsync(Guid experienceId, Guid session, int score, string? comment, CancellationToken ct)
     {
         // Lock the published itinerary and approved proposal until the upsert completes. A later score
@@ -43,24 +44,23 @@ public sealed class RatingStore(NpgsqlDataSource dataSource) : IRatingStore
                 hidden_at = CASE WHEN r.comment = excluded.comment THEN r.hidden_at END,
                 hidden_reason = CASE WHEN r.comment = excluded.comment THEN r.hidden_reason END
             """);
-        command.Parameters.AddWithValue("experience", experienceId);
-        command.Parameters.AddWithValue("session", session);
+        BindVisitor(command, experienceId, session);
         command.Parameters.AddWithValue("score", score);
-        command.Parameters.AddWithValue("comment", NpgsqlDbType.Text, (object?)comment ?? DBNull.Value);
+        command.AddNullable("comment", NpgsqlDbType.Text, comment);
         return await command.ExecuteNonQueryAsync(ct) == 1;
     }
 
-    // Removing one's vote is still possible after withdrawal, without disclosing the experience.
+    /// <inheritdoc />
     public async Task<bool> DeleteAsync(Guid experienceId, Guid session, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand("""
             DELETE FROM fyi.experience_rating WHERE experience_id = @experience AND session_id = @session
             """);
-        command.Parameters.AddWithValue("experience", experienceId);
-        command.Parameters.AddWithValue("session", session);
+        BindVisitor(command, experienceId, session);
         return await command.ExecuteNonQueryAsync(ct) == 1;
     }
 
+    /// <inheritdoc />
     public async Task<bool> HideAsync(Guid editor, Guid itineraryId, Guid experienceId, Guid commentId,
         string reason, CancellationToken ct)
     {
@@ -71,11 +71,22 @@ public sealed class RatingStore(NpgsqlDataSource dataSource) : IRatingStore
             WHERE {RatingRows.OwnedExperience} AND p.id = @experience AND r.experience_id = p.id
               AND r.comment_id = @comment AND r.comment IS NOT NULL AND r.hidden_at IS NULL
             """);
-        command.Parameters.AddWithValue("editor", editor);
-        command.Parameters.AddWithValue("itinerary", itineraryId);
-        command.Parameters.AddWithValue("experience", experienceId);
+        BindEditor(command, editor, itineraryId, experienceId);
         command.Parameters.AddWithValue("comment", commentId);
         command.Parameters.AddWithValue("reason", reason);
         return await command.ExecuteNonQueryAsync(ct) == 1;
+    }
+
+    private static void BindVisitor(NpgsqlCommand command, Guid experienceId, Guid session)
+    {
+        command.Parameters.AddWithValue("experience", experienceId);
+        command.Parameters.AddWithValue("session", session);
+    }
+
+    private static void BindEditor(NpgsqlCommand command, Guid editor, Guid itineraryId, Guid experienceId)
+    {
+        command.Parameters.AddWithValue("editor", editor);
+        command.Parameters.AddWithValue("itinerary", itineraryId);
+        command.Parameters.AddWithValue("experience", experienceId);
     }
 }

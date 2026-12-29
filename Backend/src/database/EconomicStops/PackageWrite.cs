@@ -1,5 +1,6 @@
 using GYI.src.dataModels;
 using Npgsql;
+using NpgsqlTypes;
 
 namespace FYI.Managers.Database;
 
@@ -41,16 +42,14 @@ internal sealed class PackageWrite(NpgsqlTransaction tx)
         var count = 0;
         decimal total = 0;
         (Guid Departure, Guid Arrival)? segment = null;
-        await using (var reader = await members.ExecuteReaderAsync(ct))
+        await using var reader = await members.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
         {
-            while (await reader.ReadAsync(ct))
-            {
-                var current = (reader.GetGuid(0), reader.GetGuid(1));
-                segment ??= current;
-                if (segment != current) return null;
-                total += reader.GetDecimal(2);
-                count++;
-            }
+            var current = (reader.GetGuid(0), reader.GetGuid(1));
+            segment ??= current;
+            if (segment != current) return null;
+            total += reader.GetDecimal(2);
+            count++;
         }
         return count == ids.Length ? total : null;
     }
@@ -140,7 +139,7 @@ internal sealed class PackageWrite(NpgsqlTransaction tx)
             """);
         decision.Parameters.AddWithValue("status", approve ? "approved" : "rejected");
         decision.Parameters.AddWithValue("editor", editor);
-        decision.Parameters.AddWithValue("reason", NpgsqlTypes.NpgsqlDbType.Text, (object?)reason ?? DBNull.Value);
+        decision.AddNullable("reason", NpgsqlDbType.Text, reason);
         decision.Parameters.AddWithValue("id", id);
         decision.Parameters.AddWithValue("route", itineraryId);
         decision.Parameters.AddWithValue("revision", revision);

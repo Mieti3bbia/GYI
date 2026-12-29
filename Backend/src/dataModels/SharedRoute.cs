@@ -7,6 +7,7 @@ public sealed record RouteReference(Guid Reference, DateTime ExpiresAt);
 public sealed record SharedRoute(Itinerary Itinerary, IReadOnlyList<EconomicStopVariant> Variants,
     VisitSelection Selection, DateTime ExpiresAt);
 
+/// <summary>Compares a selected package's original revision and price with its current approved offer.</summary>
 public sealed record PackageChange(Guid Id, string Name, int PreviousRevision, int Revision,
     decimal PreviousPrice, decimal NewPrice);
 

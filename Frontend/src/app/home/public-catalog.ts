@@ -1,6 +1,5 @@
 import { inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { catchError, of, Subject, switchMap, timer } from 'rxjs';
+import { of, switchMap, timer } from 'rxjs';
 import type { CatalogFilters, PublishedItinerary } from '../api/itinerary';
 import { ItinerariesApi } from '../api/itineraries-api';
 import { LatestRequest } from '../api/request';
@@ -10,58 +9,38 @@ import type { VisitPlan } from './visit-plan';
 export class PublicCatalog {
   private readonly api = inject(ItinerariesApi);
   private readonly availability = new LatestRequest();
-  private readonly detailRequests = new Subject<string>();
-  private readonly searches = new Subject<CatalogFilters>();
+  private readonly detailRequest = new LatestRequest();
+  private readonly searchRequest = new LatestRequest();
   readonly itineraries = signal<PublishedItinerary[]>([]);
   readonly selectedId = signal('');
-  readonly loadingCatalog = signal(false);
+  readonly loadingCatalog = this.searchRequest.busy.asReadonly();
   readonly catalogError = signal(false);
-  readonly loadingDetail = signal(false);
+  readonly loadingDetail = this.detailRequest.busy.asReadonly();
   readonly detailError = signal(false);
   readonly availabilityError = signal(false);
 
   constructor(
     private readonly plan: VisitPlan,
     private readonly resetSelection: () => void,
-  ) {
-    this.detailRequests
-      .pipe(
-        switchMap((id) => this.api.publicDetail(id).pipe(catchError(() => of(null)))),
-        takeUntilDestroyed(),
-      )
-      .subscribe((detail) => {
-        const confirmed = detail?.status === 'confirmed';
-        this.loadingDetail.set(false);
-        this.detailError.set(!confirmed);
-        this.plan.itinerary.set(confirmed ? detail : null);
-      });
-
-    // Cancel both the debounce and any previous HTTP request as soon as a filter changes.
-    this.searches
-      .pipe(
-        switchMap((filters) =>
-          (filters.q.trim() ? timer(220) : of(0)).pipe(
-            switchMap(() => this.api.publicItineraries(filters)),
-            catchError(() => of(null)),
-          ),
-        ),
-        takeUntilDestroyed(),
-      )
-      .subscribe((items) => {
-        this.loadingCatalog.set(false);
-        this.catalogError.set(items === null);
-        const confirmed = items?.filter((item) => item.status === 'confirmed') ?? [];
-        this.itineraries.set(confirmed);
-        if (confirmed.length && !confirmed.some((item) => item.id === this.selectedId())) {
-          this.select(confirmed[0].id);
-        }
-      });
-  }
+  ) {}
 
   search(filters: CatalogFilters = { q: '', theme: '' }): void {
     this.catalogError.set(false);
-    this.loadingCatalog.set(true);
-    this.searches.next(filters);
+    // Replacing the subscription cancels both the debounce and any previous HTTP request.
+    const delay = filters.q.trim() ? timer(220) : of(0);
+    this.searchRequest.start(delay.pipe(switchMap(() => this.api.publicItineraries(filters))), {
+      next: (items) => this.showCatalog(items),
+      error: () => this.showCatalog(null),
+    });
+  }
+
+  private showCatalog(items: PublishedItinerary[] | null): void {
+    this.catalogError.set(items === null);
+    const confirmed = items?.filter((item) => item.status === 'confirmed') ?? [];
+    this.itineraries.set(confirmed);
+    if (confirmed.length && !confirmed.some((item) => item.id === this.selectedId())) {
+      this.select(confirmed[0].id);
+    }
   }
 
   /** Resets the visitor's optional selections and map focus for the newly selected route. */
@@ -74,8 +53,14 @@ export class PublicCatalog {
     this.plan.reset();
     this.resetSelection();
     this.detailError.set(false);
-    this.loadingDetail.set(true);
-    this.detailRequests.next(id);
+    this.detailRequest.start(this.api.publicDetail(id), {
+      next: (detail) => {
+        const confirmed = detail?.status === 'confirmed';
+        this.detailError.set(!confirmed);
+        this.plan.itinerary.set(confirmed ? detail : null);
+      },
+      error: () => this.detailError.set(true),
+    });
   }
 
   readonly checkingAvailability = this.availability.busy.asReadonly();

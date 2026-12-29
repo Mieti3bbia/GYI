@@ -50,29 +50,23 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IItineraryS
     private async Task<(ItineraryWriteResult Result, Guid Id)> SaveNewDraftAsync(Guid editor,
         ItineraryFields fields, DraftStopChange[] stops, bool acceptsEconomicStops, Guid? sourceId, CancellationToken ct)
     {
-        if (RouteIdentity.HasDuplicateStopIds(stops)) return (ItineraryWriteResult.DuplicateStops, default);
         var id = Guid.NewGuid();
-        var result = await WriteAsync(editor, id,
+        var result = await WriteRouteAsync(editor, id, stops,
             service => service.CreateAsync(fields, stops, acceptsEconomicStops, sourceId, ct), ct);
         return (result, result == ItineraryWriteResult.Saved ? id : Guid.Empty);
     }
 
     /// <inheritdoc />
-    public async Task<ItineraryWriteResult> UpdatePrivateAsync(Guid editor, Guid id, ItineraryStatus expectedStatus,
-        DraftStopChange[] stops, ItineraryFields? fields, bool? acceptsEconomicStops, CancellationToken ct)
-    {
-        if (RouteIdentity.HasDuplicateStopIds(stops)) return ItineraryWriteResult.DuplicateStops;
-        return await WriteAsync(editor, id,
+    public Task<ItineraryWriteResult> UpdatePrivateAsync(Guid editor, Guid id, ItineraryStatus expectedStatus,
+        DraftStopChange[] stops, ItineraryFields? fields, bool? acceptsEconomicStops, CancellationToken ct) =>
+        WriteRouteAsync(editor, id, stops,
             service => service.UpdatePrivateAsync(expectedStatus, stops, fields, acceptsEconomicStops, ct), ct);
-    }
 
     /// <inheritdoc />
-    public async Task<ItineraryWriteResult> ProposeRevisionAsync(Guid editor, Guid id, DraftStopChange[] stops,
-        ItineraryFields? fields, bool? acceptsEconomicStops, CancellationToken ct)
-    {
-        if (RouteIdentity.HasDuplicateStopIds(stops)) return ItineraryWriteResult.DuplicateStops;
-        return await WriteAsync(editor, id, service => service.ReviseAsync(stops, fields, acceptsEconomicStops, ct), ct);
-    }
+    public Task<ItineraryWriteResult> ProposeRevisionAsync(Guid editor, Guid id, DraftStopChange[] stops,
+        ItineraryFields? fields, bool? acceptsEconomicStops, CancellationToken ct) =>
+        WriteRouteAsync(editor, id, stops,
+            service => service.ReviseAsync(stops, fields, acceptsEconomicStops, ct), ct);
 
     /// <inheritdoc />
     public Task<ItineraryWriteResult> ConfirmItineraryAsync(Guid editor, Guid id, CancellationToken ct) =>
@@ -107,6 +101,13 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IItineraryS
             return ItineraryWriteResult.HasDependencies;
         }
     }
+
+    // Reject duplicate IDs before opening a transaction. Private stop equivalence still needs the database.
+    private Task<ItineraryWriteResult> WriteRouteAsync(Guid editor, Guid id, DraftStopChange[] stops,
+        Func<ItineraryService, Task<ItineraryWriteResult>> change, CancellationToken ct) =>
+        RouteIdentity.HasDuplicateStopIds(stops)
+            ? Task.FromResult(ItineraryWriteResult.DuplicateStops)
+            : WriteAsync(editor, id, change, ct);
 
     private Task<ItineraryWriteResult> WriteAsync(Guid editor, Guid id,
         Func<ItineraryService, Task<ItineraryWriteResult>> change, CancellationToken ct) =>

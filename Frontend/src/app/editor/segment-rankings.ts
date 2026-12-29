@@ -2,6 +2,7 @@ import { Component, computed, inject, model, signal } from '@angular/core';
 import type { ItineraryDetail, Segment } from '../api/itinerary';
 import { ItinerariesApi } from '../api/itineraries-api';
 import { bindRequest } from '../api/request';
+import { segmentLabels } from '../itineraries';
 import { UiIcon } from '../ui/ui-icon';
 
 @Component({
@@ -16,15 +17,7 @@ export class SegmentRankings {
   private readonly api = inject(ItinerariesApi);
   private readonly perform = bindRequest(this.saving);
   protected readonly feedback = signal<{ order: number; error?: string } | null>(null);
-  protected readonly legs = computed(() => {
-    const { stops, segments } = this.itinerary();
-    const names = new Map(stops.map((stop) => [stop.id, stop.name]));
-    return segments.map((segment) => ({
-      segment,
-      from: names.get(segment.departureStopId),
-      to: names.get(segment.arrivalStopId),
-    }));
-  });
+  protected readonly legs = computed(() => segmentLabels(this.itinerary()));
 
   protected toggle(segment: Segment): void {
     if (this.saving()) return;

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace FYI.Controllers;
 
+/// <summary>Manages the operator's delivery preferences, geographic filters and notification inbox.</summary>
 public sealed partial class EconomicStopsController
 {
     /// <summary>Assigns the current operator's radius for future opening notices.</summary>

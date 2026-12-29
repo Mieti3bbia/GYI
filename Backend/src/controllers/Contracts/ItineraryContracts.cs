@@ -86,19 +86,17 @@ public sealed record ItineraryDetail(
 {
     public IReadOnlyList<ExperiencePackage> Packages { get; init; } = [];
 
-    // Keep moderation data out of anonymous responses, including an empty proposals array.
+    // Each projection explicitly chooses its packages. Only the editor gets moderation and history.
     internal static ItineraryDetail ForVisitor(Itinerary route, IReadOnlyList<EconomicStopVariant> variants) =>
-        From(route, variants, null) with
-        {
-            Packages = ExperiencePackage.ForVisitor(route.Packages, variants)
-        };
+        From(route, variants, ExperiencePackage.ForVisitor(route.Packages, variants));
 
     internal static ItineraryDetail ForEditor(Itinerary route, IReadOnlyList<EconomicStopProposal> proposals) =>
-        From(route, [], proposals, route.PublicationHistory);
+        From(route, [], route.Packages, proposals, route.PublicationHistory);
 
     private static ItineraryDetail From(Itinerary route, IReadOnlyList<EconomicStopVariant> variants,
-        IReadOnlyList<EconomicStopProposal>? proposals, IReadOnlyList<PublicationDecision>? history = null) =>
+        IReadOnlyList<ExperiencePackage> packages, IReadOnlyList<EconomicStopProposal>? proposals = null,
+        IReadOnlyList<PublicationDecision>? history = null) =>
         new(route.Id, route.Title, route.Theme, route.Description, route.GeographicArea,
             route.Status, route.Stops, route.GetSegments(), route.AcceptsEconomicStops, variants, proposals, history)
-        { Packages = route.Packages };
+        { Packages = packages };
 }

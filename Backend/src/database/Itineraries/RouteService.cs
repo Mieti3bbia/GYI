@@ -170,7 +170,7 @@ internal sealed class RouteService(NpgsqlTransaction transaction, Guid editor, G
             """);
         command.Parameters.AddWithValue("stops", stopIds);
         command.Parameters.AddWithValue("id", id);
-        command.Parameters.AddWithValue("source", NpgsqlDbType.Uuid, (object?)sourceId ?? DBNull.Value);
+        command.AddNullable("source", NpgsqlDbType.Uuid, sourceId);
         command.Parameters.AddWithValue("accepted", Accepted);
         return (long)(await command.ExecuteScalarAsync(ct))! == stopIds.Length;
     }

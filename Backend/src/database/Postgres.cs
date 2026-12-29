@@ -1,5 +1,6 @@
 using System.Data;
 using Npgsql;
+using NpgsqlTypes;
 
 namespace FYI.Managers.Database;
 
@@ -9,6 +10,10 @@ internal static class Postgres
     // Commands in a workflow must run on the connection that owns the transaction and its locks.
     internal static NpgsqlCommand Command(this NpgsqlTransaction transaction, string sql) =>
         new(sql, transaction.Connection, transaction);
+
+    /// <summary>Bind the declared PostgreSQL type even when there is no value to infer it from.</summary>
+    internal static void AddNullable(this NpgsqlCommand command, string name, NpgsqlDbType type, object? value) =>
+        command.Parameters.AddWithValue(name, type, value ?? DBNull.Value);
 
     internal static string? ReadText(NpgsqlDataReader reader, int column) =>
         reader.IsDBNull(column) ? null : reader.GetString(column);

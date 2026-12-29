@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace FYI.Controllers;
 
+/// <summary>Normalizes optional visitor comments and required moderation reasons for storage.</summary>
 internal static class RatingInputValidation
 {
     private const int CommentLimit = 500;

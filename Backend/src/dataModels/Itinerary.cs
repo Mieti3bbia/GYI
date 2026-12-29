@@ -65,6 +65,7 @@ public class Itinerary : IDataModel
     /// <summary>The itinerary's stops in visit order.</summary>
     public List<Stop> Stops { get; set; } = [];
 
+    /// <summary>Directed pairs with ranking enabled for this itinerary, independent of their position on the route.</summary>
     internal HashSet<(Guid Departure, Guid Arrival)> RankedSegments { get; } = [];
 
     /// <summary>

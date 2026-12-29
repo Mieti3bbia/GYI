@@ -18,7 +18,7 @@ namespace tests.Controllers;
 [TestClass]
 public sealed class SessionControllerTests
 {
-    // Capture the scheme and principal passed to ASP.NET Core so the action can be exercised directly.
+    /// <summary>Captures the authentication scheme and principal when an action runs outside the server.</summary>
     private sealed class CookieCalls : IAuthenticationService
     {
         internal ClaimsPrincipal? Principal { get; private set; }

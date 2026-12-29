@@ -2,6 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import {
   afterNextRender,
   Component,
+  computed,
   DestroyRef,
   ElementRef,
   inject,
@@ -68,6 +69,8 @@ export class OperatorDashboard {
   protected readonly statusOptions = Object.entries(proposalStatus);
   protected readonly editing = signal<ProposalEdit | null>(null);
   protected readonly saving = signal(false);
+  protected readonly busy = computed(() => this.list.loading() || this.saving());
+  protected readonly composeDisabled = computed(() => this.busy() || !!this.editing());
   protected readonly withdrawal = signal<EconomicStopProposal | null>(null);
   protected readonly withdrawalError = signal<string | null>(null);
   protected readonly proposalNotice = signal<string | null>(null);
@@ -88,17 +91,13 @@ export class OperatorDashboard {
   }
 
   protected startCopy(proposal: EconomicStopProposal): void {
-    if (this.list.loading() || this.saving() || this.editing()) return;
+    if (this.composeDisabled()) return;
     this.composer().startEditing(proposal, 'copy');
     this.showWorkspace('compose');
   }
 
-  protected refresh(preferredItinerary?: string, onLoaded?: (success: boolean) => void): void {
+  protected refresh(preferredItinerary?: string): void {
     this.list.refresh((loaded) => {
-      if (onLoaded) {
-        onLoaded(loaded);
-        return;
-      }
       if (!loaded || this.editing()) return;
       const selected = preferredItinerary ?? this.composer().itineraryId();
       if (selected) this.composer().selectItinerary(this.list.isOpen(selected) ? selected : '');
@@ -106,9 +105,9 @@ export class OperatorDashboard {
   }
 
   protected openOpportunity(choice: OpportunityChoice, settings: OperatorSettings): void {
-    if (this.list.loading() || this.saving() || this.editing()) return;
+    if (this.composeDisabled()) return;
     settings.error.set(null);
-    this.refresh(undefined, (loaded) => {
+    this.list.refresh((loaded) => {
       if (!settings.open) return;
       if (!loaded || !this.list.isOpen(choice.id)) {
         settings.error.set(
@@ -146,17 +145,11 @@ export class OperatorDashboard {
     notification: ItineraryNotification,
     inboxDialog: InboxDialog,
   ): void {
-    if (
-      notification.outcome !== 'rejected' ||
-      !notification.proposalId ||
-      this.list.loading() ||
-      this.saving() ||
-      this.editing()
-    )
+    if (notification.outcome !== 'rejected' || !notification.proposalId || this.composeDisabled())
       return;
 
     inboxDialog.error.set(null);
-    this.refresh(undefined, (loaded) => {
+    this.list.refresh((loaded) => {
       if (!inboxDialog.open) return;
       if (!loaded) {
         inboxDialog.error.set('Impossibile aggiornare la proposta.');
@@ -181,7 +174,7 @@ export class OperatorDashboard {
   }
 
   protected editProposal(proposal: EconomicStopProposal): void {
-    if (this.saving() || this.list.loading() || this.editing()) return;
+    if (this.composeDisabled()) return;
     if (proposal.status === 'rejected') {
       if (this.list.resubmissionBlock(proposal)) return;
     } else if (!this.list.canEdit(proposal)) {
@@ -219,7 +212,7 @@ export class OperatorDashboard {
   }
 
   protected showWithdrawal(proposal: EconomicStopProposal, dialog: HTMLDialogElement): void {
-    if (this.saving() || this.list.loading() || !this.list.canWithdraw(proposal)) return;
+    if (this.busy() || !this.list.canWithdraw(proposal)) return;
     this.withdrawalError.set(null);
     this.withdrawal.set(proposal);
     dialog.showModal();
@@ -227,8 +220,7 @@ export class OperatorDashboard {
 
   protected withdraw(dialog: HTMLDialogElement): void {
     const proposal = this.withdrawal();
-    if (!proposal || !this.list.canWithdraw(proposal) || this.saving() || this.list.loading())
-      return;
+    if (!proposal || !this.list.canWithdraw(proposal) || this.busy()) return;
     this.withdrawalError.set(null);
     this.proposalNotice.set(null);
     this.performWrite(this.api.withdrawProposal(proposal.stop.id), {

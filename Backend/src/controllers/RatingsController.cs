@@ -16,6 +16,7 @@ public sealed class RatingsController(IRatingStore ratings, SecurityManager secu
     private const string PublicPath = "{experienceId:guid}/ratings";
     private const string EditorPath = "itinerary/{itineraryId:guid}/" + PublicPath;
 
+    /// <summary>Returns the public scores and the visitor's vote, issuing a session only for an available experience.</summary>
     [AllowAnonymous]
     [HttpGet(PublicPath)]
     public async Task<IActionResult> Public(Guid experienceId, CancellationToken ct)
@@ -27,6 +28,7 @@ public sealed class RatingsController(IRatingStore ratings, SecurityManager secu
         return Ok(result);
     }
 
+    /// <summary>Creates or updates the current session's vote after checking the optional comment.</summary>
     [AllowAnonymous]
     [HttpPut(PublicPath + "/mine")]
     public async Task<IActionResult> Save(Guid experienceId, RateExperience input, CancellationToken ct)
@@ -41,6 +43,7 @@ public sealed class RatingsController(IRatingStore ratings, SecurityManager secu
         return NoContent();
     }
 
+    /// <summary>Deletes an existing vote without creating a session for a first-time visitor.</summary>
     [AllowAnonymous]
     [HttpDelete(PublicPath + "/mine")]
     public async Task<IActionResult> Delete(Guid experienceId, CancellationToken ct)
@@ -50,6 +53,7 @@ public sealed class RatingsController(IRatingStore ratings, SecurityManager secu
         return await ratings.DeleteAsync(experienceId, id, ct) ? NoContent() : NotFound();
     }
 
+    /// <summary>Shows moderation details only to the editor who owns the itinerary.</summary>
     [Authorize(Roles = SecurityManager.EditorRole)]
     [HttpGet(EditorPath)]
     public async Task<IActionResult> ForEditor(Guid itineraryId, Guid experienceId, CancellationToken ct)
@@ -58,6 +62,7 @@ public sealed class RatingsController(IRatingStore ratings, SecurityManager secu
         return result is null ? NotFound() : Ok(result);
     }
 
+    /// <summary>Hides the specified comment version and records the editor's reason.</summary>
     [Authorize(Roles = SecurityManager.EditorRole)]
     [HttpPut(EditorPath + "/{commentId:guid}/hide")]
     public async Task<IActionResult> Hide(Guid itineraryId, Guid experienceId, Guid commentId,

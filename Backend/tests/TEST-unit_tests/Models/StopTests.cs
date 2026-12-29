@@ -11,6 +11,39 @@ namespace tests.Models;
 [TestClass]
 public sealed class StopTests
 {
+    /// <summary>Fixed stops include the closing instant and discard seconds from supplied times.</summary>
+    [TestMethod]
+    public void ReversedHoursKeepMinutePrecisionAndInclusiveEndpoints()
+    {
+        var stop = TestSampleFactory.CreateSampleStop();
+        var monday = new DateTime(2026, 12, 28);
+        stop.WeekSchedule = new()
+        {
+            [DayOfWeek.Monday] = new(new TimeOnly(17, 30, 45), new TimeOnly(9, 15, 30))
+        };
+
+        Assert.IsFalse(stop.IsOpen(monday.AddHours(9).AddMinutes(14)));
+        Assert.IsTrue(stop.IsOpen(monday.AddHours(9).AddMinutes(15)));
+        Assert.IsTrue(stop.IsOpen(monday.AddHours(17).AddMinutes(30)));
+        Assert.IsFalse(stop.IsOpen(monday.AddHours(17).AddMinutes(30).AddSeconds(1)));
+        Assert.IsFalse(stop.IsOpen(monday.AddDays(1).AddHours(12)));
+    }
+
+    /// <summary>An empty schedule closes the entire week while a missing schedule uses independent defaults.</summary>
+    [TestMethod]
+    public void EmptyAndUnspecifiedSchedulesAreDistinct()
+    {
+        var stop = TestSampleFactory.CreateSampleStop();
+        var noon = new DateTime(2026, 12, 28, 12, 0, 0);
+        stop.WeekSchedule = [];
+        Assert.IsFalse(stop.IsOpen(noon));
+        stop.WeekSchedule = null;
+        Assert.IsTrue(stop.IsOpen(noon));
+        stop.WeekSchedule[noon.DayOfWeek].Close = new TimeOnly(10, 0);
+        Assert.IsFalse(stop.IsOpen(noon));
+        Assert.IsTrue(stop.IsOpen(noon.AddDays(1)));
+    }
+
     [TestMethod]
     public void WeeklyScheduleCanBeDeserializedFromApiJson()
     {
