@@ -60,6 +60,8 @@ public sealed record EconomicStopVariant(Guid Id, Guid DepartureStopId, Guid Arr
 {
     public decimal? AverageScore { get; init; }
     public int RatingCount { get; init; }
+    /// <summary>One-based rank within a segment, or null when the editor has not enabled ranking.</summary>
+    public int? Position { get; init; }
 }
 
 /// <summary>A proposal in an operator or editor view, including its current moderation state.</summary>

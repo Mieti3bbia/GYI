@@ -65,6 +65,8 @@ public class Itinerary : IDataModel
     /// <summary>The itinerary's stops in visit order.</summary>
     public List<Stop> Stops { get; set; } = [];
 
+    internal HashSet<(Guid Departure, Guid Arrival)> RankedSegments { get; } = [];
+
     /// <summary>
     /// Returns the consecutive segments between the itinerary's stops.
     /// </summary>
@@ -75,7 +77,14 @@ public class Itinerary : IDataModel
 
         var segments = new Segment[Stops.Count - 1];
         for (var index = 0; index < segments.Length; index++)
-            segments[index] = new Segment(Id, Stops[index].Id, Stops[index + 1].Id, index + 1);
+        {
+            var departure = Stops[index].Id;
+            var arrival = Stops[index + 1].Id;
+            segments[index] = new Segment(Id, departure, arrival, index + 1)
+            {
+                RankingEnabled = RankedSegments.Contains((departure, arrival))
+            };
+        }
         return segments;
     }
 

@@ -4,7 +4,7 @@ namespace GYI.src.dataModels;
 
 /// <summary>Prices of the individual experiences are for comparison only.</summary>
 public sealed record PackageItem(Guid Id, string Name, decimal Price, int? CancellationDeadlineHours = null,
-    decimal? AverageScore = null, int RatingCount = 0);
+    decimal? AverageScore = null, int RatingCount = 0, int? Position = null);
 
 /// <summary>One offer for a directed segment. Moderation details are private.</summary>
 public sealed record ExperiencePackage(
@@ -36,6 +36,29 @@ public sealed record ExperiencePackage(
 
     public decimal IndividualTotal => Experiences.Sum(item => item.Price);
     public IEnumerable<Guid> ExperienceIds => Experiences.Select(item => item.Id);
+
+    /// <summary>Use the same live ranking for standalone and bundled experiences, preserving package order.</summary>
+    internal static IReadOnlyList<ExperiencePackage> ForVisitor(IReadOnlyList<ExperiencePackage> packages,
+        IReadOnlyList<EconomicStopVariant> variants)
+    {
+        if (packages.Count == 0) return packages;
+        var available = variants.ToDictionary(item => item.Id);
+        PackageItem WithRatings(PackageItem item)
+        {
+            var current = available[item.Id];
+            return item with
+            {
+                Position = current.Position,
+                AverageScore = current.AverageScore,
+                RatingCount = current.RatingCount
+            };
+        }
+
+        // A withdrawal can commit between the catalog and variant reads on the public detail endpoint.
+        return packages.Where(offer => offer.ExperienceIds.All(available.ContainsKey))
+            .Select(offer => offer with { Experiences = offer.Experiences.Select(WithRatings).ToArray() })
+            .ToArray();
+    }
 }
 
 /// <summary>Submission and decision are separate. Archiving an approval does not erase its outcome.</summary>

@@ -396,6 +396,13 @@
             />
           </section>
         </div>
+        @if (itinerary.segments && itinerary.segments.length) {
+          <app-segment-rankings
+            [itinerary]="itinerary"
+            (itineraryChange)="detail.set($event)"
+            [(saving)]="saving"
+          />
+        }
         @if (itinerary.status !== 'pending' && itinerary.packages?.length) {
           <section class="panel" aria-labelledby="editor-packages-heading">
             <app-package-review

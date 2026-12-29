@@ -54,19 +54,16 @@ export class VisitPlan {
     changes: readonly PackageChange[] = [],
   ): void {
     if (unavailable) this.missingPackages.set(unavailable.map((name) => ({ name })));
-    const available = new Map((detail.variants ?? []).map((variant) => [variant.id, variant]));
-    const selected: EconomicStop[] = [];
-    for (const id of ids) {
-      const variant = available.get(id);
-      if (!variant) continue;
-      selected.push(variant);
-      available.delete(id);
-    }
-    this.itinerary.set({ ...detail, variants: [...selected, ...available.values()] });
-    this.selectedVariants.set(new Set(selected.map((variant) => variant.id)));
+    this.applyCatalog(detail, ids);
     this.packageIds.set(new Set());
     for (const id of packages) this.selectPackage(id, true);
     this.changes.set(changes.filter((change) => this.packageIds().has(change.id)));
+  }
+
+  private applyCatalog(detail: ItineraryDetail, ids: readonly string[]): void {
+    const available = new Set(detail.variants?.map((variant) => variant.id));
+    this.itinerary.set(detail);
+    this.selectedVariants.set(new Set(ids.filter((id) => available.has(id))));
   }
 
   /** An offer is atomic. Losing a member must not turn the others into full-price purchases. */
@@ -80,8 +77,9 @@ export class VisitPlan {
     });
     if (!update) {
       const refreshed = refreshVariants(current, detail);
-      this.itinerary.set(refreshed);
-      return refreshed !== current;
+      if (refreshed === current) return false;
+      this.applyCatalog(refreshed, [...this.selectedVariants()]);
+      return true;
     }
 
     this.missingPackages.set(update.missing);
@@ -96,17 +94,19 @@ export class VisitPlan {
     return this.packageIds().has(id);
   }
 
-  updateRating(update: RatingUpdate): void {
+  /** A changed score in a ranked leg requires a fresh server order, including approval-time ties. */
+  updateRating(update: RatingUpdate): boolean {
     const detail = this.itinerary();
-    if (!detail?.variants) return;
+    if (!detail?.variants) return false;
     const current = detail.variants.find((item) => item.id === update.id);
-    if (!current) return;
+    if (!current) return false;
     const updated = withRating(current, update);
-    if (updated !== current)
-      this.itinerary.set({
-        ...detail,
-        variants: detail.variants.map((item) => (item === current ? updated : item)),
-      });
+    if (updated === current) return false;
+    this.itinerary.set({
+      ...detail,
+      variants: detail.variants.map((item) => (item === current ? updated : item)),
+    });
+    return current.position != null;
   }
 
   packageBlocked(offer: ExperiencePackage): boolean {
@@ -133,16 +133,27 @@ export class VisitPlan {
   }
 
   select(id: string, checked: boolean): void {
-    if (checked && this.includedIds().has(id)) return;
-    const selected = new Set(this.selectedVariants());
-    if (checked) selected.add(id);
-    else selected.delete(id);
-    this.selectedVariants.set(selected);
+    const selected = this.selectedVariants();
+    if (!checked) {
+      const remaining = new Set(selected);
+      remaining.delete(id);
+      this.selectedVariants.set(remaining);
+      return;
+    }
+    if (this.includedIds().has(id) || selected.has(id)) return;
+    const leg = this.legs().find((item) => item.variantsById.has(id));
+    if (!leg) return;
+    // Insert at the displayed position without reordering choices already on the map.
+    const index = leg.variants.findIndex((item) => item.id === id);
+    const next = leg.variants.slice(index + 1).find((item) => selected.has(item.id));
+    const ids = [...selected];
+    ids.splice(next ? ids.indexOf(next.id) : ids.length, 0, id);
+    this.selectedVariants.set(new Set(ids));
   }
 
   private readonly legs = computed(() => routeLegs(this.itinerary()));
   readonly route = computed(() => {
-    const selection = this.selectedVariants();
+    const selection = [...this.selectedVariants()];
     const packages = this.selectedPackages();
     return this.legs().map((leg) => selectLeg(leg, selection, packages));
   });
@@ -173,20 +184,29 @@ export class VisitPlan {
   readonly charges = computed(() => [...this.selectedPackages(), ...this.economicStops()]);
   readonly costs = computed(() => visitCosts(this.charges()));
 
-  /** Changes display order inside the leg's selected experiences using the original variant identities. */
+  /** A manual move also moves unranked cards. Ranked cards always stay in the published order. */
   moveVariant(selected: readonly EconomicStop[], index: number, direction: -1 | 1): void {
     const variant = selected[index];
     const adjacent = selected[index + direction];
     if (!variant || !adjacent) return;
 
+    const ids = [...this.selectedVariants()];
+    const first = ids.indexOf(variant.id);
+    const second = ids.indexOf(adjacent.id);
+    if (first < 0 || second < 0) return;
+    [ids[first], ids[second]] = [ids[second], ids[first]];
+    this.selectedVariants.set(new Set(ids));
+    if (variant.position != null) return;
+
+    // The catalog and the saved visit may already differ after the editor disabled ranking.
+    const reordered = [...selected];
+    reordered[index] = adjacent;
+    reordered[index + direction] = variant;
+    const slots = new Set(selected);
     this.itinerary.update((detail) => {
       if (!detail?.variants) return detail;
-      const from = detail.variants.indexOf(variant);
-      const to = detail.variants.indexOf(adjacent);
-      if (from < 0 || to < 0) return detail;
-
-      const variants = [...detail.variants];
-      [variants[from], variants[to]] = [variants[to], variants[from]];
+      let next = 0;
+      const variants = detail.variants.map((item) => (slots.has(item) ? reordered[next++] : item));
       return { ...detail, variants };
     });
   }

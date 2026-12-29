@@ -28,6 +28,7 @@ import { ItineraryForm } from './itinerary-form';
 import { ProposalReview } from './proposal-review';
 import { PackageReview } from './package-review';
 import { PublicationDialog } from './publication-dialog';
+import { SegmentRankings } from './segment-rankings';
 import { StopForm } from './stop-form';
 
 /** Coordinates the editor's saved routes, published revisions, and catalog stop creation. */
@@ -41,6 +42,7 @@ import { StopForm } from './stop-form';
     ProposalReview,
     PackageReview,
     PublicationDialog,
+    SegmentRankings,
     Navbar,
     UiIcon,
   ],

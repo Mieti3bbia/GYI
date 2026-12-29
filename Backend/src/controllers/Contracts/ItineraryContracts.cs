@@ -51,6 +51,9 @@ public sealed record RevisePublishedItinerary([Required] DraftStopChange?[] Stop
 /// <param name="AcceptsEconomicStops">Whether the itinerary accepts stops that charge a fee.</param>
 public sealed record ParticipationInput([Required] bool? AcceptsEconomicStops);
 
+/// <summary>Explicit opt-in or opt-out for the ranking of one itinerary segment.</summary>
+public sealed record SegmentRankingInput([Required] bool? Enabled);
+
 /// <summary>
 /// A summary of an itinerary for list views.
 /// </summary>
@@ -84,18 +87,11 @@ public sealed record ItineraryDetail(
     public IReadOnlyList<ExperiencePackage> Packages { get; init; } = [];
 
     // Keep moderation data out of anonymous responses, including an empty proposals array.
-    internal static ItineraryDetail ForVisitor(Itinerary route, IReadOnlyList<EconomicStopVariant> variants)
-    {
-        var detail = From(route, variants, null);
-        if (detail.Packages.Count == 0) return detail;
-
-        // A withdrawal can commit between the catalog and variant reads on the public detail endpoint.
-        var available = variants.Select(item => item.Id).ToHashSet();
-        return detail with
+    internal static ItineraryDetail ForVisitor(Itinerary route, IReadOnlyList<EconomicStopVariant> variants) =>
+        From(route, variants, null) with
         {
-            Packages = detail.Packages.Where(offer => offer.ExperienceIds.All(available.Contains)).ToArray()
+            Packages = ExperiencePackage.ForVisitor(route.Packages, variants)
         };
-    }
 
     internal static ItineraryDetail ForEditor(Itinerary route, IReadOnlyList<EconomicStopProposal> proposals) =>
         From(route, [], proposals, route.PublicationHistory);

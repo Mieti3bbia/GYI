@@ -192,6 +192,16 @@ FROM (
 ) AS ordered
 WHERE arrival_stop_id IS NOT NULL;
 
+-- A ranking belongs to the directed leg, even when its position in the itinerary changes.
+-- An unconfigured leg uses the catalog order. Scores and positions are never persisted here.
+CREATE TABLE IF NOT EXISTS fyi.segment_ranking (
+    itinerary_id uuid NOT NULL REFERENCES fyi.itinerary (id) ON DELETE CASCADE,
+    departure_stop_id uuid NOT NULL REFERENCES fyi.stop (id) ON DELETE CASCADE,
+    arrival_stop_id uuid NOT NULL REFERENCES fyi.stop (id) ON DELETE CASCADE,
+    enabled boolean NOT NULL DEFAULT false,
+    PRIMARY KEY (itinerary_id, departure_stop_id, arrival_stop_id)
+);
+
 CREATE TABLE IF NOT EXISTS fyi.economic_stop_proposal (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     itinerary_id uuid NOT NULL REFERENCES fyi.itinerary (id) ON DELETE CASCADE,

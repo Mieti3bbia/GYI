@@ -26,7 +26,7 @@ public sealed class EndpointAuthorizationTests
             nameof(ItinerariesController.Update), nameof(ItinerariesController.ProposeRevision),
             nameof(ItinerariesController.Confirm), nameof(ItinerariesController.UpdateParticipation),
             nameof(ItinerariesController.Withdraw), nameof(ItinerariesController.Republish),
-            nameof(ItinerariesController.UpdateStops)
+            nameof(ItinerariesController.UpdateStops), nameof(ItinerariesController.SetRanking)
         })
             yield return [typeof(ItinerariesController), action, SecurityManager.EditorRole];
 

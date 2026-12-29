@@ -35,6 +35,8 @@ export interface EconomicStop
     ExperiencePricing,
     Partial<RatingSummary> {
   id: string;
+  /** One-based position in the segment ranking, independent of the visitor's order. */
+  position?: number | null;
 }
 
 /** Reuse the current object for unchanged scores, without copying private rating details into a route. */

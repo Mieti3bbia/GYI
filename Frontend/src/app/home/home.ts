@@ -10,6 +10,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { fromEvent, merge, timer } from 'rxjs';
 import type { EconomicStop, ExperiencePackage } from '../api/itinerary';
+import type { RatingUpdate } from '../api/ratings';
 import { LoginDialog } from '../auth/login-dialog';
 import { RouteMap } from '../map/route-map';
 import { RatingTrigger } from '../ratings/rating-trigger';
@@ -73,7 +74,12 @@ export class Home {
       .pipe(takeUntilDestroyed())
       .subscribe(() => {
         if (document.hidden || this.catalog.checkingAvailability()) return;
-        if (this.plan.itinerary()?.variants?.length || this.plan.unavailablePackages().length)
+        const detail = this.plan.itinerary();
+        if (
+          detail?.variants?.length ||
+          detail?.segments?.some((leg) => leg.rankingEnabled) ||
+          this.plan.unavailablePackages().length
+        )
           this.checkAvailability();
       });
 
@@ -133,12 +139,20 @@ export class Home {
     else this.sharing()?.prepare();
   }
 
+  protected updateRating(update: RatingUpdate): void {
+    if (this.plan.updateRating(update)) this.checkAvailability();
+  }
+
   /** Recheck a live selection on return to the tab and before a link is created. */
   private checkAvailability(opening = false): void {
+    const previous = this.plan.mappedStops();
     this.catalog.refreshAvailability((changed) => {
       if (changed) {
-        if (!this.plan.mappedStops().some((stop) => stop.id === this.activeStopId()))
-          this.activeStopId.set(null);
+        const active = new Set(this.plan.mappedStops().map((stop) => stop.id));
+        this.schedule.forget(
+          ...previous.filter((stop) => !active.has(stop.id)).map((stop) => stop.id),
+        );
+        if (!active.has(this.activeStopId() ?? '')) this.activeStopId.set(null);
         // Wait until the updated selection has reached the share component.
         afterNextRender(() => this.prepareOpenSummary(), { injector: this.injector });
       } else if (opening) this.prepareOpenSummary();

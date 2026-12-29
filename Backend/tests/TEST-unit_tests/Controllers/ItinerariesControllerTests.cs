@@ -338,4 +338,17 @@ public sealed class ItinerariesControllerTests
         using var proposals = SingleCall<IEconomicStopStore>.NoCalls();
         Status(await Controller(store.Object, proposals.Object).UpdateParticipation(Route, new(open), default), expected);
     }
+
+    [TestMethod]
+    [DataRow(true, ItineraryWriteResult.Saved, 204)]
+    [DataRow(false, ItineraryWriteResult.Saved, 204)]
+    [DataRow(true, ItineraryWriteResult.NotFound, 404)]
+    public async Task RankingChangeUsesTheActingEditorAndDirectedLeg(bool enabled, ItineraryWriteResult outcome, int expected)
+    {
+        using var store = SingleCall<IItineraryStore>.Expect(nameof(IItineraryStore.SetRankingAsync),
+            Task.FromResult(outcome), Actor, Route, Departure, Arrival, enabled, CancellationToken.None);
+        using var proposals = SingleCall<IEconomicStopStore>.NoCalls();
+        Status(await Controller(store.Object, proposals.Object)
+            .SetRanking(Route, Departure, Arrival, new(enabled), default), expected);
+    }
 }

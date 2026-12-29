@@ -19,6 +19,26 @@ internal sealed class RouteService(NpgsqlTransaction transaction, Guid editor, G
 
     private readonly RouteIdentity identity = new(transaction, id);
 
+    /// <summary>The owner lock prevents a route revision from replacing the leg during this write.</summary>
+    internal async Task<ItineraryWriteResult> SetRankingAsync(Guid departure, Guid arrival, bool enabled,
+        CancellationToken ct)
+    {
+        await using var command = transaction.Command("""
+            INSERT INTO fyi.segment_ranking (itinerary_id, departure_stop_id, arrival_stop_id, enabled)
+            SELECT itinerary_id, departure_stop_id, arrival_stop_id, @enabled
+            FROM fyi.itinerary_segments
+            WHERE itinerary_id = @id AND departure_stop_id = @departure AND arrival_stop_id = @arrival
+            ON CONFLICT (itinerary_id, departure_stop_id, arrival_stop_id)
+            DO UPDATE SET enabled = EXCLUDED.enabled
+            """);
+        command.Parameters.AddWithValue("id", id);
+        command.Parameters.AddWithValue("departure", departure);
+        command.Parameters.AddWithValue("arrival", arrival);
+        command.Parameters.AddWithValue("enabled", enabled);
+        return await command.ExecuteNonQueryAsync(ct) == 1
+            ? ItineraryWriteResult.Saved : ItineraryWriteResult.NotFound;
+    }
+
     internal async Task<Guid[]> ReadOrderAsync(CancellationToken ct)
     {
         await using var command = transaction.Command("""
@@ -87,6 +107,7 @@ internal sealed class RouteService(NpgsqlTransaction transaction, Guid editor, G
             INSERT INTO fyi.itinerary_stops (itinerary_id, stop_id, "order", created_by, created_at)
             SELECT @id, stop_id, position, @editor, CURRENT_TIMESTAMP AT TIME ZONE 'UTC'
             FROM unnest(@stops) WITH ORDINALITY AS links(stop_id, position);
+            DELETE FROM fyi.segment_ranking p WHERE p.itinerary_id = @id AND NOT {SegmentExists};
             UPDATE fyi.economic_stop_proposal p SET status = 'obsolete'
             WHERE p.itinerary_id = @id AND p.status IN ('pending', 'approved')
               AND NOT {SegmentExists};

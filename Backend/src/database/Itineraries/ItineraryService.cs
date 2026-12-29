@@ -14,6 +14,13 @@ internal sealed partial class ItineraryService(NpgsqlTransaction transaction, Gu
     private readonly ItineraryWrite itinerary = new(transaction, editor, id);
     private readonly RouteService route = new(transaction, editor, id);
 
+    internal async Task<ItineraryWriteResult> SetRankingAsync(Guid departure, Guid arrival, bool enabled,
+        CancellationToken ct)
+    {
+        if (await itinerary.LockAsync(ct) is null) return ItineraryWriteResult.NotFound;
+        return await route.SetRankingAsync(departure, arrival, enabled, ct);
+    }
+
     internal async Task<ItineraryWriteResult> CreateAsync(ItineraryFields fields, DraftStopChange[] stops,
         bool acceptsEconomicStops, Guid? sourceId, CancellationToken ct)
     {

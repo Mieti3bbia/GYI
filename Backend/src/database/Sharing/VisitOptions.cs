@@ -37,7 +37,7 @@ internal sealed record VisitOptions(Itinerary Itinerary, IReadOnlyList<EconomicS
             else if (saved is not null) missing.Add(saved.ExperienceNames[index]);
             else return null;
         }
-        return new(selected, offers, missing, packages.Missing)
+        return new(selected, ExperiencePackage.ForVisitor(offers, bundled), missing, packages.Missing)
         {
             ModifiedPackages = packages.Changes,
             BundledExperiences = bundled

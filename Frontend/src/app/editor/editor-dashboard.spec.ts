@@ -10,6 +10,50 @@ import { experience, collaboration, pendingExperience } from '../testing/itinera
 describe('Editor workspace', () => {
   configureAppTests();
 
+  it('saves ranking on the chosen leg only and keeps the previous state on failure', async () => {
+    await loginEditor();
+    const harness = await RouterTestingHarness.create('/editor/trip');
+    const http = TestBed.inject(HttpTestingController);
+    const page = harness.routeNativeElement!;
+    http.expectOne('/api/itineraries/trip').flush({
+      ...collaboration,
+      stops: [...collaboration.stops, { ...collaboration.stops[0], id: 'c', name: 'Piazza' }],
+      segments: [...collaboration.segments, { order: 2, departureStopId: 'b', arrivalStopId: 'c' }],
+    });
+    harness.detectChanges();
+    const controls = page.querySelectorAll<HTMLButtonElement>('app-segment-rankings [role=switch]');
+    expect(controls.length).toBe(2);
+    const [first, second] = controls;
+    expect(first.getAttribute('aria-checked')).toBe('false');
+    expect(second.textContent).toContain('Museo');
+    expect(second.textContent).toContain('Piazza');
+    const endpoint = { method: 'PUT', url: '/api/itineraries/trip/segments/b/c/ranking' };
+    second.click();
+    harness.detectChanges();
+    expect(first.disabled).toBe(true);
+    expect(second.getAttribute('aria-checked')).toBe('false');
+    const enable = http.expectOne(endpoint);
+    expect(enable.request.body).toEqual({ enabled: true });
+    enable.flush(null);
+    harness.detectChanges();
+    expect(first.getAttribute('aria-checked')).toBe('false');
+    expect(second.getAttribute('aria-checked')).toBe('true');
+    second.click();
+    http.expectOne(endpoint).flush(null, { status: 404, statusText: 'Not Found' });
+    harness.detectChanges();
+    expect(page.querySelector('app-segment-rankings [role=alert]')?.textContent).toContain(
+      'non disponibile',
+    );
+    expect(second.getAttribute('aria-checked')).toBe('true');
+    second.click();
+    const disable = http.expectOne(endpoint);
+    expect(disable.request.body).toEqual({ enabled: false });
+    disable.flush(null);
+    harness.detectChanges();
+    expect(second.getAttribute('aria-checked')).toBe('false');
+    expect(page.querySelector('app-segment-rankings [role=alert]')).toBeNull();
+  });
+
   it('moves a route between published and withdrawn groups only after confirmation', async () => {
     const editor = await loginEditor();
     const harness = await RouterTestingHarness.create('/editor/' + editor);

@@ -114,6 +114,8 @@ internal static class CatalogService
             WHERE i.id = @id AND {VisibleItinerary}
             ORDER BY links."order", links.id;
             {(editor.HasValue ? EditorHistory : "")}
+            SELECT departure_stop_id, arrival_stop_id FROM fyi.segment_ranking
+            WHERE itinerary_id = @id AND enabled;
             {PackageRows.ForItinerary}
             """, connection, transaction);
         AddEditorScope(command, editor);
@@ -152,6 +154,12 @@ internal static class CatalogService
             while (await reader.ReadAsync(ct))
                 itinerary.PublicationHistory.Add(new(ReadItineraryStatus(reader, 0), ReadItineraryStatus(reader, 1),
                     reader.GetString(2), reader.GetDateTime(3)));
+        }
+
+        if (await reader.NextResultAsync(ct))
+        {
+            while (await reader.ReadAsync(ct))
+                itinerary.RankedSegments.Add((reader.GetGuid(0), reader.GetGuid(1)));
         }
 
         if (await reader.NextResultAsync(ct))

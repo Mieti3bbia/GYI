@@ -181,7 +181,7 @@ public sealed partial class PackageTests : ApiTest
     [TestMethod]
     public async Task MemberRatingsAreLiveOnSharedRoutesWithoutChangingTheOfferOrExposingComments()
     {
-        var (editor, owner, route, _, first, second) = await PairAsync();
+        var (editor, owner, route, stops, first, second) = await PairAsync();
         var id = await CreateAsync(owner, Offer(second, first));
         await ApproveAsync(editor, route, id);
         var selection = new CreateSharedRoute([], [id]);
@@ -193,6 +193,9 @@ public sealed partial class PackageTests : ApiTest
         await ExpectAsync(tourist, HttpMethod.Put, $"{Proposals}/{id}/ratings/mine", HttpStatusCode.NotFound,
             new { score = 5 });
 
+        await ExpectAsync(editor, HttpMethod.Put, $"{Itineraries}/{route}/segments/{stops[0]}/{stops[1]}/ranking",
+            HttpStatusCode.NoContent, new { enabled = true });
+        var catalog = await GetAsync<ItineraryDetail>(tourist, $"{Public}/{route}");
         var preview = await SendAsync<VisitSelection>(tourist, HttpMethod.Post, $"{Public}/{route}/summary", selection);
         var json = await NewClient().GetStringAsync($"{Itineraries}/shared/{share.Reference}");
         Assert.DoesNotContain("Commento nel pannello", json);
@@ -200,9 +203,12 @@ public sealed partial class PackageTests : ApiTest
         Assert.AreEqual(30m, link.TotalPrice);
         Assert.HasCount(0, link.ModifiedPackages);
         Assert.AreEqual(4m, link.Itinerary.Variants.Single(x => x.Id == first).AverageScore);
-        foreach (var package in new[] { preview.Packages.Single(), link.Itinerary.Packages.Single() })
+        foreach (var package in new[] { catalog.Packages.Single(), preview.Packages.Single(), link.Itinerary.Packages.Single() })
         {
             Assert.AreEqual(1, package.Revision);
+            CollectionAssert.AreEqual(new[] { second, first }, package.ExperienceIds.ToArray());
+            Assert.AreEqual(2, package.Experiences[0].Position);
+            Assert.AreEqual(1, package.Experiences[1].Position);
             Assert.AreEqual(0, package.Experiences[0].RatingCount);
             Assert.IsNull(package.Experiences[0].AverageScore);
             Assert.AreEqual(1, package.Experiences[1].RatingCount);

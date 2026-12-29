@@ -39,6 +39,7 @@ export interface Segment {
   order: number;
   departureStopId: string;
   arrivalStopId: string;
+  rankingEnabled?: boolean;
 }
 
 export type EconomicStopSegment = Pick<Segment, 'departureStopId' | 'arrivalStopId'>;

@@ -45,6 +45,31 @@
   color: var(--ui-experience);
 }
 
+.ranking-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  font-weight: 650;
+  color: var(--ui-experience);
+}
+
+.ranking-heading app-ui-icon {
+  color: light-dark(#ae6200, #ffc75e);
+}
+
+.rank {
+  display: inline-block;
+  margin-right: 0.35rem;
+  padding: 0.13rem 0.38rem;
+  border-radius: 0.4rem;
+  background: var(--ui-experience-fill);
+  color: white;
+  font-size: 0.76rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
 .variant-card {
   position: relative;
   border: 1px dashed light-dark(#bda7df, #7861a7);

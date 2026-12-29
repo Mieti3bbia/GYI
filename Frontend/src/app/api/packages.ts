@@ -26,7 +26,7 @@ export interface ExperiencePackage extends PackageInput, EconomicStopSegment {
   arrivalName: string;
   experiences: Pick<
     EconomicStop,
-    'id' | 'name' | 'price' | 'cancellationDeadlineHours' | keyof RatingSummary
+    'id' | 'name' | 'price' | 'cancellationDeadlineHours' | 'position' | keyof RatingSummary
   >[];
   individualTotal: number;
   operatorName?: string;

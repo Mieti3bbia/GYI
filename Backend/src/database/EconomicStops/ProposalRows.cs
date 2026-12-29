@@ -19,7 +19,7 @@ internal static class ProposalRows
     internal const int VariantColumnCount = 12;
     // History and proposal writes use only the base columns. Current views append live scores.
     internal const string RatedVariantColumns = VariantColumns + ", " + RatingRows.SummaryColumns;
-    private const int RatedVariantColumnCount = VariantColumnCount + 2;
+    internal const int RatedVariantColumnCount = VariantColumnCount + 2;
     internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private const string ProposalColumns = RatedVariantColumns + """
         , p.itinerary_id, i.title, p.departure_name, p.arrival_name, p.status,

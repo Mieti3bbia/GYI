@@ -91,6 +91,11 @@ public sealed class PostgresDBService(NpgsqlDataSource dataSource) : IItineraryS
         ItineraryService.UpdateParticipationAsync(dataSource, editor, id, accepts, ct);
 
     /// <inheritdoc />
+    public Task<ItineraryWriteResult> SetRankingAsync(Guid editor, Guid id, Guid departure, Guid arrival,
+        bool enabled, CancellationToken ct) =>
+        WriteAsync(editor, id, service => service.SetRankingAsync(departure, arrival, enabled, ct), ct);
+
+    /// <inheritdoc />
     public async Task<ItineraryWriteResult> DeleteItineraryAsync(Guid editor, Guid id, CancellationToken ct)
     {
         try

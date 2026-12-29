@@ -1,0 +1,45 @@
+<section class="panel" aria-labelledby="rankings-heading">
+  <header>
+    <h2 id="rankings-heading"><app-ui-icon name="star" /> Classifica delle esperienze</h2>
+    <p>
+      Attivala per mostrare prima le esperienze con la media più alta. Quelle senza voti restano in
+      fondo.
+    </p>
+  </header>
+  <ol>
+    @for (leg of legs(); track leg.segment.order) {
+      @let segment = leg.segment;
+      <li>
+        <button
+          type="button"
+          class="secondary"
+          role="switch"
+          [attr.aria-label]="
+            'Classifica del tratto ' + segment.order + ', da ' + leg.from + ' a ' + leg.to
+          "
+          [attr.aria-checked]="!!segment.rankingEnabled"
+          [disabled]="saving()"
+          (click)="toggle(segment)"
+        >
+          <span class="number">{{ segment.order }}</span>
+          <span class="endpoints"
+            >{{ leg.from }} <span aria-hidden="true">→</span> {{ leg.to }}</span
+          >
+          <span class="switch" aria-hidden="true"></span>
+        </button>
+        @if (feedback(); as result) {
+          @if (result.order === segment.order) {
+            @if (result.error) {
+              <small class="error" role="alert">{{ result.error }}</small>
+            } @else {
+              <small role="status"
+                >Classifica {{ segment.rankingEnabled ? 'attivata' : 'disattivata' }} sul tratto
+                {{ segment.order }}.</small
+              >
+            }
+          }
+        }
+      </li>
+    }
+  </ol>
+</section>

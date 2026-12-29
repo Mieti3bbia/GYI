@@ -121,4 +121,8 @@ public interface IItineraryStore
     /// <returns>Whether a confirmed itinerary matching the scope and opening requirements was updated.</returns>
     Task<bool> UpdateParticipationAsync(
         Guid editor, Guid id, bool accepts, CancellationToken ct);
+
+    /// <summary>Changes the ranking only for a current, directed segment of the editor's itinerary.</summary>
+    Task<ItineraryWriteResult> SetRankingAsync(Guid editor, Guid id, Guid departure, Guid arrival, bool enabled,
+        CancellationToken ct);
 }

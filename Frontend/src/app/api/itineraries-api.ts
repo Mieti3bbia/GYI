@@ -17,6 +17,7 @@ import type {
   VisitSelection,
   VisitTime,
   ParticipationInput,
+  Segment,
   DraftSubmission,
 } from './itinerary';
 
@@ -121,6 +122,14 @@ export class ItinerariesApi {
 
   confirm(id: string): Observable<void> {
     return this.http.put<void>(`${this.path}/${id}/confirm`, null);
+  }
+
+  setRanking(id: string, segment: Segment, enabled: boolean): Observable<void> {
+    const { departureStopId, arrivalStopId } = segment;
+    return this.http.put<void>(
+      `${this.path}/${id}/segments/${departureStopId}/${arrivalStopId}/ranking`,
+      { enabled },
+    );
   }
 
   withdrawItinerary(id: string): Observable<void> {

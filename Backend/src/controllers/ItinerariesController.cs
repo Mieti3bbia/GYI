@@ -176,6 +176,13 @@ public sealed class ItinerariesController(IItineraryStore database, IEconomicSto
         await database.UpdateParticipationAsync(security.AuthorizeEditor(), id, input.AcceptsEconomicStops!.Value, ct)
             ? NoContent() : NotFound();
 
+    /// <summary>Enables or disables visitor ranking on a specific leg of an owned itinerary.</summary>
+    [HttpPut("{id:guid}/segments/{departureStopId:guid}/{arrivalStopId:guid}/ranking")]
+    public async Task<IActionResult> SetRanking(Guid id, Guid departureStopId, Guid arrivalStopId,
+        SegmentRankingInput input, CancellationToken ct) =>
+        WriteResponse(await database.SetRankingAsync(security.AuthorizeEditor(), id, departureStopId,
+            arrivalStopId, input.Enabled!.Value, ct));
+
     /// <summary>
     /// Permanently deletes an itinerary owned by the acting editor.
     /// </summary>

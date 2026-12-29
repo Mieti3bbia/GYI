@@ -12,6 +12,9 @@ namespace GYI.src.dataModels;
 /// <param name="Order">The segment's one-based position within the itinerary.</param>
 public sealed record Segment(Guid ItineraryId, Guid DepartureStopId, Guid ArrivalStopId, int Order) : IDataModel
 {
+    /// <summary>Whether visitors see experiences on this leg ranked by their ratings.</summary>
+    public bool RankingEnabled { get; init; }
+
     /// <inheritdoc/>
     public JsonObject GetJSONData() => IDataModel.Serialize(this);
 }
