@@ -17,11 +17,20 @@ internal static class ProposalRows
         p.pricing_type, p.availability, p.duration_minutes, p.cancellation_deadline_hours
         """;
     internal const int VariantColumnCount = 12;
+    // Aggregate only the current proposal, never a package, copy or historical snapshot.
+    // Moderation affects the comment alone. Every score contributes to this summary.
+    internal const string RatingSummary = """
+        CROSS JOIN LATERAL (
+            SELECT round(avg(r.score), 1) AS average_score, count(*)::int AS rating_count
+            FROM fyi.experience_rating r WHERE r.experience_id = p.id
+        ) ratings
+        """;
     internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private const string ProposalColumns = VariantColumns + """
         , p.itinerary_id, i.title, p.departure_name, p.arrival_name, p.status,
           concat_ws(' ', submitter.firstname, submitter.lastname), p.rejection_reason, p.revision, p.updated_at,
-          p.resubmitted_from_id, p.copied_from_id, CASE WHEN p.copied_from_id IS NOT NULL THEN p.created_at END
+          p.resubmitted_from_id, p.copied_from_id, CASE WHEN p.copied_from_id IS NOT NULL THEN p.created_at END,
+          ratings.average_score, ratings.rating_count
         """;
 
     internal static EconomicStopVariant ReadVariant(NpgsqlDataReader reader)
@@ -38,6 +47,12 @@ internal static class ProposalRows
             ReadNullable<int>(reader, 10), ReadNullable<int>(reader, 11));
     }
 
+    internal static EconomicStopVariant ReadRatedVariant(NpgsqlDataReader reader) => ReadVariant(reader) with
+    {
+        AverageScore = ReadNullable<decimal>(reader, reader.GetOrdinal("average_score")),
+        RatingCount = reader.GetInt32(reader.GetOrdinal("rating_count"))
+    };
+
     internal static async Task<IReadOnlyList<EconomicStopProposal>> GetByOperatorAsync(NpgsqlDataSource dataSource,
         Guid actor, CancellationToken ct)
     {
@@ -45,6 +60,7 @@ internal static class ProposalRows
             SELECT {ProposalColumns} FROM fyi.economic_stop_proposal p
             JOIN fyi.itinerary i ON i.id = p.itinerary_id
             JOIN fyi.users submitter ON submitter.id = p.operator_id
+            {RatingSummary}
             WHERE p.operator_id = @actor ORDER BY p.updated_at DESC, p.id
             """);
         command.Parameters.AddWithValue("actor", actor);
@@ -58,6 +74,7 @@ internal static class ProposalRows
             SELECT {ProposalColumns} FROM fyi.itinerary i
             LEFT JOIN fyi.economic_stop_proposal p ON p.itinerary_id = i.id
             LEFT JOIN fyi.users submitter ON submitter.id = p.operator_id
+            {RatingSummary}
             WHERE i.id = @id AND i.created_by = @editor
             ORDER BY (p.status = 'pending') DESC, p.created_at DESC, p.id
             """);
@@ -84,7 +101,7 @@ internal static class ProposalRows
     private static EconomicStopProposal ReadProposal(NpgsqlDataReader reader)
     {
         const int offset = VariantColumnCount;
-        return new(ReadVariant(reader), reader.GetGuid(offset), reader.GetString(offset + 1),
+        return new(ReadRatedVariant(reader), reader.GetGuid(offset), reader.GetString(offset + 1),
             reader.GetString(offset + 2), reader.GetString(offset + 3), reader.GetString(offset + 4),
             reader.GetString(offset + 5), ReadText(reader, offset + 6), reader.GetInt32(offset + 7),
             reader.GetDateTime(offset + 8), ReadNullable<Guid>(reader, offset + 9),

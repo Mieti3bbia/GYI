@@ -206,6 +206,17 @@
                           </span>
                         </label>
                         <app-experience-timing [timing]="variant" />
+                        <button
+                          type="button"
+                          class="secondary rating-trigger"
+                          aria-haspopup="dialog"
+                          [attr.aria-label]="'Valuta ' + variant.name"
+                          [attr.aria-describedby]="'ratings-' + variant.id"
+                          (click)="ratings.open(variant)"
+                        >
+                          <app-rating-summary [id]="'ratings-' + variant.id" [ratings]="variant" />
+                          <span>Valuta <app-ui-icon name="chevron" /></span>
+                        </button>
                         <div class="variant-footer">
                           <span class="variant-price">{{
                             bundled ? 'Inclusa nel prezzo del pacchetto' : experiencePrice(variant)
@@ -323,6 +334,8 @@
     </section>
   </div>
 </main>
+
+<app-ratings-dialog #ratings (refreshed)="plan.updateRating($event)" />
 
 <dialog
   appLogin

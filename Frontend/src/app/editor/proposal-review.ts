@@ -11,7 +11,10 @@ import {
 import type { Observable } from 'rxjs';
 import { EconomicStopsApi } from '../api/economic-stops-api';
 import { EconomicStop, EconomicStopProposal, proposalStatus } from '../api/itinerary';
+import type { RatingUpdate } from '../api/ratings-api';
 import { bindRequest } from '../api/request';
+import { RatingSummaryView } from '../ratings/rating-summary';
+import { RatingsDialog } from '../ratings/ratings-dialog';
 import { formatPrice, timestampFormatter } from '../ui/format';
 import { ProposalColumnHeader, ProposalTable } from '../ui/proposal-table';
 import { ExperienceTiming } from '../stops/experience-timing';
@@ -19,7 +22,7 @@ import { ExperienceTiming } from '../stops/experience-timing';
 /** Presents an itinerary's moderation queue, associated experiences, and decisions already recorded. */
 @Component({
   selector: 'app-proposal-review',
-  imports: [ExperienceTiming, ProposalColumnHeader],
+  imports: [ExperienceTiming, ProposalColumnHeader, RatingSummaryView, RatingsDialog],
   templateUrl: './proposal-review.html',
   styleUrl: './proposal-review.css',
 })
@@ -55,6 +58,14 @@ export class ProposalReview {
   protected togglePreview(stop: EconomicStop): void {
     this.preview.update((current) => (current?.id === stop.id ? null : stop));
     if (this.preview()) this.mapRequested.emit();
+  }
+
+  protected updateRating({ id, averageScore, ratingCount }: RatingUpdate): void {
+    this.proposals.update((items) =>
+      items.map((item) =>
+        item.stop.id === id ? { ...item, stop: { ...item.stop, averageScore, ratingCount } } : item,
+      ),
+    );
   }
 
   protected load(): void {

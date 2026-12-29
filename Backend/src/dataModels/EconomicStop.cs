@@ -56,7 +56,11 @@ public sealed record EconomicStopInput(Guid ItineraryId, Guid DepartureStopId, G
 /// <param name="CancellationDeadlineHours">Hours before the start, or null for unrestricted cancellation.</param>
 public sealed record EconomicStopVariant(Guid Id, Guid DepartureStopId, Guid ArrivalStopId,
     string Name, string Description, decimal Latitude, decimal Longitude, decimal Price, PricingType PricingType,
-    EconomicStopTimeRange[]? Availability = null, int? DurationMinutes = null, int? CancellationDeadlineHours = null);
+    EconomicStopTimeRange[]? Availability = null, int? DurationMinutes = null, int? CancellationDeadlineHours = null)
+{
+    public decimal? AverageScore { get; init; }
+    public int RatingCount { get; init; }
+}
 
 /// <summary>A proposal in an operator or editor view, including its current moderation state.</summary>
 /// <param name="Stop">The proposed experience and segment IDs.</param>

@@ -179,6 +179,38 @@ public sealed partial class PackageTests : ApiTest
     }
 
     [TestMethod]
+    public async Task MemberRatingsAreLiveOnSharedRoutesWithoutChangingTheOfferOrExposingComments()
+    {
+        var (editor, owner, route, _, first, second) = await PairAsync();
+        var id = await CreateAsync(owner, Offer(second, first));
+        await ApproveAsync(editor, route, id);
+        var selection = new CreateSharedRoute([], [id]);
+        var share = await SendAsync<RouteReference>(NewClient(), HttpMethod.Post, $"{Public}/{route}/shares",
+            selection, HttpStatusCode.Created);
+        var tourist = NewClient();
+        await ExpectAsync(tourist, HttpMethod.Put, $"{Proposals}/{first}/ratings/mine", HttpStatusCode.NoContent,
+            new { score = 4, comment = "Commento nel pannello" });
+        await ExpectAsync(tourist, HttpMethod.Put, $"{Proposals}/{id}/ratings/mine", HttpStatusCode.NotFound,
+            new { score = 5 });
+
+        var preview = await SendAsync<VisitSelection>(tourist, HttpMethod.Post, $"{Public}/{route}/summary", selection);
+        var json = await NewClient().GetStringAsync($"{Itineraries}/shared/{share.Reference}");
+        Assert.DoesNotContain("Commento nel pannello", json);
+        var link = JsonSerializer.Deserialize<SharedRouteSummary>(json, JsonSerializerOptions.Web)!;
+        Assert.AreEqual(30m, link.TotalPrice);
+        Assert.HasCount(0, link.ModifiedPackages);
+        Assert.AreEqual(4m, link.Itinerary.Variants.Single(x => x.Id == first).AverageScore);
+        foreach (var package in new[] { preview.Packages.Single(), link.Itinerary.Packages.Single() })
+        {
+            Assert.AreEqual(1, package.Revision);
+            Assert.AreEqual(0, package.Experiences[0].RatingCount);
+            Assert.IsNull(package.Experiences[0].AverageScore);
+            Assert.AreEqual(1, package.Experiences[1].RatingCount);
+            Assert.AreEqual(4m, package.Experiences[1].AverageScore);
+        }
+    }
+
+    [TestMethod]
     public async Task MemberCancellationDeadlineChangesAreLiveAndDoNotInvalidateThePackage()
     {
         var (editor, owner, route, _, first, second) = await PairAsync();

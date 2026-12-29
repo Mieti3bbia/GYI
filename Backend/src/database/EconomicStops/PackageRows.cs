@@ -14,19 +14,21 @@ internal static class PackageRows
                b.arrival_stop_id, b.departure_name, b.arrival_name,
                array_agg(p.id ORDER BY m.position), array_agg(m.name ORDER BY m.position),
                array_agg(m.price ORDER BY m.position), array_agg(p.cancellation_deadline_hours ORDER BY m.position),
+               array_agg(ratings.average_score ORDER BY m.position), array_agg(ratings.rating_count ORDER BY m.position),
         """;
-    // All projections share the offer, four ordered member arrays and two moderation fields.
+    // All projections share the offer, six ordered member arrays and two moderation fields.
     // The history query appends the author and timestamps after that common prefix.
     private const int Members = 11;
-    private const int Moderation = Members + 4;
+    private const int Moderation = Members + 6;
     private const int History = Moderation + 2;
 
-    private const string Tables = """
+    private const string Tables = $"""
         FROM fyi.experience_package b
         JOIN fyi.itinerary i ON i.id = b.itinerary_id
         JOIN fyi.users u ON u.id = b.operator_id
         JOIN fyi.experience_package_item m ON m.package_id = b.id
         JOIN fyi.economic_stop_proposal p ON p.id = m.proposal_id
+        {ProposalRows.RatingSummary}
         """;
     private const string Grouping = "GROUP BY b.id, i.id, u.id";
     private const string Ordering = "ORDER BY (b.status = 'pending') DESC, b.updated_at DESC, b.id";
@@ -104,8 +106,11 @@ internal static class PackageRows
         var ids = reader.GetFieldValue<Guid[]>(Members);
         var names = reader.GetFieldValue<string[]>(Members + 1);
         var prices = reader.GetFieldValue<decimal[]>(Members + 2);
-        // A deadline belongs to the individual experience and can change independently of the offer.
+        // Deadlines and ratings belong to the experience and can change independently of the offer.
         var deadlines = reader.GetFieldValue<int?[]>(Members + 3);
-        return ids.Select((id, index) => new PackageItem(id, names[index], prices[index], deadlines[index])).ToArray();
+        var averages = reader.GetFieldValue<decimal?[]>(Members + 4);
+        var counts = reader.GetFieldValue<int[]>(Members + 5);
+        return ids.Select((id, index) => new PackageItem(id, names[index], prices[index], deadlines[index],
+            averages[index], counts[index])).ToArray();
     }
 }

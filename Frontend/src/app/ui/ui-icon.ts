@@ -1,6 +1,7 @@
 import { Component, input } from '@angular/core';
 
 const icons = {
+  star: 'm12 2.5 2.96 6.03 6.65.96-4.81 4.69 1.14 6.62L12 17.68 6.06 20.8l1.14-6.62-4.81-4.69 6.65-.96Z',
   sun: 'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0 M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l1.5 1.5 M17.5 17.5 19 19 M5 19l1.5-1.5 M17.5 6.5 19 5',
   moon: 'M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z',
   route:
@@ -50,7 +51,7 @@ const icons = {
   template: `
     <svg
       viewBox="0 0 24 24"
-      fill="none"
+      [attr.fill]="name() === 'star' ? 'currentColor' : 'none'"
       stroke="currentColor"
       stroke-width="1.8"
       stroke-linecap="round"

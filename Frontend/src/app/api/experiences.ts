@@ -29,6 +29,8 @@ export interface EconomicStopInput
 export interface EconomicStop
   extends StopPosition, EconomicStopSegment, EconomicStopTiming, ExperiencePricing {
   id: string;
+  averageScore?: number | null;
+  ratingCount?: number;
 }
 
 export const proposalStatus = {

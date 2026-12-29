@@ -50,6 +50,23 @@
             >
               {{ proposal.stop.name }}
             </button>
+            @if (proposal.status === 'approved' || proposal.stop.ratingCount) {
+              <button
+                type="button"
+                class="secondary rating-trigger"
+                [disabled]="blocked()"
+                aria-haspopup="dialog"
+                [attr.aria-label]="'Valutazioni e commenti per ' + proposal.stop.name"
+                [attr.aria-describedby]="'ratings-' + proposal.stop.id"
+                (click)="ratings.open(proposal.stop)"
+              >
+                <app-rating-summary
+                  [id]="'ratings-' + proposal.stop.id"
+                  [ratings]="proposal.stop"
+                />
+                Commenti
+              </button>
+            }
             <details>
               <summary>Dettagli della tappa</summary>
               <p>{{ proposal.stop.description }}</p>
@@ -125,6 +142,7 @@
     </tbody>
   </table>
 </div>
+<app-ratings-dialog #ratings [itineraryId]="itineraryId()" (refreshed)="updateRating($event)" />
 <dialog
   #removalDialog
   class="modal-dialog proposal-dialog removal-dialog"

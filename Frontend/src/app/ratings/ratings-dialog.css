@@ -1,0 +1,116 @@
+:host {
+  display: contents;
+}
+
+.ratings-dialog {
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-size: 0.96rem;
+}
+header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.eyebrow {
+  color: var(--ui-experience);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+app-rating-summary {
+  font-size: 1.1rem;
+}
+.vote {
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-large);
+  padding: clamp(0.75rem, 3vw, 1.1rem);
+  gap: 0.8rem;
+  background: var(--ui-paper);
+}
+legend {
+  font-weight: 700;
+}
+.stars {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+}
+.stars label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  height: 2.8rem;
+  width: min(2.9rem, 11vw);
+  font-size: 1.9rem;
+  color: light-dark(#a6b0c1, #667693);
+}
+.stars input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  height: 100%;
+  margin: 0;
+  cursor: inherit;
+}
+.stars label:has(:focus-visible) {
+  outline: 2px solid var(--ui-accent);
+  border-radius: var(--ui-radius);
+}
+.stars .filled,
+article app-ui-icon {
+  color: light-dark(#b36500, #ffc75e);
+}
+@media (hover: hover) {
+  .stars:has(input:enabled:hover) label {
+    color: light-dark(#a6b0c1, #667693);
+  }
+  .stars:has(input:enabled:hover) label:is(:hover, :has(~ label:hover)) {
+    color: light-dark(#b36500, #ffc75e);
+  }
+}
+small,
+time,
+.empty,
+label span,
+h3 span {
+  color: var(--ui-muted);
+  font-weight: 400;
+  font-size: 0.84rem;
+}
+small.error {
+  color: var(--ui-danger);
+}
+button,
+article strong {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+}
+.notice,
+.hidden-reason {
+  display: block;
+  padding: 0.6rem 0.8rem;
+  border-radius: var(--ui-radius);
+  color: var(--ui-positive);
+  background: var(--ui-positive-soft);
+}
+.hidden-reason {
+  color: var(--ui-warning);
+  background: var(--ui-warning-soft);
+}
+article {
+  border-top: 1px solid var(--ui-line);
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+}
+article p {
+  white-space: pre-wrap;
+  margin: 0.35rem 0 0.65rem;
+}
+article .actions {
+  margin-top: 0.4rem;
+}

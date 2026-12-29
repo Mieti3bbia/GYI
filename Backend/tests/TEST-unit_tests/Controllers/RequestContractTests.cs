@@ -22,6 +22,12 @@ public sealed class RequestContractTests
     [DataRow(typeof(RevisePublishedItinerary), "{}", "Stops")]
     [DataRow(typeof(ParticipationInput), "{}", "AcceptsEconomicStops")]
     [DataRow(typeof(NotificationSettingsInput), "{}", "NotificationsEnabled")]
+    [DataRow(typeof(RateExperience), "{}", "Score")]
+    [DataRow(typeof(RateExperience), "{\"score\":null}", "Score")]
+    [DataRow(typeof(RateExperience), "{\"score\":0}", "Score")]
+    [DataRow(typeof(RateExperience), "{\"score\":6}", "Score")]
+    [DataRow(typeof(HideComment), "{}", "Reason")]
+    [DataRow(typeof(HideComment), "{\"reason\":\"  \"}", "Reason")]
     [DataRow(typeof(ActivityAreaInput), "{\"longitude\":0,\"radiusKm\":1}", "Latitude")]
     [DataRow(typeof(ActivityAreaInput), "{\"latitude\":0,\"longitude\":181,\"radiusKm\":1}", "Longitude")]
     [DataRow(typeof(ActivityAreaInput), "{\"latitude\":0,\"longitude\":0,\"radiusKm\":0}", "RadiusKm")]
@@ -47,6 +53,8 @@ public sealed class RequestContractTests
     [DataRow(typeof(ParticipationInput), "{\"acceptsEconomicStops\":false}")]
     [DataRow(typeof(ParticipationInput), "{\"acceptsEconomicStops\":true}")]
     [DataRow(typeof(NotificationSettingsInput), "{\"notificationsEnabled\":false}")]
+    [DataRow(typeof(RateExperience), "{\"score\":1}")]
+    [DataRow(typeof(RateExperience), "{\"score\":5,\"comment\":\"Ottimo\"}")]
     [DataRow(typeof(ActivityAreaInput), "{\"latitude\":-90,\"longitude\":180,\"radiusKm\":0.001}")]
     [DataRow(typeof(ReviewEconomicStop), "{\"approve\":false,\"revision\":2147483647}")]
     [DataRow(typeof(ReviewEconomicStop), "{\"approve\":true,\"revision\":null}")]
@@ -73,4 +81,12 @@ public sealed class RequestContractTests
     [DataRow("{\"latitude\":\"north\"}")]
     public void InvalidJsonTypesCannotBeDeserializedAsProposal(string json) =>
         Assert.ThrowsExactly<JsonException>(() => JsonSerializer.Deserialize<ProposeEconomicStop>(json, JsonSerializerOptions.Web));
+
+    [TestMethod]
+    [DataRow("{\"score\":2.5}")]
+    [DataRow("{\"score\":\"4\"}")]
+    [DataRow("{\"score\":true}")]
+    [DataRow("{\"score\":3,\"comment\":1}")]
+    public void RatingsRequireAnIntegerAndOptionalText(string json) =>
+        Assert.ThrowsExactly<JsonException>(() => JsonSerializer.Deserialize<RateExperience>(json, JsonSerializerOptions.Web));
 }

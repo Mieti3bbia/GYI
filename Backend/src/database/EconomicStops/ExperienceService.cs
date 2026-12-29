@@ -15,15 +15,17 @@ internal static class ExperienceService
         NpgsqlConnection connection, NpgsqlTransaction? transaction, Guid id, CancellationToken ct)
     {
         await using var command = new NpgsqlCommand($"""
-            SELECT {VariantColumns} FROM fyi.economic_stop_proposal p
+            SELECT {VariantColumns}, ratings.average_score, ratings.rating_count
+            FROM fyi.economic_stop_proposal p
             JOIN fyi.itinerary i ON i.id = p.itinerary_id
+            {RatingSummary}
             WHERE i.id = @id AND {CatalogService.Published} AND {Selectable}
             ORDER BY p.created_at, p.id
             """, connection, transaction);
         command.Parameters.AddWithValue("id", id);
         await using var reader = await command.ExecuteReaderAsync(ct);
         var variants = new List<EconomicStopVariant>();
-        while (await reader.ReadAsync(ct)) variants.Add(ReadVariant(reader));
+        while (await reader.ReadAsync(ct)) variants.Add(ReadRatedVariant(reader));
         return variants;
     }
 }

@@ -52,3 +52,12 @@
   border-color: var(--ui-danger-fill);
   background: var(--ui-danger-fill);
 }
+
+.rating-trigger {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  margin-top: 0.35rem;
+  font-size: 0.8rem;
+}

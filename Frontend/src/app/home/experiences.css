@@ -143,10 +143,31 @@
   color: var(--ui-experience);
 }
 
+.rating-trigger,
 .variant-footer app-stop-links,
 .variant-order button {
   position: relative;
   z-index: 1;
+}
+
+button.rating-trigger {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  width: calc(100% - 1.2rem);
+  min-height: 2.2rem;
+  padding: 0.3rem 0.5rem;
+  margin: 0.1rem 0.6rem 0.4rem;
+  font-size: 0.79rem;
+}
+
+.rating-trigger span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  color: var(--ui-experience);
 }
 
 .variant-footer app-stop-links {

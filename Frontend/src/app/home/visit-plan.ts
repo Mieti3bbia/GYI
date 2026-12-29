@@ -5,9 +5,10 @@ import type {
   ItineraryDetail,
   PackageChange,
 } from '../api/itinerary';
+import type { RatingUpdate } from '../api/ratings-api';
 import { originalRevisions, reconcilePackages, type MissingPackage } from './visit-packages';
 import {
-  refreshDeadlines,
+  refreshVariants,
   routeLegs,
   sameSelection,
   selectLeg,
@@ -77,7 +78,7 @@ export class VisitPlan {
       modifications: this.modifiedPackages(),
     });
     if (!update) {
-      const refreshed = refreshDeadlines(current, detail);
+      const refreshed = refreshVariants(current, detail);
       this.itinerary.set(refreshed);
       return refreshed !== current;
     }
@@ -92,6 +93,23 @@ export class VisitPlan {
 
   packageSelected(id: string): boolean {
     return this.packageIds().has(id);
+  }
+
+  updateRating({ id, averageScore, ratingCount }: RatingUpdate): void {
+    const detail = this.itinerary();
+    const current = detail?.variants?.find((item) => item.id === id);
+    if (
+      !detail?.variants ||
+      !current ||
+      (current.averageScore === averageScore && current.ratingCount === ratingCount)
+    )
+      return;
+    this.itinerary.set({
+      ...detail,
+      variants: detail.variants.map((item) =>
+        item === current ? { ...item, averageScore, ratingCount } : item,
+      ),
+    });
   }
 
   packageBlocked(offer: ExperiencePackage): boolean {

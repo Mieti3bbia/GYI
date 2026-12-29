@@ -283,6 +283,25 @@ CREATE INDEX IF NOT EXISTS economic_stop_proposal_resubmitted_from
 CREATE INDEX IF NOT EXISTS economic_stop_proposal_copied_from
     ON fyi.economic_stop_proposal (copied_from_id) WHERE copied_from_id IS NOT NULL;
 
+-- One anonymous vote per experience and session. The comment id changes with the text
+-- so that a moderation action cannot hide a replacement the editor has never seen.
+CREATE TABLE IF NOT EXISTS fyi.experience_rating (
+    experience_id uuid NOT NULL REFERENCES fyi.economic_stop_proposal (id) ON DELETE CASCADE,
+    session_id uuid NOT NULL,
+    score smallint NOT NULL CHECK (score BETWEEN 1 AND 5),
+    comment text CHECK (char_length(comment) BETWEEN 1 AND 500),
+    comment_id uuid NOT NULL DEFAULT gen_random_uuid(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    hidden_by uuid REFERENCES fyi.users (id),
+    hidden_at timestamptz,
+    hidden_reason text,
+    PRIMARY KEY (experience_id, session_id),
+    UNIQUE (comment_id),
+    CHECK ((hidden_by IS NULL AND hidden_at IS NULL AND hidden_reason IS NULL) OR
+           (comment IS NOT NULL AND hidden_by IS NOT NULL AND hidden_at IS NOT NULL AND
+            hidden_reason IS NOT NULL AND btrim(hidden_reason) <> ''))
+);
+
 CREATE TABLE IF NOT EXISTS fyi.experience_package (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     itinerary_id uuid NOT NULL REFERENCES fyi.itinerary (id) ON DELETE CASCADE,

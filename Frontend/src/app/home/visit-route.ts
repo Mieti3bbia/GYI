@@ -24,19 +24,24 @@ export function sameSelection(a: ShareSelection, b: ShareSelection): boolean {
   );
 }
 
-/** Deadlines can change independently of package revisions. Keep the tourist's visit order. */
-export function refreshDeadlines(
+/** Deadlines and ratings can change independently of package revisions. Keep the visit order. */
+export function refreshVariants(
   current: ItineraryDetail,
   incoming: ItineraryDetail,
 ): ItineraryDetail {
   if (!current.variants?.length || !incoming.variants?.length) return current;
-  const deadlines = new Map(
-    incoming.variants.map((item) => [item.id, item.cancellationDeadlineHours ?? null]),
-  );
+  const currentById = new Map(incoming.variants.map((item) => [item.id, item]));
   const variants = current.variants.map((item) => {
-    const hours = deadlines.get(item.id);
-    if (hours === undefined || hours === (item.cancellationDeadlineHours ?? null)) return item;
-    return { ...item, cancellationDeadlineHours: hours };
+    const latest = currentById.get(item.id);
+    if (!latest) return item;
+    const { averageScore, ratingCount, cancellationDeadlineHours } = latest;
+    if (
+      averageScore === item.averageScore &&
+      ratingCount === item.ratingCount &&
+      (cancellationDeadlineHours ?? null) === (item.cancellationDeadlineHours ?? null)
+    )
+      return item;
+    return { ...item, averageScore, ratingCount, cancellationDeadlineHours };
   });
   return sameOrder(variants, current.variants)
     ? current

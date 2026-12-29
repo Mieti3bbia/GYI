@@ -53,6 +53,8 @@ public sealed class EndpointAuthorizationTests
                      nameof(PackagesController.Update), nameof(PackagesController.Delete), nameof(PackagesController.History) })
             yield return [typeof(PackagesController), action, SecurityManager.OperatorRole];
         yield return [typeof(PackagesController), nameof(PackagesController.Review), SecurityManager.EditorRole];
+        yield return [typeof(RatingsController), nameof(RatingsController.ForEditor), SecurityManager.EditorRole];
+        yield return [typeof(RatingsController), nameof(RatingsController.Hide), SecurityManager.EditorRole];
     }
 
     /// <summary>
@@ -92,4 +94,11 @@ public sealed class EndpointAuthorizationTests
         Assert.IsNotNull(method);
         Assert.IsTrue(method.IsDefined(typeof(AllowAnonymousAttribute)));
     }
+
+    [TestMethod]
+    [DataRow(nameof(RatingsController.Public))]
+    [DataRow(nameof(RatingsController.Save))]
+    [DataRow(nameof(RatingsController.Delete))]
+    public void RatingsDoNotRequireATouristAccount(string action) =>
+        Assert.IsTrue(typeof(RatingsController).GetMethod(action)!.IsDefined(typeof(AllowAnonymousAttribute)));
 }
